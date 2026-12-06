@@ -231,7 +231,7 @@ panel.wide = function (env, view, props) {
     const maxW = Math.min(480, Math.max(200, props.width * 0.6));
     return ui.panelSidebar({ id: "files", maxWidth: maxW, locked: launcher }, [
         opened ? sidebar(env, view, props, tree, path, bar.side) : ui.col({}, []),
-        ui.col({ key: "files-main", w: "full", h: "full" }, main),
+        ui.col({ key: `files-main:${id}`, w: "full", h: "full" }, main),
     ]);
 };
 

@@ -276,7 +276,10 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
             crate::surfaces::browser::poll::begin_panel_surface_render(),
         )
     });
-    let body = render_surface(app, p, i, &format!("panel:{}:{}:{instance}{suffix}", spec.id, ctx.session_id), f, data);
+    // Keep the Files sidebar mounted across tab changes, as in
+    // packages/gui-plugins/src/file/browser.tsx (the sidebar lives outside tab content).
+    let identity = if !ctx.mobile && app.plugins.list[i].half.is_builtin("file") { ctx.pane.name() } else { instance };
+    let body = render_surface(app, p, i, &format!("panel:{}:{}:{identity}{suffix}", spec.id, ctx.session_id), f, data);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some((renders_before, guard)) = track_surface {
         guard.finish(
@@ -286,7 +289,7 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
             app.plugins.renders.get() != renders_before,
         );
     }
-    let key = if instance.is_empty() { format!("plugin-{}-{}", ctx.plugin, spec.id) } else { format!("plugin-{}-{}-{instance}", ctx.plugin, spec.id) };
+    let key = if identity.is_empty() { format!("plugin-{}-{}", ctx.plugin, spec.id) } else { format!("plugin-{}-{}-{identity}", ctx.plugin, spec.id) };
     #[cfg(not(target_arch = "wasm32"))]
     let review_bar = if ctx.plugin == crate::surfaces::browser::PLUGIN
         && app.plugins.is_builtin_plugin(ctx.plugin)
