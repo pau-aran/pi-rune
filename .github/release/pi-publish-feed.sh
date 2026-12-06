@@ -32,13 +32,14 @@ mkdir -p "$dir"
 download="https://github.com/$repo/releases/download/$tag"
 
 # target name -> the release asset it installs from
-declare -A assets=(
-  [windows-x64-zst]="Pi-Rune-$version-windows-x64.tar.zst"
-  [windows-x64]="Pi-Rune-$version-windows-x64.zip"
-  [linux-x64-appimage]="Pi-Rune-$version-linux-x64.AppImage"
-  [linux-x64-deb]="Pi-Rune-$version-linux-x64.deb"
-  [linux-x64-rpm]="Pi-Rune-$version-linux-x64.rpm"
-)
+declare -A assets=()
+for arch in x64 arm64; do
+  assets[windows-$arch-zst]="Pi-Rune-$version-windows-$arch.tar.zst"
+  assets[windows-$arch]="Pi-Rune-$version-windows-$arch.zip"
+  assets[linux-$arch-appimage]="Pi-Rune-$version-linux-$arch.AppImage"
+  assets[linux-$arch-deb]="Pi-Rune-$version-linux-$arch.deb"
+  assets[linux-$arch-rpm]="Pi-Rune-$version-linux-$arch.rpm"
+done
 targets='{}'
 for target in "${!assets[@]}"; do
   file="$artifacts/${assets[$target]}"
@@ -53,12 +54,13 @@ jq -n --arg version "$version" --arg notes "https://github.com/$repo/releases/ta
 openssl pkeyutl -sign -rawin -inkey "$key" -in "$dir/dev.json" -out "$dir/dev.json.sig"
 
 # The download links the updater opens: Linux's packages and Windows' setup.
-links=(
-  "linux-x64-appimage ${assets[linux-x64-appimage]}"
-  "linux-x64-deb ${assets[linux-x64-deb]}"
-  "linux-x64-rpm ${assets[linux-x64-rpm]}"
-  "windows-x64-setup Pi-Rune-$version-windows-x64-setup.exe"
-)
+links=()
+for arch in x64 arm64; do
+  for format in appimage deb rpm; do
+    links+=("linux-$arch-$format ${assets[linux-$arch-$format]}")
+  done
+  links+=("windows-$arch-setup Pi-Rune-$version-windows-$arch-setup.exe")
+done
 for link in "${links[@]}"; do
   read -r target asset <<< "$link"
   [ -f "$artifacts/$asset" ] || { echo "::error::Missing $artifacts/$asset for link $target." >&2; exit 1; }
