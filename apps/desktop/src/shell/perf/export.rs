@@ -179,7 +179,7 @@ fn capture_snapshot(slot: &WindowPerf, meta: ExportMeta) -> CaptureExport {
             capture_lease: CaptureLease::Frozen { retained_history, .. },
             ..
         }
-        | PerfState::Hidden { retained_history, .. } => retained_history.as_ref(),
+        | PerfState::Hidden { retained_history, .. } => retained_history.as_deref(),
         _ => None,
     };
     if let Some(hist) = frozen_history {
@@ -272,7 +272,7 @@ impl TempFileGuard {
 impl Drop for TempFileGuard {
     fn drop(&mut self) {
         if let Some(path) = self.path.take() {
-            let _ = std::fs::remove_file(path);
+            drop(std::fs::remove_file(path));
         }
     }
 }

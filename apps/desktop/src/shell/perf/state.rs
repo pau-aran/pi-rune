@@ -61,7 +61,7 @@ pub(super) enum CaptureLease {
     Live,
     Frozen {
         retained_process: PerfProcess,
-        retained_history: Option<ProcessHistory>,
+        retained_history: Option<Box<ProcessHistory>>,
     },
 }
 
@@ -123,7 +123,7 @@ pub(super) enum PerfState {
     /// Not displayed (or window hidden/minimized/closed). Zero leases, zero scheduled wakes.
     Hidden {
         retained: Option<Rc<PerfSnapshot>>,
-        retained_history: Option<ProcessHistory>,
+        retained_history: Option<Box<ProcessHistory>>,
         counters: Counters,
     },
     /// Actively displayed in a visible global window slot (`window.bottom` or `window.right`).
@@ -206,7 +206,7 @@ impl Default for PerfState {
 /// Inputs to the pure [`step`] transition function.
 pub(super) enum Event {
     Hide {
-        fallback_history: Option<ProcessHistory>,
+        fallback_history: Option<Box<ProcessHistory>>,
     },
     Close,
     Rest,
@@ -216,7 +216,7 @@ pub(super) enum Event {
         hits: u64,
         renders: u64,
         fallback_process: Option<PerfProcess>,
-        fallback_history: Option<ProcessHistory>,
+        fallback_history: Option<Box<ProcessHistory>>,
     },
     Poll {
         displayed: bool,
@@ -231,7 +231,7 @@ pub(super) enum Event {
         hits: u64,
         renders: u64,
         fallback_process: Option<PerfProcess>,
-        fallback_history: Option<ProcessHistory>,
+        fallback_history: Option<Box<ProcessHistory>>,
     },
     Published {
         snapshot: Rc<PerfSnapshot>,

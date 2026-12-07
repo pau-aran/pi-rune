@@ -194,14 +194,14 @@ mod native {
         }
     }
 
-    pub fn clone_history() -> Option<ProcessHistory> {
+    pub fn clone_history() -> Option<Box<ProcessHistory>> {
         let sp = shared();
         let latest = sp.sampler.latest();
         let mut st = sp.inner.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(sample) = latest {
             ingest_locked(&mut st, sample);
         }
-        Some(st.history.clone())
+        Some(Box::new(st.history.clone()))
     }
 
     pub fn with_history<R>(f: impl FnOnce(Option<&ProcessHistory>, &'static str) -> R) -> R {
@@ -258,7 +258,7 @@ mod web {
         PerfProcess::unsupported()
     }
 
-    pub fn clone_history() -> Option<rune_perf_monitor::ProcessHistory> {
+    pub fn clone_history() -> Option<Box<rune_perf_monitor::ProcessHistory>> {
         None
     }
 
