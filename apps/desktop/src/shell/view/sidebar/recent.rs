@@ -62,7 +62,10 @@ fn partition(s: &App) -> (Vec<&SessionInfo>, Vec<&SessionInfo>, bool) {
     let stamp = stamp_key(s);
     let sessions: &[SessionInfo] = &s.sessions;
     PARTITION_CACHE.with_borrow_mut(|slot| {
-        if !slot.as_ref().is_some_and(|c| c.key == stamp && c.server == here.as_str()) {
+        if slot.as_ref().is_some_and(|c| c.key != stamp || c.server != here.as_str()) {
+            *slot = None;
+        }
+        let c = slot.get_or_insert_with(|| {
             let shown = |i: &SessionInfo| !preferences::hidden(here, &i.id);
             let pinned: Vec<usize> = s.project_state.recent.pins.iter()
                 .filter_map(|k| super::state::split(k))
@@ -79,9 +82,8 @@ fn partition(s: &App) -> (Vec<&SessionInfo>, Vec<&SessionInfo>, bool) {
                 .collect();
             let (limit, more) = sort_and_window(s, sessions, &mut visible, stamp.4);
             visible.truncate(limit);
-            *slot = Some(PartitionCached { server: here.as_str().to_owned(), key: stamp, pinned, visible, more });
-        }
-        let c = slot.as_ref().expect("populated above");
+            PartitionCached { server: here.as_str().to_owned(), key: stamp, pinned, visible, more }
+        });
         (c.pinned.iter().map(|&i| &sessions[i]).collect(), c.visible.iter().map(|&i| &sessions[i]).collect(), c.more)
     })
 }
@@ -208,16 +210,18 @@ fn consolidated_groups(s: &App) -> (Vec<ViewGroup<&SessionInfo>>, bool) {
     });
     let sessions: &[SessionInfo] = &s.sessions;
     let (visible, more) = CONSOLIDATED_CACHE.with_borrow_mut(|slot| {
-        if !slot.as_ref().is_some_and(|c| c.key == stamp && c.pins == pins && c.server == here.as_str()) {
+        if slot.as_ref().is_some_and(|c| c.key != stamp || c.pins != pins || c.server != here.as_str()) {
+            *slot = None;
+        }
+        let c = slot.get_or_insert_with(|| {
             let mut all: Vec<usize> = sessions.iter().enumerate()
                 .filter(|(_, i)| i.parent.is_none() && i.archived.is_none() && !crate::view::is_automation(&i.title)
                     && !preferences::hidden(here, &i.id) && !crate::tabs::pins::holds_session(s, here, &i.id))
                 .map(|(idx, _)| idx)
                 .collect();
             let (limit, more) = sort_and_window(s, sessions, &mut all, stamp.4);
-            *slot = Some(ConsolidatedCached { server: here.as_str().to_owned(), key: stamp, pins, all, limit, more });
-        }
-        let c = slot.as_ref().expect("populated above");
+            ConsolidatedCached { server: here.as_str().to_owned(), key: stamp, pins, all, limit, more }
+        });
         let end = c.limit.min(c.all.len());
         let mut visible: Vec<&SessionInfo> = c.all[..end].iter().map(|&i| &sessions[i]).collect();
         // Status grouping includes older sessions that need attention or are running (the old Inbox).
