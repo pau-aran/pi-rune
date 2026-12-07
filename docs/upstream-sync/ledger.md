@@ -1,6 +1,4 @@
-# Pi Rune upstream sync reference
-
-This historical ledger tracks `anomalyco/opencode` changes against `anomalyco/opencode-rune`, Pi Rune's upstream.
+# Upstream Sync Ledger: `anomalyco/opencode` -> `anomalyco/opencode-rune`
 
 - **Updated:** 2026-12-05
 - **Upstream `origin/dev` audited:** `f6e0c2d083` -> `291e8bdcb8` (**1468** post-14 Nov commits: **481** in ledger + **987** skipped) plus **15** pre-14 Nov carry-over rows (`3751be8138..f6e0c2d083`) and 6 owner-split sub-rows of `UP-095`.
