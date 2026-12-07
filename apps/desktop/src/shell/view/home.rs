@@ -603,7 +603,7 @@ pub(super) fn avatar(s: &App, p: &Pal, project: Option<&model::Project>, name: &
 }
 /// `--service` writes the server's address and password to `service.json`, where the app finds them;
 /// a plain `opencode serve` (2.x) makes up a password the app can't know, and shows Signed out.
-/// Pi Rune: the server is Pi's bridge, started from Pi Rune's checkout (README).
+/// Daisy Bloom: the server is Pi's bridge, started from Daisy Bloom's checkout (README).
 const SERVE_CMD: &str = "bun run bridge/src/index.ts serve --service";
 
 fn no_server_home(s: &App, p: &Pal) -> El {

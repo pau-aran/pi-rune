@@ -160,7 +160,7 @@ impl std::fmt::Display for Fault {
             Self::Untrusted(Distrust::Rule) => write!(f, "The Office engine archive isn't trusted by this build."),
             Self::DiskFull => write!(f, "The disk is full."),
             Self::NoMemory => write!(f, "Not enough memory to install the Office viewer engine."),
-            Self::Busy => write!(f, "Another Pi Rune window is installing the Office viewer engine. Try again in a moment."),
+            Self::Busy => write!(f, "Another Daisy Bloom window is installing the Office viewer engine. Try again in a moment."),
             Self::Write(why) => write!(f, "Couldn't write the Office engine files: {why}"),
             Self::Dirs(what) => write!(f, "{what}"),
             Self::Launch(why) => write!(f, "Couldn't start the Office engine: {why}"),

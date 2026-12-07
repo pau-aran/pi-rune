@@ -1,6 +1,6 @@
-name: Pi Rune Release
+name: Daisy Bloom Release
 
-# Builds Pi Rune for Linux and Windows, x64 and arm64, on GitHub-hosted runners when a
+# Builds Daisy Bloom for Linux and Windows, x64 and arm64, on GitHub-hosted runners when a
 # `v<major>.<minor>.<patch>` tag is pushed, unsigned, and publishes them as a GitHub release named
 # after the tag. release.yml needs Anomaly's blacksmith runners and signing secrets, which this
 # fork doesn't have; macOS needs an Apple Developer ID, so there is no macOS build.
@@ -13,7 +13,7 @@ name: Pi Rune Release
 # release's office-engine.json (.github/release/pi-office-engine.sh).
 #
 # Then it writes the update feed for that release into `docs/release` on `main`, which GitHub
-# Pages serves (`.github/release/pi-publish-feed.sh`), signed with the `PI_RUNE_UPDATE_KEY`
+# Pages serves (`.github/release/pi-publish-feed.sh`), signed with the `DAISY_BLOOM_UPDATE_KEY`
 # secret, so installed builds update to it.
 #
 #   git tag v0.1.0 && git push origin v0.1.0
@@ -31,12 +31,12 @@ defaults:
 
 env:
   CARGO_INCREMENTAL: "0"
-  # `dev` turns the updater on: it reads Pi Rune's feed (features/updater/src/protocol.rs).
+  # `dev` turns the updater on: it reads Daisy Bloom's feed (features/updater/src/protocol.rs).
   OPENCODE_RUNE_BUILD_CHANNEL: dev
   # The id and scheme every release before the updater had (channel `local`), so a new release
   # installs over them rather than beside them (crates/win-install/src/product.rs).
-  OPENCODE_RUNE_BUNDLE_ID: dev.pauaran.pi-rune.dev
-  OPENCODE_RUNE_URL_SCHEME: pi-rune-dev
+  OPENCODE_RUNE_BUNDLE_ID: dev.pauaran.daisy-bloom.dev
+  OPENCODE_RUNE_URL_SCHEME: daisy-bloom-dev
 
 jobs:
   build:
@@ -113,11 +113,11 @@ jobs:
         name: Build the bridge for SSH hosts
         run: |
           for target in linux-x64-baseline linux-arm64 linux-x64-baseline-musl linux-arm64-musl darwin-x64-baseline darwin-arm64; do
-            bun run --cwd bridge compile -- --target "bun-$target" --outfile "$RUNNER_TEMP/out/pi-rune-bridge-$target"
+            bun run --cwd bridge compile -- --target "bun-$target" --outfile "$RUNNER_TEMP/out/daisy-bloom-bridge-$target"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: pi-rune-${{ matrix.os }}-${{ matrix.arch }}
+          name: daisy-bloom-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/out
           if-no-files-found: error
 
@@ -156,11 +156,11 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber -- *
           else
-            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Pi Rune $GITHUB_REF_NAME" --generate-notes -- *
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Daisy Bloom $GITHUB_REF_NAME" --generate-notes -- *
           fi
       - name: Publish the update feed
         env:
-          PI_RUNE_UPDATE_KEY: ${{ secrets.PI_RUNE_UPDATE_KEY }}
+          DAISY_BLOOM_UPDATE_KEY: ${{ secrets.DAISY_BLOOM_UPDATE_KEY || secrets.PI_RUNE_UPDATE_KEY }}
         run: |
           # Only the newest version tag owns the feed: an older tag pushed again must not roll
           # installed builds back to it.

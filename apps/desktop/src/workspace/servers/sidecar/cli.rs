@@ -148,7 +148,7 @@ fn packaged() -> bool {
 }
 
 fn bridge_executable_name() -> &'static str {
-    if cfg!(windows) { "pi-rune-bridge.exe" } else { "pi-rune-bridge" }
+    if cfg!(windows) { "daisy-bloom-bridge.exe" } else { "daisy-bloom-bridge" }
 }
 
 fn executable_name() -> &'static str {
@@ -279,7 +279,7 @@ fn resolve_uncached(env: &BTreeMap<String, String>, isolated: bool) -> Result<Re
         return Ok(ResolvedCli { version: None, command, staged_binary: None, bundled: false });
     }
 
-    Err("Pi bridge not found. Ship pi-rune-bridge beside Pi Rune (bun run --cwd bridge compile), or set OPENCODE_DESKTOP_SIDECAR_COMMAND.".into())
+    Err("Pi bridge not found. Ship daisy-bloom-bridge beside Daisy Bloom (bun run --cwd bridge compile), or set OPENCODE_DESKTOP_SIDECAR_COMMAND.".into())
 }
 
 /// The command that replaces the bundled CLI: OPENCODE_DESKTOP_SIDECAR_COMMAND in any build,
@@ -356,7 +356,7 @@ fn find_bundled_cli(isolated: bool) -> Option<PathBuf> {
 
 fn read_bundled_version_file(bundled: &Path) -> Option<String> {
     let version_file = if bundled.file_name().is_some_and(|n| n == bridge_executable_name()) {
-        "pi-rune-bridge.version"
+        "daisy-bloom-bridge.version"
     } else {
         "opencode-cli.version"
     };

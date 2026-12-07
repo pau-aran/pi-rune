@@ -71,7 +71,7 @@ impl Default for SessionSideState {
     }
 }
 
-/// How an open side region shares the session row. A Pi Rune addition with no Desktop
+/// How an open side region shares the session row. A Daisy Bloom addition with no Desktop
 /// counterpart: `Full` hides the chat panel behind the side region until toggled back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SideFit {

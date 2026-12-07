@@ -1,4 +1,4 @@
-# Pi Rune: built-in plugins this app does not load (read by apps/desktop/build.rs and
+# Daisy Bloom: built-in plugins this app does not load (read by apps/desktop/build.rs and
 # apps/desktop/src/plugin_host/runtime/sources.rs). One plugin id per line; `#` starts a comment.
 # They are dead with the bridge (bridge/docs/prune.md, section 2, Plugins).
 goal

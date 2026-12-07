@@ -18,8 +18,8 @@ use super::protocol::{APP_NAME, ARTIFACT_NAME, DEFAULT_SERVICE_URL};
 
 /// What the `.deb` and `.rpm` install as (`apps/desktop/scripts/package-linux.sh`).
 const PACKAGE: &str = "opencode-rune";
-// Pi Rune: the packages install the command as pi-rune.
-const PACKAGED_EXE: &str = "/usr/bin/pi-rune";
+// Daisy Bloom: the packages install the command as daisy-bloom.
+const PACKAGED_EXE: &str = "/usr/bin/daisy-bloom";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Format {

@@ -30,10 +30,12 @@ use rune::dirs::AppDirs;
 
 use crate::App;
 
-// Pi Rune keeps `pi-rune` (and `pi-rune.debug`, ...) wherever the table above says
+// Daisy Bloom keeps `daisy-bloom` (and `daisy-bloom.debug`, ...) wherever the table above says
 // `rune-opencode`, so it never shares a profile with upstream's OpenCode (Rune).
-const APP_ID: &str = "pi-rune";
-const DEBUG_APP_ID: &str = "pi-rune.debug";
+const APP_ID: &str = "daisy-bloom";
+const DEBUG_APP_ID: &str = "daisy-bloom.debug";
+/// The name these folders had before the app was renamed Daisy Bloom.
+const OLD_APP_ID: &str = "pi-rune";
 
 /// The app's folders, for code that removes them (`install`).
 pub(crate) fn app() -> Option<&'static AppDirs> {
@@ -44,9 +46,23 @@ pub(crate) fn app() -> Option<&'static AppDirs> {
         if dirs.is_rooted() {
             return Some(dirs);
         }
-        AppDirs::new(if cfg!(debug_assertions) { DEBUG_APP_ID } else { release_id() })
+        let dirs = AppDirs::new(if cfg!(debug_assertions) { DEBUG_APP_ID } else { release_id() })?;
+        adopt_old_folders(&dirs);
+        Some(dirs)
     })
     .as_ref()
+}
+
+/// Moves each folder kept under the app's old name (`pi-rune`, `pi-rune.debug`, ...) to its new
+/// name, unless the new one exists already.
+fn adopt_old_folders(dirs: &AppDirs) {
+    let old = dirs.sibling(&dirs.id().replacen(APP_ID, OLD_APP_ID, 1));
+    for (from, to) in [(old.data(), dirs.data()), (old.config(), dirs.config()), (old.cache(), dirs.cache()), (old.state(), dirs.state()), (old.logs(), dirs.logs())] {
+        if from.exists() && !to.exists() {
+            let _ = to.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::rename(from, to);
+        }
+    }
 }
 
 /// A release build's folders' name: `rune-opencode`, or a pull request's build's own
@@ -57,7 +73,7 @@ fn release_id() -> &'static str {
 }
 
 fn pr_id() -> String {
-    match option_env!("OPENCODE_RUNE_BUNDLE_ID").and_then(|id| id.strip_prefix("dev.pauaran.pi-rune.pr.")) {
+    match option_env!("OPENCODE_RUNE_BUNDLE_ID").and_then(|id| id.strip_prefix("dev.pauaran.daisy-bloom.pr.")) {
         Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => format!("{APP_ID}.pr-{n}"),
         // Stable and beta are apps of their own beside dev's (`win_install::side_by_side`), each
         // with its own `userData` as OpenCode Desktop's channels have; dev keeps `rune-opencode`.
@@ -92,7 +108,7 @@ pub fn cache() -> Option<PathBuf> {
 /// macOS keeps the folder it always had.
 pub fn logs() -> Option<PathBuf> {
     let app = app()?;
-    Some(if cfg!(target_os = "macos") { app.sibling("pi-rune").logs().to_owned() } else { app.logs().to_owned() })
+    Some(if cfg!(target_os = "macos") { app.sibling("daisy-bloom").logs().to_owned() } else { app.logs().to_owned() })
 }
 
 /// The motion log (`motion.jsonl`).

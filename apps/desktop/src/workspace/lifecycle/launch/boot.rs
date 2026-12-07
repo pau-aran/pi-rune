@@ -150,13 +150,13 @@ pub fn unwind_check_if_asked() {
     .ok();
     std::process::exit(if caught && alone && dropped == 34 { 0 } else { 1 });
 }
-/// Window title (`"Pi Rune"` on `main`, `"Pi Rune · <branch>"` on PR builds).
+/// Window title (`"Daisy Bloom"` on `main`, `"Daisy Bloom · <branch>"` on PR builds).
 pub fn window_title() -> &'static str {
     // Stable and beta builds name themselves after their channel (`win_install::default_name`).
     #[cfg(not(target_arch = "wasm32"))]
     let fallback = win_install::default_name(option_env!("OPENCODE_RUNE_BUILD_CHANNEL"));
     #[cfg(target_arch = "wasm32")]
-    let fallback = "Pi Rune";
+    let fallback = "Daisy Bloom";
     option_env!("OPENCODE_RUNE_WINDOW_TITLE").unwrap_or(fallback)
 }
 
@@ -213,11 +213,11 @@ pub fn apply_app_icon() {
 /// of the icon in its exe (1.4 MiB).
 ///
 /// Linux: the desktop finds the app's icon by the window's application id (Wayland `app_id`, X11
-/// `WM_CLASS`), matched to `dev.pauaran.pi-rune.desktop`, as Desktop's `StartupWMClass: appId` does.
+/// `WM_CLASS`), matched to `dev.pauaran.daisy-bloom.desktop`, as Desktop's `StartupWMClass: appId` does.
 #[cfg(all(not(target_os = "windows"), not(target_arch = "wasm32")))]
 pub fn apply_app_icon() {
     #[cfg(target_os = "linux")]
-    rune::set_app_id("dev.pauaran.pi-rune");
+    rune::set_app_id("dev.pauaran.daisy-bloom");
     #[cfg(all(target_os = "macos", not(bundle_assets)))]
     {
         let bundled = std::env::current_exe()

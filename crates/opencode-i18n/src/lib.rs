@@ -23,7 +23,7 @@ include!(concat!(env!("OUT_DIR"), "/i18n.rs"));
 
 #[cfg(bundle_assets)]
 mod bundle;
-// Pi Rune: the product name rules the build applies, for catalogs read at run time (plugins).
+// Daisy Bloom: the product name rules the build applies, for catalogs read at run time (plugins).
 #[path = "../brand.rs"]
 pub mod brand;
 pub mod date;

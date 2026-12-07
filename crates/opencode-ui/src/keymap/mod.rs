@@ -204,7 +204,7 @@ fn table() -> Vec<Binding> {
         unlisted(ZoomReset, "view.resetZoom", key!("desktop.menu.actualSize"), General, view(base::Bind::ZoomReset)),
         // Desktop's title over a project's session, which its catalog keeps (`use-session-commands.tsx:666-677`).
         row(AutoAccept, "permissions.autoaccept", key!("command.permissions.autoaccept.project"), Session, on("mod+shift+a")),
-        // Pi Rune: scoped, so a focused terminal keeps Ctrl+L (clear screen). Desktop's session
+        // Daisy Bloom: scoped, so a focused terminal keeps Ctrl+L (clear screen). Desktop's session
         // `input.focus` (`use-session-commands.tsx:743-747`) takes it from the terminal too, which
         // we treat as a bug: Ctrl+L is the shell's.
         scoped(FocusInput, "input.focus", key!("command.input.focus"), General, on("ctrl+l")),

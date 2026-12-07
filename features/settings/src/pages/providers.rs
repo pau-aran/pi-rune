@@ -93,7 +93,7 @@ impl Accounts {
     }
 }
 
-// Pi Rune: link from Settings › Providers to the Pi packages plugin settings page.
+// Daisy Bloom: link from Settings › Providers to the Pi packages plugin settings page.
 fn open_pi_packages(s: &mut dyn SettingsHost, tx: &mut Tx) {
     super::open_page(s, super::Page::Plugin("pi-packages.packages".into()), tx);
 }
@@ -242,7 +242,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         // `.settings-providers-view-all`: the arrow on Desktop (`packages/desktop/src/renderer/styles.css:15`).
         .cursor(rune::Cursor::Default)
         .on_link(|s: &mut H, _: &str, tx: &mut Tx| open_connect_from_settings(s, None, tx));
-    // Pi Rune: replace upstream's hard-coded Popular providers (which featured OpenCode Zen/Go)
+    // Daisy Bloom: replace upstream's hard-coded Popular providers (which featured OpenCode Zen/Go)
     // with a link to Pi packages, plus the Connect dialog trigger for built-in providers.
     let body = col()
         .key("settings-providers")
@@ -455,7 +455,7 @@ fn connected_row<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, pi: &Pro
         .child(trailing)
 }
 
-// Pi Rune: row under Settings › Providers pointing users to Pi packages for extension providers.
+// Daisy Bloom: row under Settings › Providers pointing users to Pi packages for extension providers.
 fn pi_packages_row<H: SettingsHost + 'static>(p: &Pal) -> El {
     let copy = col()
         .grow(1.0)

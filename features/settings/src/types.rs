@@ -55,7 +55,7 @@ impl Scheme {
 pub enum TabLayout {
     /// "Top tabs": a strip in the titlebar. Desktop's default.
     Horizontal,
-    /// "Side tabs": a list in the sidebar. Pi Rune's default (Desktop's is top tabs).
+    /// "Side tabs": a list in the sidebar. Daisy Bloom's default (Desktop's is top tabs).
     #[default]
     Vertical,
     /// "Inbox": the sidebar sorts sessions by what needs you.

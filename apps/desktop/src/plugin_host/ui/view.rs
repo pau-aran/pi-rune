@@ -157,7 +157,7 @@ fn controls(p: &Pal, lp: &Plugin) -> El {
             })
     });
     // Keep Rune's Inspect/Reload/switch group together (plugin_host/ui/view.rs upstream);
-    // Pi Rune's install controls get their own line instead of squeezing the description.
+    // Daisy Bloom's install controls get their own line instead of squeezing the description.
     let lifecycle = row().gap(8.0).center_y().child(inspect).children(reload).children(toggle);
     col().gap(8.0).items_end().child(lifecycle)
         .children(uninstall.map(|uninstall| row().gap(8.0).center_y().children(update).child(uninstall)))

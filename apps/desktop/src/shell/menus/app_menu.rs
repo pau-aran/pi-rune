@@ -123,7 +123,7 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
         None,
         it(opencode_i18n::key!("desktop.menu.closeWindow"), Act::CloseWindow, Keys::None),
     ]),
-    // Pi Rune: help, feedback and bugs go to Pi Rune's repository, not OpenCode's.
+    // Daisy Bloom: help, feedback and bugs go to Daisy Bloom's repository, not OpenCode's.
     ("Help", opencode_i18n::key!("desktop.menu.help"), &[
         it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open("https://github.com/pau-aran/pi-rune#readme"), Keys::None),
         it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open("https://github.com/pau-aran/pi-rune/issues"), Keys::None),
@@ -245,7 +245,7 @@ fn menu(s: &App) -> Menu {
         }
         (m, title, sub)
     });
-    // Pi Rune: the menu is the app's name, not the locale's "OpenCode" (`desktop.menu.app`).
+    // Daisy Bloom: the menu is the app's name, not the locale's "OpenCode" (`desktop.menu.app`).
     let app = crate::launch::window_title();
     menus.fold(Menu::new(app).standard(W).remembers_focus().group(app), |menu, (m, title, sub)| {
         menu.submenu(format!("app-menu-{m}"), title, sub)

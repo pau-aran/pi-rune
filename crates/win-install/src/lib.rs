@@ -1,13 +1,13 @@
-//! Pi Rune's per-user Windows install, shared by the setup (`apps/installer`) and the
+//! Daisy Bloom's per-user Windows install, shared by the setup (`apps/installer`) and the
 //! app, which uninstalls itself (`--uninstall`) and refreshes its uninstall entry after an
 //! update (`--apply-update`).
 //!
 //! ```text
-//! %LOCALAPPDATA%\Programs\Pi Rune\                     the install root (the updater swaps it whole)
-//!   pi-rune.exe (+ pi-rune.dll)                        icon, version and manifest resources inside
+//! %LOCALAPPDATA%\Programs\Daisy Bloom\                     the install root (the updater swaps it whole)
+//!   daisy-bloom.exe (+ daisy-bloom.dll)                        icon, version and manifest resources inside
 //!   install.json                                       the setup's receipt: the updater replaces only this install
-//! Start menu\Programs\Pi Rune.lnk                      AppUserModelID set, so a pin and the
-//! Desktop\Pi Rune.lnk (optional)                       window share one taskbar button
+//! Start menu\Programs\Daisy Bloom.lnk                      AppUserModelID set, so a pin and the
+//! Desktop\Daisy Bloom.lnk (optional)                       window share one taskbar button
 //! HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\<app id>    Apps & features
 //! HKCU\Software\Classes\<app scheme>                   the app's links and toast clicks (never `opencode`)
 //! HKCU\Software\Classes\AppUserModelId\<app id>       the toasts' name and icon

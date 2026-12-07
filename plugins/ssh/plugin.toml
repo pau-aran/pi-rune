@@ -3,8 +3,8 @@ id = "ssh"
 name = "SSH"
 version = "0.2.0"
 contract = "1.1"
-# Pi Rune: the host runs the Pi Rune bridge (bridge/docs/remote-ssh.md).
-description = "Pi Rune bridges on hosts you reach over SSH: Add SSH server, the tunnel, sign-in prompts and each host's row in Settings > Servers"
+# Daisy Bloom: the host runs the Daisy Bloom bridge (bridge/docs/remote-ssh.md).
+description = "Daisy Bloom bridges on hosts you reach over SSH: Add SSH server, the tunnel, sign-in prompts and each host's row in Settings > Servers"
 entry = "init.js"
 app = "app.js"
 

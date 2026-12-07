@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Pi Rune: builds the Linux CEF browser engine from this repo into a local file: feed
+# Daisy Bloom: builds the Linux CEF browser engine from this repo into a local file: feed
 # (archive + index.json) so source builds install the engine without Anomaly's servers.
 #
 # Usage:
 #   scripts/browser-engine-feed.sh [<feed-dir>]
 #
-# Default feed folder: ${XDG_DATA_HOME:-$HOME/.local/share}/pi-rune/browser-engine-feed
+# Default feed folder: ${XDG_DATA_HOME:-$HOME/.local/share}/daisy-bloom/browser-engine-feed
 # Re-run after an upstream ENGINE_REVISION or CEF bump to publish the newer version into
 # the same folder; the app installs the newer version beside the previous one.
 set -euo pipefail
@@ -28,7 +28,7 @@ for cmd in curl jq tar strip zstd; do
 done
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
-feed=${1:-"${XDG_DATA_HOME:-$HOME/.local/share}/pi-rune/browser-engine-feed"}
+feed=${1:-"${XDG_DATA_HOME:-$HOME/.local/share}/daisy-bloom/browser-engine-feed"}
 mkdir -p "$feed"
 feed=$(cd "$feed" && pwd)
 
@@ -43,7 +43,7 @@ done
 index_uri=$(jq -rn --arg p "$feed/index.json" '"file://" + ($p | split("/") | map(@uri) | join("/"))')
 cat <<EOF
 
-Build Pi Rune with this feed:
+Build Daisy Bloom with this feed:
   export OPENCODE_BROWSER_ENGINE_SOURCE="$index_uri"
   export OPENCODE_BROWSER_ENGINE_TRUST=local
 EOF

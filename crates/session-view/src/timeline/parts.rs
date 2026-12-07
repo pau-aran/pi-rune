@@ -316,7 +316,7 @@ pub fn turn_footer_text(t: &Transcript, message: usize, part: usize) -> bool {
     !t.messages[message + 1..message + 1 + next].iter().any(|m| matches!(m, Message::Assistant(a) if a.parts.iter().any(text)))
 }
 
-/// Pi Rune: how long the turn whose answer is message `mi` worked, from its first step to its
+/// Daisy Bloom: how long the turn whose answer is message `mi` worked, from its first step to its
 /// last step's end, when it called a tool or thought before answering; none otherwise. Codex
 /// sets its answer apart this way ("Worked for 1m 23s"); official has no such line.
 pub fn worked_for(t: &Transcript, mi: usize) -> Option<i64> {
@@ -333,14 +333,14 @@ pub fn worked_for(t: &Transcript, mi: usize) -> Option<i64> {
     Some(last - first)
 }
 
-/// Pi Rune: the line between a turn's work and its answer, `─── Worked for 1m 23s ───`.
+/// Daisy Bloom: the line between a turn's work and its answer, `─── Worked for 1m 23s ───`.
 pub fn worked_divider(p: &Pal, ms: i64) -> El {
     let rule = || el().h(1.0).grow(1.0).fill(p.border_muted);
     let label = opencode_i18n::t!("rune.timeline.workedFor", duration = crate::turns::elapsed(ms));
     row().key("worked").w_full().gap(10.0).center_y().pb(12.0).child(rule()).child(text(label).font(crate::style::UI.features("'tnum' 1")).color(p.faint)).child(rule())
 }
 
-/// Pi Rune: the Worked for line over a settled answer, the text its turn's footer copies.
+/// Daisy Bloom: the Worked for line over a settled answer, the text its turn's footer copies.
 pub(super) fn worked_line(p: &Pal, t: &Transcript, mi: usize, part: usize, live: bool, footer: bool) -> Option<El> {
     if live || !has_reply_hover(t, mi, part, live, footer) {
         return None;
@@ -603,7 +603,7 @@ fn ends_with_code(src: &str) -> bool {
 // ---------------------------------------------------------------------------------------------
 // Markdown
 
-/// Pi Rune: with Pi colours, a reply's headings, inline code and links in the theme's colours
+/// Daisy Bloom: with Pi colours, a reply's headings, inline code and links in the theme's colours
 /// for Pi's `mdHeading`, `mdCode` and `mdLink`; official keeps them in the text colour.
 fn reply_style(p: &Pal, width: f32) -> rune_kit::MarkdownStyle {
     let style = markdown_style(p, p.text, width);

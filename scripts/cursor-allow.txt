@@ -30,7 +30,7 @@ crates/session-view/src/user_quotes.rs | Pointer | 1 | a quote that expands: pac
 features/composer-input/src/attachments/toast.rs | Pointer | 1 | an upload's cancel: packages/app/src/composer/attachments/attachments.css:85
 features/settings/src/mode_card.rs | Pointer | 1 | the layout and navigation cards: packages/app/src/settings/general/interface-mode.css:23
 features/settings/src/pages/about.rs | Pointer | 1 | the version that copies: packages/app/src/settings/settings.css:313 .settings-about-version
-features/settings/src/pages/pi_about.rs | Pointer | 1 | Pi Rune's About, the version that copies: packages/app/src/settings/settings.css:313 .settings-about-version
+features/settings/src/pages/pi_about.rs | Pointer | 1 | Daisy Bloom's About, the version that copies: packages/app/src/settings/settings.css:313 .settings-about-version
 features/settings/src/pages/about/notices.rs | Pointer | 1 | a notice's License disclosure: packages/app/src/settings/settings.css:466 .settings-notice summary
 features/settings/src/pages/console_link.rs | Pointer | 2 | Console's name and "replaced" links: packages/app/src/settings/settings.css:2359 and :2390
 features/settings/src/pages/project.rs | Pointer | 1 | Retry after a failed save: packages/app/src/settings/workspaces/project.css:298
@@ -77,7 +77,7 @@ crates/session-view/src/turn_errors.rs | link | 1 | Switch model, with the arrow
 features/connect/src/welcome.rs | link | 1 | the usage link, with a pointer (see its Pointer above)
 features/settings/src/rows.rs | link | 1 | a.settings-link: packages/app/src/settings/settings.css:777 pointer
 features/settings/src/pages/about.rs | link | 3 | .settings-about-content a and .settings-about-link: packages/app/src/settings/settings.css:395 and :410 pointer
-features/settings/src/pages/pi_about.rs | link | 2 | Pi Rune's About, .settings-about-content a and .settings-about-link: packages/app/src/settings/settings.css:395 and :410 pointer
+features/settings/src/pages/pi_about.rs | link | 2 | Daisy Bloom's About, .settings-about-content a and .settings-about-link: packages/app/src/settings/settings.css:395 and :410 pointer
 features/settings/src/pages/about/notices.rs | link | 2 | a notice's name, with the arrow (see its Default above)
 features/settings/src/pages/appearance.rs | link | 1 | a.settings-link (the themes docs): packages/app/src/settings/settings.css:777 pointer
 features/settings/src/pages/extensions.rs | link | 1 | .settings-extension-link: packages/desktop/src/renderer/styles.css:47-49 pointer

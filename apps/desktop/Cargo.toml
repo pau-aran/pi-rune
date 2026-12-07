@@ -21,7 +21,7 @@ default = ["knobs", "office", "stories", "automations", "egg", "mcp"]
 # Word, Excel and PowerPoint previews (`office`): lazy-downloaded standalone `opencode-office-engine`
 # sidecar and WGPU bitmap compositor. A build without it shows Office files as binary.
 office = ["dep:opencode-feature-office"]
-# Pi Rune drops these (`bridge/docs/prune.md`): the Automations screen, the new-session Easter egg
+# Daisy Bloom drops these (`bridge/docs/prune.md`): the Automations screen, the new-session Easter egg
 # and the MCPs dialog. Off, each is a stub in `src/pruned/`.
 automations = []
 egg = ["dep:opencode-feature-egg"]

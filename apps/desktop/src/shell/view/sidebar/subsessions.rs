@@ -1,4 +1,4 @@
-//! Pi Rune: subsessions in the sidebar, read as Herdr reads its panes. Under each session row
+//! Daisy Bloom: subsessions in the sidebar, read as Herdr reads its panes. Under each session row
 //! of the side tabs and the Recent list, its child sessions (`Session.Info.parentID`) sit
 //! indented, each with its own state (working, blocked, done unseen, idle) and the worktree it
 //! runs in when that is not its project's root. A fold row before them counts them, folds them

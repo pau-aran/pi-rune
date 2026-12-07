@@ -51,7 +51,7 @@ pub fn visible<S: TimelineHost>(
     height: f32,
 ) -> El {
     let show = move |p: &Pal, line: &str| {
-        // Pi Rune: with Pi colours, a shell line with terminal colours keeps them (`super::ansi`).
+        // Daisy Bloom: with Pi colours, a shell line with terminal colours keeps them (`super::ansi`).
         if linked && crate::pi_colors::on() && line.contains("\u{1b}[") {
             let (line, spans) = super::ansi::colored(p, line);
             return readable(p, text(line).font(font).color(ink).wrap_anywhere().spans(spans)).w_full().min_h(height);

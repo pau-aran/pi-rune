@@ -168,7 +168,7 @@ impl AddMenu {
 }
 
 impl App {
-    /// The open page has a composer: a draft or a session, subsessions included (Pi Rune).
+    /// The open page has a composer: a draft or a session, subsessions included (Daisy Bloom).
     pub fn has_composer(&self) -> bool {
         match &*self.route {
             Route::Draft(_) | Route::Session { .. } => true,

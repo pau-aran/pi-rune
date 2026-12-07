@@ -597,7 +597,7 @@ pub(super) fn ensure(opts: &EnsureOptions<'_>, disposed: &AtomicBool) -> Result<
                     );
                     if replaces >= 2 && reported == RetryReport::Quiet {
                         reported = RetryReport::Reported;
-                        (opts.on_retry)("Another Pi Rune instance may be competing for the local background service.".into());
+                        (opts.on_retry)("Another Daisy Bloom instance may be competing for the local background service.".into());
                     }
                     pool.evict(svc.info.pid);
                     stop(opts.file, pty, opts.timing).ok();
@@ -622,7 +622,7 @@ pub(super) fn ensure(opts: &EnsureOptions<'_>, disposed: &AtomicBool) -> Result<
                     if reported == RetryReport::Quiet {
                         reported = RetryReport::Reported;
                         (opts.on_retry)(format!(
-                            "Retrying local background service startup (attempt #{spawns}). Another Pi Rune instance may be replacing it."
+                            "Retrying local background service startup (attempt #{spawns}). Another Daisy Bloom instance may be replacing it."
                         ));
                     }
                 }

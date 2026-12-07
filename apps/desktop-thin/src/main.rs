@@ -14,8 +14,8 @@
 //! new build's exe already on a machine that ran an earlier one: 25-48 ms where a never-seen
 //! small exe took 391-1,654 ms.
 //!
-//! The library is this file's own path with `.dll` for `.exe`: `pi-rune.dll` beside
-//! `pi-rune.exe` in an install (`win_install::{EXE, DLL}`), and the same for a copy under another name (the
+//! The library is this file's own path with `.dll` for `.exe`: `daisy-bloom.dll` beside
+//! `daisy-bloom.exe` in an install (`win_install::{EXE, DLL}`), and the same for a copy under another name (the
 //! uninstaller's in the temp folder, which the app copies with its library).
 //!
 //! An update's helper is a hard link to the staged version's exe in the updates folder
@@ -38,7 +38,7 @@ mod thin {
     use std::path::{Path, PathBuf};
 
     /// The library's name in an install folder (`win_install::DLL`, set by `build.rs`).
-    const LIBRARY: &str = env!("PI_RUNE_DLL");
+    const LIBRARY: &str = env!("DAISY_BLOOM_DLL");
     /// The library's one export (`apps/desktop-library/src/lib.rs`).
     const ENTRY: &[u8] = b"opencode_desktop_run\0";
     const STD_ERROR_HANDLE: u32 = -12i32 as u32;
@@ -102,7 +102,7 @@ mod thin {
         // SAFETY: asks for this process's own handle.
         let stream = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
         if !stream.is_null() && stream as isize != -1 {
-            eprintln!("pi-rune: {message}");
+            eprintln!("daisy-bloom: {message}");
             return 1;
         }
         // SAFETY: user32 by its system name, and `MessageBoxW` by its name and documented
@@ -112,7 +112,7 @@ mod thin {
             let show = if user32.is_null() { std::ptr::null_mut() } else { GetProcAddress(user32, c"MessageBoxW".as_ptr().cast()) };
             if !show.is_null() {
                 let show: extern "system" fn(*mut c_void, *const u16, *const u16, u32) -> i32 = std::mem::transmute(show);
-                show(std::ptr::null_mut(), wide(message.as_ref()).as_ptr(), wide("Pi Rune".as_ref()).as_ptr(), MB_ICONERROR);
+                show(std::ptr::null_mut(), wide(message.as_ref()).as_ptr(), wide("Daisy Bloom".as_ref()).as_ptr(), MB_ICONERROR);
             }
         }
         1

@@ -19,7 +19,7 @@ pub(super) fn first_launch(s: &mut App, tx: &mut Tx) {
     if FIRST_LAUNCH.swap(true, Ordering::Relaxed) {
         return;
     }
-    // Pi Rune: the server lists the folders Pi has sessions in (bridge `importPiHistory`), most
+    // Daisy Bloom: the server lists the folders Pi has sessions in (bridge `importPiHistory`), most
     // recent first. A Pi user's first launch uses those in that order and opens the latest, not a
     // Default Project. Adding them one by one would reorder them as each location answers.
     if let Some(dir) = s.projects.first().map(|p| p.directory.clone()) {

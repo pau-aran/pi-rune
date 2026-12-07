@@ -24,7 +24,7 @@ pub const WINDOWS_SERVICE_URL: &str = DEFAULT_SERVICE_URL;
 
 /// The ed25519 public key whose private half signs every manifest the feed serves:
 /// `pi-release.yml` signs `<channel>.json` into `<channel>.json.sig` (64 raw bytes) with the
-/// `PI_RUNE_UPDATE_KEY` secret. Pi Rune's builds aren't Authenticode-signed, so this signature,
+/// `DAISY_BLOOM_UPDATE_KEY` secret. Daisy Bloom's builds aren't Authenticode-signed, so this signature,
 /// and the archive SHA-256 the signed manifest names, is what an update is trusted by.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub const FEED_PUBLIC_KEY: [u8; 32] = [

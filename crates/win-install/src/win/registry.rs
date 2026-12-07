@@ -124,7 +124,7 @@ fn identity_key(p: &Product) -> String {
 }
 
 /// Gives `opencode://` back to OpenCode Desktop when an earlier Rune build took it: the scheme
-/// still starts a `pi-rune.exe` or, from before the rename, an `opencode-desktop.exe` (any Rune
+/// still starts a `daisy-bloom.exe` or, from before the rename, an `opencode-desktop.exe` (any Rune
 /// build, in any folder) or a program that's gone. It points at OpenCode Desktop's executable when OpenCode Desktop is installed (found from
 /// its own Apps & features entry: OpenCode, then Beta, then Dev), as OpenCode Desktop registers it
 /// (`app.setAsDefaultProtocolClient`), and is removed otherwise. Any other program's stays.

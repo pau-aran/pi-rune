@@ -208,7 +208,7 @@ pub(crate) fn reasoning_body<S: TimelineHost>(
     top_offset: f32,
 ) -> El {
     let md = |part: &ThoughtPart| {
-        // Pi Rune: with Pi colours, a thought reads faint and italic, as Pi's `thinkingText`.
+        // Daisy Bloom: with Pi colours, a thought reads faint and italic, as Pi's `thinkingText`.
         let (ink, font) = if crate::pi_colors::on() { (p.faint, thought_font().italic()) } else { (p.muted, thought_font()) };
         let style = markdown_style(p, ink, content_w() - 48.0).body_font(font).heading_font(1, THOUGHT).heading_font(2, THOUGHT).heading_font(3, THOUGHT).heading_font(4, THOUGHT);
         // Finished thoughts skip per-paragraph word reveal; only a live streaming part fades

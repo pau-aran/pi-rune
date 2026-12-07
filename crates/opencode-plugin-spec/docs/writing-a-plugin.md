@@ -1,6 +1,6 @@
 # Writing a plugin
 
-A Pi Rune plugin is a folder of CommonJS JavaScript (Psychoscript) source and a `plugin.toml`. There is nothing to compile: the app loads the source directly, and saving a file reloads the plugin in place. The full API is in the [OpenCode plugin API reference](api.md); every name below links into it.
+A Daisy Bloom plugin is a folder of CommonJS JavaScript (Psychoscript) source and a `plugin.toml`. There is nothing to compile: the app loads the source directly, and saving a file reloads the plugin in place. The full API is in the [OpenCode plugin API reference](api.md); every name below links into it.
 
 ```mermaid
 flowchart LR
@@ -209,7 +209,7 @@ A plugin is its folder and nothing else: `plugin.toml`, `*.js`, `locales/*.json`
 | `<data>/plugins/<id>/` | Installed for every launch. The first run asks. It can't take a built-in's id. |
 | `<config>/plugins-override/<id>/` | Replaces the built-in with the same id. The first run asks. |
 
-`<data>` and `<config>` are `%APPDATA%\pi-rune` on Windows and `~/Library/Application Support/pi-rune` on macOS; Linux follows XDG (`~/.local/share/pi-rune`, `~/.config/pi-rune`). Debug builds use `pi-rune.debug`. To develop a plugin in a repository of its own, see [`docs/external-plugins.md`](../../../docs/external-plugins.md).
+`<data>` and `<config>` are `%APPDATA%\daisy-bloom` on Windows and `~/Library/Application Support/daisy-bloom` on macOS; Linux follows XDG (`~/.local/share/daisy-bloom`, `~/.config/daisy-bloom`). Debug builds use `daisy-bloom.debug`. To develop a plugin in a repository of its own, see [`docs/external-plugins.md`](../../../docs/external-plugins.md).
 
 - **Trust.** A plugin can read and change files, run programs and reach the network through its services. Before an installed or overriding plugin first runs, the app asks *Enable plugin "<name>"?*. The answer holds for the plugin's files as they are: the app remembers their SHA-256, and a changed file asks again, also when you reload the plugin after editing it. The plugin runs once the answer is saved, so a crash can't run it under an OK the app then forgets. *Not now* asks again on the next launch. Turning the plugin off in Settings forgets the OK: turning it on asks again.
 - **Reload.** Saving a file reloads the plugin in place in a development build, or in any build started with `--plugin-hot`. Settings › Extensions › Plugins also has Reload, and a switch that turns the plugin off.

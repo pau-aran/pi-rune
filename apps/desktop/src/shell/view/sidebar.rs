@@ -16,7 +16,7 @@ pub(crate) mod recent_view;
 pub(crate) mod pins;
 pub(super) mod rows;
 mod sections;
-// Pi Rune: Herdr-style subsessions under their parents.
+// Daisy Bloom: Herdr-style subsessions under their parents.
 pub(crate) mod subsessions;
 mod subsessions_scene;
 mod tab_groups;
@@ -394,7 +394,7 @@ fn list(s: &App, p: &Pal) -> El {
         NavSurface::Sections => sections::list(s, p, None),
         NavSurface::NewNavSessions => crate::shell::navigation::list::view(s, p),
         NavSurface::NewNavTabs => crate::shell::navigation::tabs::vertical(s, p),
-        // Pi Rune: the plain side tabs with each tab's subsessions under it (`subsessions`).
+        // Daisy Bloom: the plain side tabs with each tab's subsessions under it (`subsessions`).
         NavSurface::PlainTabs => subsessions::side_tabs(s, p),
         NavSurface::Narrow => tab_strip(s, p, "tabs", TabOrientation::Vertical, None, None),
     }

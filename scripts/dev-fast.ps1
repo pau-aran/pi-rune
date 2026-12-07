@@ -23,11 +23,11 @@ Push-Location $root
 try {
   & cargo build --profile dev-fast -p opencode-desktop --no-default-features --features $features
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  # Pi Rune: the dev build runs under its own name, as the installed app does (cargo's stays
+  # Daisy Bloom: the dev build runs under its own name, as the installed app does (cargo's stays
   # opencode-desktop to keep upstream merges small).
   $out = Join-Path $(if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }) 'dev-fast'
-  Copy-Item -Force (Join-Path $out 'opencode-desktop.exe') (Join-Path $out 'pi-rune.exe')
-  & (Join-Path $out 'pi-rune.exe') --live --plugin-hot @Args
+  Copy-Item -Force (Join-Path $out 'opencode-desktop.exe') (Join-Path $out 'daisy-bloom.exe')
+  & (Join-Path $out 'daisy-bloom.exe') --live --plugin-hot @Args
   exit $LASTEXITCODE
 } finally {
   Pop-Location

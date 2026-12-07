@@ -1,11 +1,11 @@
-//! Pi Rune: the product name in the catalogs. The build renames every message's "OpenCode" by
+//! Daisy Bloom: the product name in the catalogs. The build renames every message's "OpenCode" by
 //! [`RULES`] (`brand_build.rs` for the app's catalog, `apps/desktop/build.rs` for built-in
 //! plugins'), and folder plugins' catalogs are renamed as they are read, so no locale file
 //! differs from upstream and a sync brings new strings renamed.
 
-/// `(key prefix, words in the message, what Pi Rune shows)`. At each place in a message the first
+/// `(key prefix, words in the message, what Daisy Bloom shows)`. At each place in a message the first
 /// rule whose prefix starts the key and whose words are there wins. The rule of thumb:
-/// - the app the user runs is **Pi Rune** (the default, last rule);
+/// - the app the user runs is **Daisy Bloom** (the default, last rule);
 /// - the agent the user talks to and the server behind the app (the bridge) are **Pi**;
 /// - OpenCode's own products (Desktop, Console, Go, Zen's Free models, the `opencode` provider),
 ///   its protocol (pairing, server versions) and its trademark keep **OpenCode**.
@@ -15,9 +15,9 @@ const RULES: &[(&str, &str, &str)] = &[
     ("", "OpenCode Go", "OpenCode Go"),
     ("", "OpenCode Free", "OpenCode Free"),
     ("", "OpenCode V2", "OpenCode V2"),
-    ("", "OpenCode (Rune)", "Pi Rune"),
+    ("", "OpenCode (Rune)", "Daisy Bloom"),
     ("", "an OpenCode server", "a Pi server"),
-    ("rune.home.noServer.description", "OpenCode Desktop", "Pi Rune"),
+    ("rune.home.noServer.description", "OpenCode Desktop", "Daisy Bloom"),
     ("", "OpenCode Desktop", "OpenCode Desktop"),
     // The `opencode` provider, its sign-in and limits.
     ("command.provider.connect.description", "OpenCode", "OpenCode"),
@@ -36,14 +36,14 @@ const RULES: &[(&str, &str, &str)] = &[
     ("server.row.incompatible", "OpenCode", "OpenCode"),
     ("session.error.incompatible.", "OpenCode", "OpenCode"),
     ("settings.about.trademark", "OpenCode", "OpenCode"),
-    // About's link to the website, which `about.rs` points at Pi Rune's repository.
+    // About's link to the website, which `about.rs` points at Daisy Bloom's repository.
     ("settings.about.website", "www.opencode.ai", "github.com/pau-aran/pi-rune"),
-    // Pi Rune's ssh plugin starts the bridge on the host (bridge/docs/remote-ssh.md).
+    // Daisy Bloom's ssh plugin starts the bridge on the host (bridge/docs/remote-ssh.md).
     ("plugin.ssh.error.install", "disk space, and that tar is installed", "and disk space"),
     (
         "plugin.ssh.error.unpublished",
         "This Desktop version has no published remote server. For development builds, install and start V2 on the host, then retry.",
-        "This Pi Rune version has no published bridge. For development builds, copy a bridge you compiled to the host, then retry.",
+        "This Daisy Bloom version has no published bridge. For development builds, copy a bridge you compiled to the host, then retry.",
     ),
     ("plugin.ssh.", "OpenCode", "Pi"),
     // Built-in plugins that run or reach real OpenCode servers.
@@ -73,10 +73,10 @@ const RULES: &[(&str, &str, &str)] = &[
     // Pi keeps MCPs (`mcp.json`) and packages (`settings.json`) in its agent folder, not `opencode.json`.
     ("settings.extensions.manageConfig", "opencode.json", "~/.pi/agent"),
     // The app.
-    ("", "OpenCode", "Pi Rune"),
+    ("", "OpenCode", "Daisy Bloom"),
 ];
 
-/// `text`, message `key`, with the product named as Pi Rune names it.
+/// `text`, message `key`, with the product named as Daisy Bloom names it.
 pub fn rename_message(key: &str, text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;

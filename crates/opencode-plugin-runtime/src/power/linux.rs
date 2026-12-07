@@ -29,7 +29,7 @@ use futures_lite::{FutureExt, StreamExt};
 use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, Proxy};
 
-const APP_NAME: &str = "Pi Rune";
+const APP_NAME: &str = "Daisy Bloom";
 
 const GNOME_DEST: &str = "org.gnome.SessionManager";
 const GNOME_PATH: &str = "/org/gnome/SessionManager";

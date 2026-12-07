@@ -1,4 +1,4 @@
-//! Pi Rune: Settings › Timeline › Pi colours. On, the chat takes the theme's colours where Pi's
+//! Daisy Bloom: Settings › Timeline › Pi colours. On, the chat takes the theme's colours where Pi's
 //! terminal colours it (`pi-coding-agent`'s `theme/dark.json`): headings `mdHeading`, inline
 //! code `mdCode`, links `mdLink`, thinking `thinkingText`, and a tool call's status. Off, it
 //! looks as official's does.

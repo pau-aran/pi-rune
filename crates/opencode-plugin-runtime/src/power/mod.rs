@@ -192,7 +192,7 @@ mod platform {
                     "systemd-inhibit",
                     vec![
                         "--what=idle".into(),
-                        "--who=Pi Rune".into(),
+                        "--who=Daisy Bloom".into(),
                         format!("--why={reason}"),
                         "sleep".into(),
                         "infinity".into(),

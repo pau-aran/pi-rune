@@ -177,7 +177,7 @@ impl App {
 
     /// Session `id`'s mark on the server the window works against.
     pub(super) fn status_here(&self, id: &str) -> Option<TabStatus> {
-        // Pi Rune: a subsession's tab marks its own state, not its family's.
+        // Daisy Bloom: a subsession's tab marks its own state, not its family's.
         if self.session(id).is_some_and(|i| i.parent.is_some()) {
             return crate::view::sidebar::subsessions::status(self, id);
         }
@@ -567,7 +567,7 @@ impl App {
         match &*self.route {
             Route::Draft(id) => self.tabs.iter().find(|t| t.id == *id).map(Tab::uid),
             Route::Session { id, server } => {
-                // Pi Rune: a subsession's own tab first, then its root's.
+                // Daisy Bloom: a subsession's own tab first, then its root's.
                 let tab = |sid: &str| self.tabs.iter().find(|t| t.id == sid && !t.is_draft() && t.server == *server).map(Tab::uid);
                 tab(id).or_else(|| tab(self.root_of(id)))
             }

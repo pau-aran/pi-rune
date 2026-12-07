@@ -323,16 +323,16 @@ fn data_free(exe: &Path) -> Result<(), String> {
 }
 
 /// The data folder an installed build keeps (`dirs::app`), from its id: a pull request's build,
-/// stable and beta their own, dev (and a local build) `pi-rune`; every build
-/// `pi-rune` under this run's `RUNE_DIRS_ROOT`.
+/// stable and beta their own, dev (and a local build) `daisy-bloom`; every build
+/// `daisy-bloom` under this run's `RUNE_DIRS_ROOT`.
 fn folder_of(id: &str) -> String {
     if crate::dirs::rooted() {
-        return "pi-rune".to_owned();
+        return "daisy-bloom".to_owned();
     }
-    match id.strip_prefix("dev.pauaran.pi-rune.") {
-        Some(own @ ("stable" | "beta")) => format!("pi-rune.{own}"),
-        Some(own) => own.strip_prefix("pr.").map_or_else(|| "pi-rune".to_owned(), |n| format!("pi-rune.pr-{n}")),
-        None => "pi-rune".to_owned(),
+    match id.strip_prefix("dev.pauaran.daisy-bloom.") {
+        Some(own @ ("stable" | "beta")) => format!("daisy-bloom.{own}"),
+        Some(own) => own.strip_prefix("pr.").map_or_else(|| "daisy-bloom".to_owned(), |n| format!("daisy-bloom.pr-{n}")),
+        None => "daisy-bloom".to_owned(),
     }
 }
 
@@ -466,7 +466,7 @@ mod dialog {
         let content = wide(if own_data {
             "This removes the app and its Start menu and desktop shortcuts. Your Pi sessions stay on the server."
         } else {
-            "This removes the app and its Start menu and desktop shortcuts. Its settings stay for the other Pi Rune installed, and your Pi sessions stay on the server."
+            "This removes the app and its Start menu and desktop shortcuts. Its settings stay for the other Daisy Bloom installed, and your Pi sessions stay on the server."
         });
         let verification = wide("Also delete my settings, tabs, drafts and caches");
         let label = wide("Uninstall");

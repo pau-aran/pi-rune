@@ -1,4 +1,4 @@
-//! Pi Rune without `surfaces/automations` (Cargo feature `automations` off): the bridge answers
+//! Daisy Bloom without `surfaces/automations` (Cargo feature `automations` off): the bridge answers
 //! `GET /api/experimental/automation` with `501` (`bridge/src/routes/declined.ts`), so the screen
 //! could only ever show "unsupported". What the rest of the app reaches for stays here, inert.
 //! See `bridge/docs/prune.md`.

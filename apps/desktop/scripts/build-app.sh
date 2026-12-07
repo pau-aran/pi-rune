@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds Pi Rune.app (dev.pauaran.pi-rune by default) into OUT, ad-hoc signed, for the
+# Builds Daisy Bloom.app (dev.pauaran.daisy-bloom by default) into OUT, ad-hoc signed, for the
 # OpenCode (Rune) release and PR workflows. opencode-rune-sign-macos.sh signs it with the
-# Developer ID afterwards. Local dev installs (dev.pauaran.pi-rune.dev) use
+# Developer ID afterwards. Local dev installs (dev.pauaran.daisy-bloom.dev) use
 # apps/desktop/scripts/bundle.sh and are never touched here.
 #
 #   apps/desktop/scripts/build-app.sh OUT
@@ -9,16 +9,16 @@
 # Environment:
 #   OPENCODE_RUNE_VERSION        (stamped into apps/desktop/Cargo.toml first)
 #   OPENCODE_RUNE_BUILD_CHANNEL  (compiled in; `opencode-desktop --version` prints both)
-#   OPENCODE_RUNE_APP_NAME       (default: "Pi Rune")
-#   OPENCODE_RUNE_BUNDLE_ID      (default: "dev.pauaran.pi-rune")
+#   OPENCODE_RUNE_APP_NAME       (default: "Daisy Bloom")
+#   OPENCODE_RUNE_BUNDLE_ID      (default: "dev.pauaran.daisy-bloom")
 #   OPENCODE_RUNE_ICON           (default: "$ROOT/apps/desktop/assets/icon.icns")
-#   OPENCODE_RUNE_URL_SCHEME     (default: "pi-rune")
+#   OPENCODE_RUNE_URL_SCHEME     (default: "daisy-bloom")
 #   OPENCODE_RUNE_TARGET         (optional Cargo target triple, e.g. x86_64-apple-darwin)
 #   OPENCODE_RUNE_PROFILE        (default: "release"; e.g. "release-thin" for faster dev CI; a pull request
 #                                 from a branch with "thin-build" in its name builds release-thin)
 #   OPENCODE_RUNE_SYMBOLS        (folder for opencode-desktop.dSYM.zip; default: $RUNNER_TEMP/macos, else OUT)
 #   OPENCODE_RUNE_KEEP_SYMBOLS   (1 ships the exe with its symbol names and writes no dSYM)
-#   OPENCODE_RUNE_BUNDLE_CLI     (0 skips bundling Contents/Resources/pi-rune-bridge;
+#   OPENCODE_RUNE_BUNDLE_CLI     (0 skips bundling Contents/Resources/daisy-bloom-bridge;
 #                                 default 1, matching official Desktop)
 
 #   OPENCODE_RUNE_LAYERS         (1 ships part of the app's code as a library in Contents/Frameworks beside a
@@ -38,10 +38,10 @@ OUT=${1:?usage: build-app.sh OUT}
 : "${OPENCODE_RUNE_VERSION:?Set OPENCODE_RUNE_VERSION}"
 : "${OPENCODE_RUNE_BUILD_CHANNEL:?Set OPENCODE_RUNE_BUILD_CHANNEL}"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-APP_NAME=${OPENCODE_RUNE_APP_NAME:-Pi Rune}
-BUNDLE_ID=${OPENCODE_RUNE_BUNDLE_ID:-dev.pauaran.pi-rune}
+APP_NAME=${OPENCODE_RUNE_APP_NAME:-Daisy Bloom}
+BUNDLE_ID=${OPENCODE_RUNE_BUNDLE_ID:-dev.pauaran.daisy-bloom}
 ICON_PATH=${OPENCODE_RUNE_ICON:-$ROOT/apps/desktop/assets/icon.icns}
-URL_SCHEME=${OPENCODE_RUNE_URL_SCHEME:-pi-rune}
+URL_SCHEME=${OPENCODE_RUNE_URL_SCHEME:-daisy-bloom}
 PROFILE=${OPENCODE_RUNE_PROFILE:-release}
 # A pull request from a branch with "thin-build" in its name is built as the dev channel builds
 # (release-thin: thin LTO, no profile), so a change can be sized and timed as that channel ships it.
@@ -251,8 +251,8 @@ cp "$ICON_PATH" "$APP/Contents/Resources/icon.icns"
 if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
   bridge_target=$([ "$target_triple" = "x86_64-apple-darwin" ] && echo bun-darwin-x64 || echo bun-darwin-arm64)
   bun run --cwd "$ROOT/bridge" compile -- \
-    --target "$bridge_target" --outfile "$APP/Contents/Resources/pi-rune-bridge"
-  codesign --force --sign - "$APP/Contents/Resources/pi-rune-bridge"
+    --target "$bridge_target" --outfile "$APP/Contents/Resources/daisy-bloom-bridge"
+  codesign --force --sign - "$APP/Contents/Resources/daisy-bloom-bridge"
 fi
 cp -R "$ROOT/apps/desktop/assets/fonts" "$ROOT/apps/desktop/assets/sounds" "$APP/Contents/Resources/"
 # Every language but English: the i18n crate's build wrote them beside the exe (crates/opencode-i18n/build.rs).

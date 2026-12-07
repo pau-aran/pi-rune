@@ -21,7 +21,7 @@
 //! A check reads the feed's `windows-x64-zst` (or `windows-arm64-zst`) `.tar.zst` target,
 //! falling back to the legacy `windows-x64` / `windows-arm64` `.zip` target. The download's size
 //! and SHA-256 must match the manifest's, whose ed25519 signature must be the feed's
-//! (`feed::FEED_PUBLIC_KEY`, checked by `Engine`; Pi Rune's builds aren't Authenticode-signed), and it unpacks
+//! (`feed::FEED_PUBLIC_KEY`, checked by `Engine`; Daisy Bloom's builds aren't Authenticode-signed), and it unpacks
 //! beside the root. Clicking Update / Install and restart hard-links the staged version's own
 //! executable into the updates folder (a copy across volumes) and starts it as the helper (`--apply-update`, see
 //! `apply.rs`), which waits for this process to exit, swaps the folders and starts the new
@@ -76,8 +76,8 @@ enum Trust {
     Publisher,
     /// Anything, signed or not: a debug build's loopback feed, since local builds aren't signed.
     Anything,
-    /// Whatever Pi Rune's release feed names: its manifest's signature ([`feed::FEED_PUBLIC_KEY`])
-    /// vouches for the archive's SHA-256, since Pi Rune's builds carry no Authenticode signature.
+    /// Whatever Daisy Bloom's release feed names: its manifest's signature ([`feed::FEED_PUBLIC_KEY`])
+    /// vouches for the archive's SHA-256, since Daisy Bloom's builds carry no Authenticode signature.
     Feed,
 }
 
@@ -403,7 +403,7 @@ impl Windows {
     }
 
     /// Every program and library in `app` must be signed by the release's publisher (or, from a
-    /// local feed in a debug build, may be unsigned; from Pi Rune's feed, the signed manifest's
+    /// local feed in a debug build, may be unsigned; from Daisy Bloom's feed, the signed manifest's
     /// SHA-256 already vouched for them).
     fn verify(&self, app: &Path) -> Result<(), String> {
         if !app.join(EXE).is_file() {

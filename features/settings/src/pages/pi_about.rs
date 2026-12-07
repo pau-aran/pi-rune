@@ -1,6 +1,6 @@
-//! Pi Rune's Settings › About, in place of upstream's (`about.rs`, which stays as upstream wrote
+//! Daisy Bloom's Settings › About, in place of upstream's (`about.rs`, which stays as upstream wrote
 //! it so merges stay clean): the version (pressing it copies it), the licence, pi.dev's mark with
-//! "Pi Rune" for OpenCode's wordmark, credits for what Pi Rune is built on, the links, the
+//! "Daisy Bloom" for OpenCode's wordmark, credits for what Daisy Bloom is built on, the links, the
 //! description, the trademark, the typefaces and the third-party notices, in the same 560 pt
 //! column. Fork-owned; English only.
 
@@ -14,7 +14,7 @@ use crate::host::SettingsHost;
 
 /// `.settings-about-content`: 13 on 20 at 440, -0.04 tracking.
 const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
-/// "Pi Rune" beside the mark, as tall as the mark.
+/// "Daisy Bloom" beside the mark, as tall as the mark.
 const NAME: TextStyle = TextStyle::new(24.0, 600.0).lh(32.0).tracking(-0.4);
 
 const REPOSITORY: &str = "https://github.com/pau-aran/pi-rune";
@@ -100,7 +100,7 @@ pub fn view<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .center_y()
         .gap(12.0)
         .child(opencode_ui::pi_mark::pi_mark(32.0, opencode_ui::pi_mark::brand()))
-        .child(text("Pi Rune").font(NAME).color(p.text));
+        .child(text("Daisy Bloom").font(NAME).color(p.text));
     let credits = CREDITS.iter().fold(col().key("settings-about-credits").w_full().items_center().gap(16.0), |c, &(key, words, entries)| {
         c.child(linked::<H>(p, key, words, entries))
     });

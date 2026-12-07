@@ -136,9 +136,9 @@ mod disk {
 }
 
 
-/// Pi Rune: the built-ins without the ones `plugins/pi-rune-skip.txt` lists.
+/// Daisy Bloom: the built-ins without the ones `plugins/daisy-bloom-skip.txt` lists.
 pub fn builtins() -> Vec<Found> {
-    let skip = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins/pi-rune-skip.txt"));
+    let skip = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins/daisy-bloom-skip.txt"));
     upstream_builtins().into_iter().filter(|f| !skip.lines().any(|l| l.trim() == f.manifest.id)).collect()
 }
 
