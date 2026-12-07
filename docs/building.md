@@ -1,6 +1,6 @@
-# Building and running Pi Rune from source
+# Building and running Daisy Bloom from source
 
-Prebuilt installers are published on [GitHub Releases](https://github.com/pau-aran/pi-rune/releases). Use this guide if you want to build Pi Rune yourself, run a development build against the bridge, or package installers.
+Prebuilt installers are published on [GitHub Releases](https://github.com/pau-aran/pi-rune/releases). Use this guide if you want to build Daisy Bloom yourself, run a development build against the bridge, or package installers.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ Prebuilt installers are published on [GitHub Releases](https://github.com/pau-ar
 
 ## Quick install on Linux
 
-To build a fast local binary, compile the bridge beside it, and install `pi-rune` plus its desktop entry and icons under `~/.local`:
+To build a fast local binary, compile the bridge beside it, and install `daisy-bloom` plus its desktop entry and icons under `~/.local`:
 
 ```sh
 (cd bridge && bun install)
@@ -38,13 +38,13 @@ cargo build --profile dev-fast -p opencode-desktop --no-default-features --featu
 
 This produces `target/dev-fast/opencode-desktop` (`.exe` on Windows). For an optimized build, use `--profile release-quick` or `--profile release` — see [`docs/fast-builds.md`](fast-builds.md) for the full profile matrix and faster local loops.
 
-To compile the bridge into a standalone executable (`bridge/dist/pi-rune-bridge`):
+To compile the bridge into a standalone executable (`bridge/dist/daisy-bloom-bridge`):
 
 ```sh
 bun run --cwd bridge compile
 ```
 
-When `pi-rune-bridge` (or `pi-rune-bridge.exe`) sits beside the app executable, Pi Rune launches it automatically with no environment variables.
+When `daisy-bloom-bridge` (or `daisy-bloom-bridge.exe`) sits beside the app executable, Daisy Bloom launches it automatically with no environment variables.
 
 ## Browser
 
@@ -55,9 +55,9 @@ The embedded browser pane (`Ctrl+Alt+B`) installs its CEF sidecar (`apps/browser
 scripts/browser-engine-feed.sh
 ```
 
-This writes the archive and `index.json` into `${XDG_DATA_HOME:-~/.local/share}/pi-rune/browser-engine-feed` and prints the two environment variables (`OPENCODE_BROWSER_ENGINE_SOURCE` and `OPENCODE_BROWSER_ENGINE_TRUST=local`) to export before running `cargo build` (including `--profile release-quick` or `--profile release`). `scripts/install-local.sh` picks up that feed automatically when present.
+This writes the archive and `index.json` into `${XDG_DATA_HOME:-~/.local/share}/daisy-bloom/browser-engine-feed` and prints the two environment variables (`OPENCODE_BROWSER_ENGINE_SOURCE` and `OPENCODE_BROWSER_ENGINE_TRUST=local`) to export before running `cargo build` (including `--profile release-quick` or `--profile release`). `scripts/install-local.sh` picks up that feed automatically when present.
 
-On Windows, run `pwsh scripts/browser-engine-feed.ps1` (writes to `%LOCALAPPDATA%\pi-rune\browser-engine-feed`) and build with the printed `$env:OPENCODE_BROWSER_ENGINE_SOURCE` and `$env:OPENCODE_BROWSER_ENGINE_TRUST`.
+On Windows, run `pwsh scripts/browser-engine-feed.ps1` (writes to `%LOCALAPPDATA%\daisy-bloom\browser-engine-feed`) and build with the printed `$env:OPENCODE_BROWSER_ENGINE_SOURCE` and `$env:OPENCODE_BROWSER_ENGINE_TRUST`.
 
 Re-run the feed script after an upstream `ENGINE_REVISION` or CEF bump; the app verifies the archive's size and SHA-256 and installs the newer version beside the previous one.
 
@@ -65,7 +65,7 @@ Re-run the feed script after an upstream `ENGINE_REVISION` or CEF bump; the app 
 
 ### Managed bridge (recommended)
 
-Point the app's sidecar at the bridge so Pi Rune starts and stops it automatically. Double quotes group arguments containing spaces; backslashes stay literal.
+Point the app's sidecar at the bridge so Daisy Bloom starts and stops it automatically. Double quotes group arguments containing spaces; backslashes stay literal.
 
 **macOS / Linux:**
 
@@ -77,7 +77,7 @@ OPENCODE_DESKTOP_SIDECAR_COMMAND="bun run \"$PWD/bridge/src/index.ts\"" \
 **Windows (PowerShell):**
 
 ```powershell
-$env:XDG_STATE_HOME = "$env:LOCALAPPDATA\pi-rune\state"
+$env:XDG_STATE_HOME = "$env:LOCALAPPDATA\daisy-bloom\state"
 $env:OPENCODE_DESKTOP_SIDECAR_COMMAND = "`"$((Get-Command bun).Source)`" run `"$PWD\bridge\src\index.ts`""
 target\dev-fast\opencode-desktop.exe --live
 ```
@@ -93,7 +93,7 @@ target/dev-fast/opencode-desktop --live --server http://127.0.0.1:4310
 
 ### Throwaway profile
 
-Set `RUNE_DIRS_ROOT=<folder>` to redirect every config, data, cache, and state directory Pi Rune writes under `<folder>`.
+Set `RUNE_DIRS_ROOT=<folder>` to redirect every config, data, cache, and state directory Daisy Bloom writes under `<folder>`.
 
 ## Packaging
 
@@ -105,7 +105,7 @@ Release tags (`v*.*.*`) are built and published automatically by [`.github/workf
   OPENCODE_RUNE_VERSION=0.1.0 OPENCODE_RUNE_BUILD_CHANNEL=local \
     bash apps/desktop/scripts/package-linux.sh target/release-quick/opencode-desktop out/
   ```
-- **macOS** (`Pi Rune.app`, ad-hoc signed):
+- **macOS** (`Daisy Bloom.app`, ad-hoc signed):
   ```sh
   OPENCODE_RUNE_VERSION=0.1.0 OPENCODE_RUNE_BUILD_CHANNEL=local \
     apps/desktop/scripts/build-app.sh out/
@@ -121,9 +121,9 @@ Release tags (`v*.*.*`) are built and published automatically by [`.github/workf
 
 | Variable | Purpose |
 | --- | --- |
-| `PI_RUNE_PI_BIN` | Override the `pi` executable path (defaults to your `pi`, else a downloaded latest release). |
-| `PI_RUNE_MAX_PROCESSES` | Maximum pooled `pi --mode rpc` processes (default `4`). |
-| `PI_RUNE_IDLE_MS` | Idle process eviction timeout in milliseconds (default `300000`). |
+| `DAISY_BLOOM_PI_BIN` | Override the `pi` executable path (defaults to your `pi`, else a downloaded latest release). |
+| `DAISY_BLOOM_MAX_PROCESSES` | Maximum pooled `pi --mode rpc` processes (default `4`). |
+| `DAISY_BLOOM_IDLE_MS` | Idle process eviction timeout in milliseconds (default `300000`). |
 | `RUNE_DIRS_ROOT` | Redirect all app directories under a single folder. |
 | `OPENCODE_DESKTOP_SIDECAR_COMMAND` | Override the bridge command launched by the app. |
 
