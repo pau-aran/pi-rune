@@ -19,6 +19,12 @@ Pi Rune gives Pi a GPU-accelerated desktop workspace — multi-session tabs, nes
   </picture>
 </p>
 
+## Demo
+
+[![Investigate an EU revenue drop across Snowflake MCP and an Apache Airflow connection, review the git diff, approve the production DAG backfill, and verify recovery in Snowflake](docs/assets/demo.gif)](docs/assets/demo.mp4)
+
+Cross-source workflow combining the **Snowflake** MCP catalog server and an **Apache Airflow** data platform connection (`confirm-writes` policy in `prod`) with side-by-side git diff review. Mock Snowflake and Airflow data. Full quality with sound: [docs/assets/demo.mp4](docs/assets/demo.mp4).
+
 ## Why Pi Rune
 
 - **Native speed, zero Electron.** Built in Rust on Rune with GPU-accelerated rendering, crisp text, and low memory overhead.
