@@ -570,7 +570,9 @@ pub fn poll_restore_debounced(host: &mut dyn RestoreHost, now: f64, tx: &mut run
     flush_drafts_immediate(host, &mut v, &mut persisted);
     let deferred_ready = host.restore().side_deferred.get() && !host.side_resizing();
     let mut debounce = host.restore().debounce.get();
-    let effect = debounce.step(PersistDebounceEvent::Poll { current: v, persisted, deferred_ready, now });
+    let effect = debounce.step(PersistDebounceEvent::Poll {
+        current: &v, persisted: persisted.as_ref(), deferred_ready, now,
+    });
     host.restore().debounce.set(debounce);
     match effect {
         PersistDebounceEffect::Skip => {}

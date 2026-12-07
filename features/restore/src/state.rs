@@ -217,8 +217,8 @@ pub(crate) enum PersistDebounce {
     Pending { seen: RestoreVersions, first_dirty: f64, due: f64, wake_armed: f64 },
 }
 
-pub(crate) enum PersistDebounceEvent {
-    Poll { current: RestoreVersions, persisted: Option<RestoreVersions>, deferred_ready: bool, now: f64 },
+pub(crate) enum PersistDebounceEvent<'a> {
+    Poll { current: &'a RestoreVersions, persisted: Option<&'a RestoreVersions>, deferred_ready: bool, now: f64 },
     Flushed,
 }
 
@@ -229,7 +229,7 @@ pub(crate) enum PersistDebounceEffect {
 }
 
 impl PersistDebounce {
-    pub(crate) fn step(&mut self, event: PersistDebounceEvent) -> PersistDebounceEffect {
+    pub(crate) fn step(&mut self, event: PersistDebounceEvent<'_>) -> PersistDebounceEffect {
         match (*self, event) {
             (_, PersistDebounceEvent::Flushed) => {
                 *self = Self::Clean;
@@ -250,12 +250,12 @@ impl PersistDebounce {
             }
             (Self::Clean, PersistDebounceEvent::Poll { current, now, .. }) => {
                 let due = now + PERSIST_SETTLE_SECS;
-                *self = Self::Pending { seen: current, first_dirty: now, due, wake_armed: due };
+                *self = Self::Pending { seen: *current, first_dirty: now, due, wake_armed: due };
                 PersistDebounceEffect::WakeAt(due)
             }
             (Self::Pending { seen, first_dirty, due, wake_armed }, PersistDebounceEvent::Poll { current, now, .. }) => {
                 let origin = first_dirty.min(now);
-                let next_due = if current == seen && now >= first_dirty {
+                let next_due = if *current == seen && now >= first_dirty {
                     due
                 } else {
                     (now + PERSIST_SETTLE_SECS).min(origin + PERSIST_MAX_WAIT_SECS)
@@ -264,10 +264,10 @@ impl PersistDebounce {
                     *self = Self::Clean;
                     PersistDebounceEffect::FlushNow
                 } else if wake_armed > now + 1e-6 && wake_armed <= next_due + 1e-6 {
-                    *self = Self::Pending { seen: current, first_dirty: origin, due: next_due, wake_armed };
+                    *self = Self::Pending { seen: *current, first_dirty: origin, due: next_due, wake_armed };
                     PersistDebounceEffect::Skip
                 } else {
-                    *self = Self::Pending { seen: current, first_dirty: origin, due: next_due, wake_armed: next_due };
+                    *self = Self::Pending { seen: *current, first_dirty: origin, due: next_due, wake_armed: next_due };
                     PersistDebounceEffect::WakeAt(next_due)
                 }
             }
@@ -300,6 +300,9 @@ pub struct RestoreVersions {
     pub launch: u64,
     pub hydrated: bool,
 }
+
+/// The (restore, tabs, route, checkout, hydrated) tuple tracked by immediate draft journaling.
+pub(crate) type FullDraftVersions = (u64, u64, u64, u64, bool);
 
 /// The rows this window last wrote (or read): its keys and each draft's document by tab key.
 #[derive(Default)]
@@ -349,7 +352,7 @@ pub struct Restore {
     /// Last `route` version forwarded to `set_active_exit_session` immediately on route switch.
     pub(crate) exit_route_ver: Cell<Option<u64>>,
     /// Last `(restore, tabs, route, checkout, hydrated)` tuple checked by immediate draft journaling.
-    pub(crate) full_drafts_ver: Cell<Option<(u64, u64, u64, u64, bool)>>,
+    pub(crate) full_drafts_ver: Cell<Option<FullDraftVersions>>,
     /// Order-independent hash of the last open-tab + routed-session ID set used for `side`/`side.rest`.
     pub(crate) hot_side_hash: Cell<Option<u64>>,
     /// Last verified 128-bit stamp of `side.rest`'s persisted non-hot sessions + `shared_open`
