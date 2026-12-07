@@ -7,10 +7,14 @@ import hostExtensionSource from "./rune-extension.ts" with { type: "text" };
 import type { PiPoolOptions } from "./index";
 import { openCodeSessionId } from "../translate/session/history";
 
+// Handle both imports so Bun can compile before or after the separate skill rename lands.
+const skillModule = await import("../../../skills/daisy-bloom/SKILL.md", { with: { type: "text" } })
+  .catch(() => import("../../../skills/pi-rune/SKILL.md", { with: { type: "text" } }).catch((cause) => {
+    throw new Error("Daisy Bloom bridge could not load its bundled skill", { cause });
+  }));
+
 /** Bundled `skills/daisy-bloom/SKILL.md` text for `--skill` output and compiled bridge binaries. */
-export const DAISY_BLOOM_SKILL_MARKDOWN = (await import("../../../skills/daisy-bloom/SKILL.md", { with: { type: "text" } })
-  // The skill moves in the separate docs rebrand; both source and compiled builds can load either tree.
-  .catch(() => import("../../../skills/pi-rune/SKILL.md", { with: { type: "text" } }))).default;
+export const DAISY_BLOOM_SKILL_MARKDOWN = skillModule.default;
 
 /** Mutable bridge endpoint coordinates populated as the HTTP server binds and registers. */
 export type BridgeEndpointRef = {
