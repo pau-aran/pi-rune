@@ -28,6 +28,26 @@ impl SubagentsHost for App {
         self.kernel.slots.get_mut(&SHELLS)
     }
 
+    fn host_cache_id(&self) -> (u32, u32, u32) {
+        (
+            self.kernel.slots.cell_id(&SHELLS),
+            rune::Tracked::id(&self.running),
+            rune::Tracked::id(&self.sessions),
+        )
+    }
+
+    fn shells_version(&self) -> Option<u64> {
+        Some(self.kernel.slots.version(&SHELLS))
+    }
+
+    fn running_sessions_version(&self) -> Option<u64> {
+        Some(rune::Tracked::version(&self.running))
+    }
+
+    fn session_infos_version(&self) -> Option<u64> {
+        Some(rune::Tracked::version(&self.sessions))
+    }
+
     fn session_info(&self, id: &str) -> Option<&SessionInfo> {
         self.session(id)
     }
@@ -42,6 +62,10 @@ impl SubagentsHost for App {
 
     fn transcripts_version(&self) -> Option<u64> {
         Some(rune::Tracked::version(&self.transcripts))
+    }
+
+    fn transcript_version(&self, session: &str) -> Option<u64> {
+        Some(self.own_transcript_version(session))
     }
 
     fn transcript_changed_from(&self, session: &str, since: u64) -> Option<usize> {
@@ -142,13 +166,22 @@ impl SubagentsHost for App {
         }
     }
 
+    fn reconcile_subagent_stop(&mut self) {
+        crate::reconnect::request_active(self, false);
+        if let crate::Route::Session { id, .. } = (*self.route).clone()
+            && !self.queue.starts.has(&id)
+        {
+            jobs::list(self, &id);
+        }
+    }
+
     fn server_scope(&self) -> &str {
         if self.live() { crate::servers::runtime::active(self).as_str() } else { "" }
     }
 
     fn activity_clock_sec(&self) -> i64 {
         let sec = *self.kernel.slots.get(&ACTIVITY_CLOCK);
-        if sec > 0 { sec } else { rune::Tracked::untracked(&self.now_ms).div_euclid(1000) }
+        if sec > 0 { sec } else { self.now_ms.div_euclid(1000) }
     }
 
     fn set_activity_clock_sec(&mut self, second: i64) {

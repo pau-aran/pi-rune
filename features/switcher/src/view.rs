@@ -9,7 +9,8 @@ use opencode_kit::model::{Project, SessionInfo};
 use opencode_kit::servers::ServerKey;
 use opencode_search::fulltext::{Kind as FullTextKind, Snippet};
 use opencode_ui::focus::FocusExt as _;
-use opencode_ui::keymap::{LABEL as KEYMAP_LABEL, caps as keymap_caps, chips as keymap_chips};
+use opencode_ui::keycap::{self, Size as KeycapSize, Tone as KeycapTone};
+use opencode_ui::keymap::caps as keymap_caps;
 use opencode_ui::widgets::DialogSize;
 use rune::{Color, Cx, Direction, El, PointerEvent, Span, Spring, TextStyle, Transition, Tx, col, el, icon, row, text};
 use rune_theme_opencode::{file_icons, icons as ic};
@@ -365,7 +366,7 @@ fn memo_hash(s: &dyn SwitcherHost, p: &Pal, e: &Entry, lit: bool, q: &str, w: f3
     }
     if let Some((server, id, remote)) = session {
         let marks = s.session_marks(id);
-        (server, marks.busy, marks.attention, marks.unread, s.is_session_open(id), e.updated.map(|t| relative_time(s.now_ms(), t))).hash(&mut v);
+        (server, marks.busy, marks.attention, marks.unread, s.is_session_open(id), e.updated.map(|t| relative_time(s.now_minute_ms(), t))).hash(&mut v);
         s.avatar_memo_version().hash(&mut v);
         if let Some(remote) = remote {
             remote.session(id).map(SessionInfo::unread).hash(&mut v);
@@ -418,7 +419,7 @@ fn entry_row_shell(s: &dyn SwitcherHost, p: &Pal, e: &Entry, active: bool, q: &s
         }
         // A project's avatar, as its sessions show it (`SessionTabAvatarView`).
         Action::Project { server, .. } => (Some(s.session_avatar(p, project_of(s, server, &e.project), &e.title, false, false)), None),
-        Action::Command(_) => (None, command_keys(p, e)),
+        Action::Command(_) => (None, command_keys(p, e, active)),
         Action::File(_) | Action::Setting(_) => (None, None),
     };
     let found_snippet = snippet(e, q, fulltext);
@@ -634,7 +635,7 @@ fn session_parts(s: &dyn SwitcherHost, p: &Pal, e: &Entry, id: &str, project: Op
         return (Some(avatar), Some((ring, 14.0)));
     }
     let meta = e.updated.map(|at| {
-        let ago = relative_time(s.now_ms(), at);
+        let ago = relative_time(s.now_minute_ms(), at);
         let w = width_in(&ago, &[], META, ui_direction());
         // The full date shows on hover (`Tooltip` over `command-palette-meta`).
         let full = opencode_i18n::date::format(opencode_i18n::date::Style::MonthDayYearTime, opencode_ui::style::moment(rune::LocalTime::at(at)));
@@ -663,8 +664,8 @@ pub fn relative_time(now: i64, then: i64) -> String {
     }
 }
 
-/// A command's chord as Desktop's neutral `Keybind` chips, and their width.
-fn command_keys(p: &Pal, e: &Entry) -> Option<(El, f32)> {
+/// A command's chord as Compact Square keycap chips, and their laid-out width.
+fn command_keys(p: &Pal, e: &Entry, active: bool) -> Option<(El, f32)> {
     // A chord Settings › Shortcuts bound the command shows one keycap per stroke (opencode#64395).
     let chord = match e.action {
         Action::Command(id) => opencode_ui::keymap::sequence::first(id),
@@ -676,9 +677,9 @@ fn command_keys(p: &Pal, e: &Entry) -> Option<(El, f32)> {
         (_, _, Some(chord)) => keymap_caps(chord),
         _ => return None,
     };
-    // The chips' own label style, in their left-to-right row.
-    let w = caps.iter().map(|c| width_in(&c.to_uppercase(), &[], KEYMAP_LABEL, Direction::Ltr).max(6.0) + 8.0).sum::<f32>() + 2.0 * (caps.len() as f32 - 1.0);
-    Some((keymap_chips(p, caps).key("hint"), w))
+    let tone = if active { KeycapTone::Selected } else { KeycapTone::Row };
+    let w = keycap::chord_width(&caps, KeycapSize::Md);
+    Some((keycap::chord(p, &caps, KeycapSize::Md, tone).key("hint"), w))
 }
 
 /// A file's row: its coloured `FileIcon` badge, then its folder (`text-muted`, 440, cut first)

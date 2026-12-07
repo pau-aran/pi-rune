@@ -6,7 +6,6 @@ use super::*;
 use crate::layout_state::{PeekEvent, SidebarPeekState};
 use opencode_i18n::t;
 
-pub(crate) mod archived;
 mod auto_sections;
 pub(crate) mod customized;
 mod menu;
@@ -108,7 +107,7 @@ pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, 
                     .a11y_hidden()
                     .group_opacity(0.0, 1.0)
                     .child(row().grow(1.0).min_w(0.0).h(28.0).center_y().child(name()))
-                    .child(row().key("hint").h(28.0).center_y().child(crate::keymap::chips(p, keys))),
+                    .child(row().key("hint").h(28.0).center_y().child(opencode_ui::keycap::chord(p, &keys, opencode_ui::keycap::Size::Md, opencode_ui::keycap::Tone::Selected))),
             ),
     )
 }
@@ -217,15 +216,23 @@ fn surface_width(s: &App) -> f32 {
 pub(super) fn region_inputs(s: &App, p: &Pal) -> impl std::hash::Hash {
     (
         (p.theme, p.generation, p.dark),
-        format!("{:?}", chrome()),
+        chrome(),
         opencode_i18n::locale().id(),
-        crate::plugin_host::surfaces_version(s),
+        crate::plugin_host::sidebar_surfaces_version(s, chrome().layout != crate::layout_state::TabLayout::Horizontal),
         crate::plugin_host::ui::tooltip::slot_version_any(s, &["slot:sidebar.header:", "slot:sidebar.section:", "titlebar:"]),
         crate::keymap::overrides::version(),
+        (
+            crate::servers::version(),
+            crate::servers::health::version(),
+            crate::servers::runtime::sidecar_stamp(),
+            crate::plugin_host::server_sources::version(),
+            crate::projects::home::store_version(),
+            opencode_kit::model::project_sandboxes_version(),
+        ),
         // Native gutters are measured after layout, outside Tracked state. A list must
         // rebuild once when its scrollbar appears/disappears, even if its rows are unchanged.
         ["tab-groups-scroll", "customize-scroll", "recent-scroll", "consolidated-scroll",
-            crate::tabs::sections::SCROLL_KEY, archived::SCROLL_KEY, "inbox-scroll", "inbox-working-rows"]
+            crate::tabs::sections::SCROLL_KEY, "inbox-scroll", "inbox-working-rows"]
             .map(|key| opencode_ui::scroller::gutter(key) > 0.0),
     )
 }
@@ -387,10 +394,9 @@ fn list(s: &App, p: &Pal) -> El {
         NavSurface::Sections => sections::list(s, p, None),
         NavSurface::NewNavSessions => crate::shell::navigation::list::view(s, p),
         NavSurface::NewNavTabs => crate::shell::navigation::tabs::vertical(s, p),
-        // Under the plain side tabs (each tab's subsessions under it, `subsessions`), a quiet
-        // Archived row opens the archived list in their place.
-        NavSurface::PlainTabs if archived::here(s) => archived::side_tabs(s, p),
-        NavSurface::Narrow | NavSurface::PlainTabs => tab_strip(s, p, "tabs", TabOrientation::Vertical, None, None),
+        // Pi Rune: the plain side tabs with each tab's subsessions under it (`subsessions`).
+        NavSurface::PlainTabs => subsessions::side_tabs(s, p),
+        NavSurface::Narrow => tab_strip(s, p, "tabs", TabOrientation::Vertical, None, None),
     }
 }
 
@@ -471,9 +477,10 @@ pub(super) fn resize_handle(w: f32) -> El {
         .h_full()
         .cursor(Cursor::ResizeColumn)
         .on_drag(|s: &mut App, d: &mut Drag, tx: &mut Tx| {
-            tx.instant();
+            let prev_w = *rune::Tracked::untracked(&s.sidebar_w);
+            let prev_drag = *rune::Tracked::untracked(&s.gestures.sidebar_drag);
             let event = match d.phase {
-                Phase::Down => ResizeEvent::Press(*s.sidebar_w),
+                Phase::Down => ResizeEvent::Press(prev_w),
                 Phase::Move => {
                     // Dragging toward the chat widens it: right, or left in a right-to-left window.
                     let dx = if opencode_i18n::direction() == opencode_i18n::Direction::Rtl { -d.dx } else { d.dx };
@@ -482,7 +489,19 @@ pub(super) fn resize_handle(w: f32) -> El {
                 Phase::Up if d.cancelled() => ResizeEvent::Cancel,
                 Phase::Up => ResizeEvent::Release,
             };
-            if let Some(width) = resize_step(&mut s.gestures.sidebar_drag, event) { *s.sidebar_w = width; }
+            let mut next_drag = prev_drag;
+            let next_w = resize_step(&mut next_drag, event).filter(|w| w.to_bits() != prev_w.to_bits());
+            let drag_changed = next_drag != prev_drag;
+            if !drag_changed && next_w.is_none() {
+                return tx.live_only();
+            }
+            if drag_changed {
+                *s.gestures.sidebar_drag = next_drag;
+            }
+            if let Some(width) = next_w {
+                *s.sidebar_w = width;
+            }
+            tx.instant();
         })
 }
 

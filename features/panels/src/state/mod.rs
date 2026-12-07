@@ -6,6 +6,7 @@ mod focus;
 mod resolve;
 pub mod width_hold;
 
+pub use focus::{FocusMode, SideFocus, SideFocusEvent};
 pub use width_hold::{MouseClose, StripScroll, StripWidthHold, WidthHoldEvent, release_pane_width_hold, release_strip_width_holds};
 
 use std::cell::{Cell, RefCell};
@@ -26,7 +27,6 @@ pub use actions::{
     promote_preview_tab, reopen_closed_side_tab, routed_unlisted, select_side_tab, show_pane_tab, show_side_tab, sync_empty_side,
     toggle_bottom_region, toggle_side_region,
 };
-pub use focus::{FocusMode, SideFocus, SideFocusEvent};
 pub use resolve::resolve_side_region;
 
 /// `PANE_HEIGHT_MIN` (`side-region.tsx`): each pane of a split side region keeps this much.
@@ -73,7 +73,7 @@ impl Default for SessionSideState {
 
 /// How an open side region shares the session row. A Pi Rune addition with no Desktop
 /// counterpart: `Full` hides the chat panel behind the side region until toggled back.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SideFit {
     #[default]
     Beside,
@@ -114,14 +114,6 @@ impl Visibility {
             (_, false) => Self::Shut,
         };
     }
-}
-
-/// Explicit autofocus request for a side-panel New tab view (`new-tab-machine.ts`, opencode#66818).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum NewTabFocus {
-    #[default]
-    Idle,
-    Requested { pane: SessionPane, token: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -173,8 +165,8 @@ pub enum SideMenu {
     Closed,
     /// Right-click context menu on a side tab.
     Tab { key: String, x: f32, y: f32 },
-    /// `+` launcher dropdown menu anchor.
-    Add { pane: SessionPane, x: f32, y: f32 },
+    /// `+` launcher dropdown menu anchored below the pane's `+` trigger.
+    Add { pane: SessionPane, active: Option<usize> },
 }
 
 impl SideMenu {
@@ -371,6 +363,7 @@ pub struct SideState {
     pub split_resize: Resize,
     /// The bottom dock's top edge's gesture, over its height.
     pub bottom_resize: Resize,
+    pub(crate) resize_only: crate::resize::ResizeOnlyTrack,
     /// The open, empty side region that already opened its New tab.
     pub empty_span: EmptySpan,
     /// The window's width at the last layout, for sizes estimated outside the view.
@@ -399,6 +392,7 @@ pub struct SideState {
     pub strips: Rc<[StripScroll; 3]>,
     /// Chrome-style mouse-close tab width holds per pane (`tab-strip-widths.ts`, `opencode#66887`).
     pub width_holds: [StripWidthHold; 3],
+    pub(crate) tabbar_drag_w: [Cell<Option<f32>>; 3],
     /// One side panel open state shared across sessions while `sharedSidePanel` is on (#64950).
     pub shared_open: Option<bool>,
     /// Sessions that mounted the side region while `shared_open` was true (transient, for smooth close).
@@ -406,7 +400,7 @@ pub struct SideState {
     pub sessions: HashMap<String, SessionSideState>,
     pub adding: Vec<NewTabEntry>,
     pub chosen_new_tab: HashMap<SessionPane, String>,
-    pub new_tab_focus: NewTabFocus,
+    pub compact: crate::width::CompactState,
     pub(crate) next_new_serial: u64,
     /// The last [`resolve_side_region`]: the plugins' surface versions and the `Tracked`
     /// state it read, and what it resolved.
@@ -421,9 +415,8 @@ pub struct SideState {
 impl Default for SideState {
     fn default() -> Self {
         Self {
-            chat_resize: Default::default(),
-            split_resize: Default::default(),
-            bottom_resize: Default::default(),
+            chat_resize: Default::default(), split_resize: Default::default(),
+            bottom_resize: Default::default(), resize_only: Default::default(),
             empty_span: EmptySpan::Outside,
             laid_w: Cell::new(1280.0),
             edge_flight: EdgeFlight::Idle,
@@ -436,7 +429,7 @@ impl Default for SideState {
             closing: Default::default(),
             menu: SideMenu::Closed,
             strips: Rc::default(),
-            width_holds: Default::default(),
+            width_holds: Default::default(), tabbar_drag_w: Default::default(),
             resolved: Default::default(),
             resolved_gen: Cell::new(0),
             tabs_stamp: Cell::new(None),
@@ -445,13 +438,11 @@ impl Default for SideState {
             sessions: HashMap::new(),
             adding: Vec::new(),
             chosen_new_tab: HashMap::new(),
-            new_tab_focus: NewTabFocus::Idle,
+            compact: Default::default(),
             next_new_serial: 1,
         }
     }
 }
-
-
 #[derive(Clone)]
 pub struct ResolvedEntry {
     pub key: String,

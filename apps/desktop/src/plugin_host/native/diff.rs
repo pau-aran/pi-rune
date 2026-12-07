@@ -249,7 +249,7 @@ fn document(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, sid: &str) -> JsResult<Val> {
     let id = sid.to_owned();
     method(ctx, obj, "Sources", move |ctx, _| {
         let modes = read_meta(&id, "DiffDocument.Sources", |app| Ok(sources(app, &id)))?;
-        let list: Vec<Data> = modes.into_iter().map(|m| Data::String(m.name().into())).collect();
+        let list: Vec<Data> = modes.iter().map(|m| Data::String(m.name().into())).collect();
         Ok(data_to_val(ctx, &Data::List(list)))
     });
 
@@ -358,13 +358,21 @@ fn document(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, sid: &str) -> JsResult<Val> {
 /// server to list the session: its saved source can't be read yet, and naming the default would
 /// name a source it may not be in (Desktop's `canReview`: "the mode picker waits for the stored
 /// mode", `packages/gui-plugins/src/review/model.ts`).
-fn sources(app: &App, id: &str) -> Vec<ChangeMode> {
+fn sources(app: &App, id: &str) -> &'static [ChangeMode] {
+    const GIT_TURN: &[ChangeMode] = &[ChangeMode::Git, ChangeMode::Turn];
+    const GIT_BRANCH_TURN: &[ChangeMode] = &[ChangeMode::Git, ChangeMode::Branch, ChangeMode::Turn];
     let review = app.kernel.slots.get(&crate::review::REVIEW);
     // Not listed yet: also before the engine was first asked about it (the frame the panel opens in).
     if review.waits(id) || (app.live() && app.session(id).is_none_or(|s| s.directory.is_empty())) {
-        return Vec::new();
+        return &[];
     }
-    review.sessions.get(id).map_or_else(|| vec![ChangeMode::Git, ChangeMode::Turn], SessionReview::available_modes)
+    let has_branch = review.sessions.get(id).is_some_and(|sr| {
+        matches!(
+            (&sr.branch_current, &sr.branch_default),
+            (Some(cur), Some(def)) if !cur.is_empty() && !def.is_empty() && cur != def
+        )
+    });
+    if has_branch { GIT_BRANCH_TURN } else { GIT_TURN }
 }
 
 /// How session `sr`'s read went (`DiffStatus`).
@@ -445,22 +453,42 @@ pub fn tree_version(app: &App, session: &str) -> u64 {
 }
 
 pub type FindVersion = (usize, usize, String, bool);
-pub type DiffVersion = (u64, bool, bool, Option<usize>, Option<FindVersion>);
+pub type DiffVersion = (u64, u64, u64, bool, bool, Option<usize>, Option<FindVersion>);
 
-/// The version of what `Dep::Diff(session)` reads, the file heading stuck over the scrolled
-/// diff included: scrolling past a file's heading sticks it without changing the diff.
+/// The version of what `Dep::Diff(session)` reads: the session stamp (kept at `.0` for
+/// `Diff.Changed`), `diffs.keys_rev()` / `diffs.rev()` (bumped when header collapse, fold
+/// reveal, wrap toggle, or offline text failure rebuilds rows without touching `sr.stamp`),
+/// the active modes, sticky header, and find bar.
 pub fn version(app: &App, session: &str) -> DiffVersion {
-    let sr = app.kernel.slots.get(&crate::review::REVIEW).sessions.get(session);
+    let review = app.kernel.slots.get(&crate::review::REVIEW);
+    let sr = review.sessions.get(session);
     // The find bar the diff draws over itself: open, its matches, its field.
     let find = sr.map(|sr| &sr.diffs).filter(|d| d.find_open()).map(|d| (d.find_count(), d.find_index(), d.find.input.text.clone(), d.find.input.focused));
-    (sr.map_or(0, |sr| sr.stamp), app.kernel.slots.get(&crate::review::REVIEW).diff_mode == DiffMode::Split, app.kernel.slots.get(&crate::review::REVIEW).expand_mode == ExpandMode::Expand, sr.and_then(|sr| sr.diffs.sticky()), find)
+    (
+        sr.map_or(0, |sr| sr.stamp),
+        sr.map_or(0, |sr| sr.diffs.keys_rev()),
+        sr.map_or(0, |sr| sr.diffs.rev()),
+        review.diff_mode == DiffMode::Split,
+        review.expand_mode == ExpandMode::Expand,
+        sr.and_then(|sr| sr.diffs.sticky()),
+        find,
+    )
 }
 
-/// The version of what `Dep::NarrowReview(session)` reads: the files open in the narrow list
-/// and the session's line comments.
-pub fn narrow_version(app: &App, session: &str) -> (Vec<String>, u64) {
-    let open = app.kernel.slots.get(&crate::review::REVIEW).sessions.get(session).map(|sr| sr.narrow.open_paths()).unwrap_or_default();
-    (open, app.kernel.slots.get(&crate::line_comments::LINE_COMMENTS).version(session))
+/// The version of what `Dep::NarrowReview(session)` reads: the session stamp, each open
+/// narrow diff's path and row/wrap revisions, and the session's line comments.
+pub fn narrow_version(app: &App, session: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    if let Some(sr) = app.kernel.slots.get(&crate::review::REVIEW).sessions.get(session) {
+        sr.stamp.hash(&mut h);
+        sr.narrow.open_diffs().len().hash(&mut h);
+        for (path, doc) in sr.narrow.open_diffs() {
+            (path, doc.keys_rev(), doc.rev()).hash(&mut h);
+        }
+    }
+    app.kernel.slots.get(&crate::line_comments::LINE_COMMENTS).version(session).hash(&mut h);
+    h.finish()
 }
 
 /// `ui.diffView`: the preview of `file`, else every file one under another; with `list`, the

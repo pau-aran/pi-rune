@@ -151,7 +151,10 @@ fn upstream_builtins() -> Vec<Found> {
     }
     #[cfg(not(disk_builtins))]
     {
-        embedded::BUILTINS.iter().filter_map(|(_, files, catalogs)| opencode_plugin_runtime::sources::read_embedded(files, catalogs)).collect()
+        embedded::BUILTINS
+            .iter()
+            .filter_map(|(_, files, psbc, catalogs)| opencode_plugin_runtime::sources::read_embedded(files, psbc, catalogs))
+            .collect()
     }
 }
 
@@ -223,9 +226,9 @@ pub fn signals(id: &str) -> &'static [&'static str] {
 pub fn files_hash(id: &str, origin: &Origin, tier: Tier) -> Option<String> {
     let base = match origin {
         #[cfg(not(disk_builtins))]
-        Origin::Embedded(..) => embedded::HASHES.iter().find(|(p, _)| *p == id).map(|(_, h)| (*h).to_owned()),
+        Origin::Embedded { .. } => embedded::HASHES.iter().find(|(p, _)| *p == id).map(|(_, h)| (*h).to_owned()),
         #[cfg(disk_builtins)]
-        Origin::Embedded(..) => None,
+        Origin::Embedded { .. } => None,
         Origin::Dir { files, .. } if tier == Tier::Bundled => Some(content_hash(files)),
         Origin::Dir { .. } => None,
     }?;
@@ -249,7 +252,7 @@ pub fn builtin_ids() -> impl Iterator<Item = &'static str> {
     }
     #[cfg(not(disk_builtins))]
     {
-        embedded::BUILTINS.iter().map(|(id, _, _)| *id)
+        embedded::BUILTINS.iter().map(|(id, _, _, _)| *id)
     }
 }
 

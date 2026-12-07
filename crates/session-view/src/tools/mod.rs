@@ -40,9 +40,10 @@ use crate::palette::Pal;
 use crate::style::{HOVER_FADE, TOOL_CODE, UI, arrow, readable};
 
 pub use console::{console_open, follow as shell_follow};
-pub use details::overlay as details_overlay;
-pub use files::{draws_card as file_draws_card, group as file_group, is_file_tool, shut_group};
+pub use details::{is_open as details_open, on_key as details_key, overlay as details_overlay};
+pub use files::{draws_card as file_draws_card, group as file_group, is_file_tool, shut_files, shut_group};
 pub use execute::script_output_text;
+pub(crate) use lists::column;
 pub use lists::{read_group, skill_group, skill_name};
 pub use plain::strip_ansi;
 
@@ -210,7 +211,7 @@ pub fn shows_body_with<S: TimelineHost>(s: &S, cx: Ctx, c: &Call, after_changes:
         }
         name if crate::turns::codemode::split_tool_namespace(name).is_some() => {
             let repeat = crate::turns::codemode::repeat_count_of(c.metadata);
-            let opens = codemode::mcp_expandable_in(c.input, name, repeat, lists::column(cx.session));
+            let opens = codemode::mcp_expandable_in(c.input, name, repeat, lists::column(s, cx.session));
             Display::of(s, cx, c, opens).open()
         }
         _ => false,
@@ -265,7 +266,7 @@ pub fn view_with<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, after_chang
             _ => lists::generic(s, p, cx, c),
         }
     };
-    cached_with(s, p, cx, &[*c], after_changes, build)
+    cached_with(s, p, cx, &[*c], after_changes, 0, build)
 }
 
 /// A shell command run from the composer (`SessionShellMessage`): its shell call, and under it
@@ -290,17 +291,21 @@ fn shell_message<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
     let failed = Call { id: &id, name: c.name, status: &ToolStatus::Error, input: c.input, metadata: &metadata };
     // Desktop's card stays shut until pressed (`ToolErrorCard` without `defaultOpen`); the
     // command and its card are as wide as the wider of them.
-    let wide = error::shut_width(s, cx.session, &failed).min(lists::column(cx.session));
+    let wide = error::shut_width(s, cx.session, &failed).min(lists::column(s, cx.session));
     call.min_w(wide).child(error::card_with(s, p, cx.session, &failed, false, 24.0))
 }
 
 /// `build` for `calls`, kept until one of them, the parts of them held open, their copy
 /// buttons, the host's buttons beside them or the look changes.
 pub fn cached<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, calls: &[Call], build: impl FnOnce() -> El) -> El {
-    cached_with(s, p, cx, calls, false, build)
+    cached_with(s, p, cx, calls, false, 0, build)
 }
 
-fn cached_with<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, calls: &[Call], after_changes: bool, build: impl FnOnce() -> El) -> El {
+pub(super) fn cached_tag<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, calls: &[Call], tag: u8, build: impl FnOnce() -> El) -> El {
+    cached_with(s, p, cx, calls, false, tag, build)
+}
+
+fn cached_with<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, calls: &[Call], after_changes: bool, tag: u8, build: impl FnOnce() -> El) -> El {
     let Some(first) = calls.first() else { return col() };
     // Busy tool shimmers stay animated under reduced motion (`opencode#67976`).
     if calls.iter().any(|c| busy(c.status, cx.live)) {
@@ -311,8 +316,7 @@ fn cached_with<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, calls: &[Call], after_c
     crate::pi_colors::on().hash(&mut h);
     let flatten = s.flatten_code_mode();
     let flat = s.full_codemode(cx.session) && !flatten;
-    (s.full_codemode(cx.session), flatten, after_changes).hash(&mut h);
-    let copied = crate::copied::current(s);
+    (s.full_codemode(cx.session), flatten, after_changes, tag).hash(&mut h);
     for c in calls {
         (c.id, c.name, std::mem::discriminant(c.status), s.tool_row_action_version(c.id)).hash(&mut h);
         fingerprint(c.input, &mut h);
@@ -321,14 +325,22 @@ fn cached_with<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, calls: &[Call], after_c
             fingerprint_execute_metadata(c, shown, flat, &mut h);
         } else {
             fingerprint(c.metadata, &mut h);
+            if flatten && let Some(sid) = c.metadata["sourceCallID"].as_str() {
+                details::can_view_code(s, cx.session, sid).hash(&mut h);
+            }
         }
-        // The output the host read from the call's shell (`console::follow`).
-        console::follow(c, |_| false).and_then(|(id, _)| s.shell_output(id)).map(str::len).hash(&mut h);
+        // The output the host read from the call's shell (`console::follow`). Include
+        // `shell_output_version` so rolling tails capped at 64 KiB still invalidate inner memos.
+        if let Some((id, _)) = console::follow(c, |_| false) {
+            (true, s.shell_output_version(), s.shell_output(id).map(str::len)).hash(&mut h);
+        } else {
+            false.hash(&mut h);
+        }
         // Each part of it the reader touched, and how it stands: open, shut or folding shut
         // read apart from one another, and from one never touched (a shut that opens by default
         // must rebuild as shut the moment its fold lands, or its console never unmounts).
-        s.expanded().stamp(&key(c.id)).hash(&mut h);
-        copied.iter().filter(|k| k.contains(c.id)).for_each(|k| k.hash(&mut h));
+        s.expanded().stamp_parts("tool:", c.id, "").hash(&mut h);
+        crate::copied::stamp_containing(s, c.id).hash(&mut h);
     }
     // The memo keys its root with its own id, so the row keeps its keys one level down.
     rune::memo(format!("tm-{}", first.id), h.finish(), || col().w_full().child(build()))
@@ -455,7 +467,7 @@ pub fn trigger<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, d: Display, t
     if let Some(sub) = t.subtitle.map(plain::one_line_owned).filter(|x| !x.is_empty()) {
         // `basic-tool.css:111` sets `font-variant-numeric: tabular-nums` (inherited under
         // `message-part.css:1438`), which in Inter widens digits and operators (`=`, `/`, `*`).
-        let font = if t.code { TOOL_CODE.lh(16.0) } else { UI.features("\"tnum\"") };
+        let font = if t.code { TOOL_CODE } else { UI.features("\"tnum\"") };
         // A command reads left to right in any window; a path, a pattern or a task's words read
         // their own way, and fade at their own end.
         let dir = if t.code { rune::Direction::Ltr } else { rune::Direction::Auto };
@@ -511,8 +523,8 @@ pub fn trigger<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, d: Display, t
         return line.child(button.grow(1.0));
     }
     // The buttons' glyphs rest hidden (`group_opacity`), the buttons themselves still pressable,
-    // as Desktop's `basic-tool-action` is.
-    line.child(button).child(row().key("actions").gap(2.0).center_y().children(actions))
+    // as Desktop's `basic-tool-action` is, pinned to the trailing edge (`timeline-next.css`).
+    line.justify_between().child(button).child(row().key("actions").gap(2.0).center_y().children(actions))
 }
 
 pub(super) fn title<S: TimelineHost>(s: &S, p: &Pal, t: &str, font: rune::TextStyle, phase: Phase) -> El {
@@ -551,7 +563,7 @@ pub(super) fn source_execute_code_action<S: TimelineHost>(s: &S, p: &Pal, sessio
         return None;
     }
     let source_id = c.metadata["sourceCallID"].as_str()?;
-    let viewable = s.with_transcript(session, |t| details::can_view_code(t, source_id)).unwrap_or(false);
+    let viewable = details::can_view_code(s, session, source_id);
     viewable.then(|| execute::view_code_button::<S>(p, session, source_id).ml(4.0))
 }
 

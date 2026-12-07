@@ -133,7 +133,7 @@ pub fn set_locale(id: &str) -> bool {
         return false;
     }
     #[cfg(bundle_assets)]
-    if !bundle::load(index, id) {
+    if !bundle::load(index) {
         return false;
     }
     I18N.set_locale(index)

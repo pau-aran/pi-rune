@@ -167,19 +167,34 @@ fn last_usage_for<'a>(
 ) -> Option<(&'a opencode_kit::model::Assistant, &'a opencode_kit::model::Tokens)> {
     let t = t?;
     let id = info.id.as_str();
-    let key = UsageInputs {
-        server: crate::servers::runtime::active(app).clone(),
-        transcripts: Stamp::of(&app.transcripts),
-        window: Stamp::of(&app.context_windows),
-        revert: info.revert.clone(),
-    };
-    if let Some((_, at)) = app.plugins.last_usage.borrow().get(id).filter(|(k, _)| *k == key) {
+    let server = crate::servers::runtime::active(app);
+    let transcripts = Stamp(rune::Tracked::id(&app.transcripts), app.own_transcript_version(id));
+    let window = Stamp::of(&app.context_windows);
+    let revert = info.revert.as_deref();
+    let last_usage = &rune::Tracked::untracked(&app.plugins).last_usage;
+    if let Some((_, at)) = last_usage.borrow().get(id).filter(|(k, _)| {
+        &k.server == server
+            && k.transcripts == transcripts
+            && k.window == window
+            && k.revert.as_deref() == revert
+    }) {
         return session_view::usage::at(t, (*at)?);
     }
-    let at = session_view::usage::last_with_usage_at(t, info.revert.as_deref(), |m| {
+    let at = session_view::usage::last_with_usage_at(t, revert, |m| {
         app.holds(id, m)
     });
-    app.plugins.last_usage.borrow_mut().insert(id.to_owned(), (key, at));
+    let key = UsageInputs {
+        server: server.clone(),
+        transcripts,
+        window,
+        revert: info.revert.clone(),
+    };
+    let mut cache = last_usage.borrow_mut();
+    if let Some(slot) = cache.get_mut(id) {
+        *slot = (key, at);
+    } else {
+        cache.insert(id.to_owned(), (key, at));
+    }
     session_view::usage::at(t, at?)
 }
 
@@ -202,14 +217,25 @@ fn session_project_id<'a>(app: &'a App, info: &'a opencode_kit::model::SessionIn
         .or_else(|| (!info.project.is_empty() && info.project != "global").then_some(info.project.as_str()))
 }
 
+/// Single reverse-scan summary of `t`'s last assistant reply failure:
+/// `(failed_non_aborted, http_status)`.
+pub(super) fn last_assistant_failure(
+    t: Option<&opencode_kit::model::Transcript>,
+) -> (bool, Option<u16>) {
+    match last_assistant(t).and_then(|a| a.failure.as_ref()) {
+        Some(f) => (f.kind != "aborted", f.status),
+        None => (false, None),
+    }
+}
+
 /// HTTP status code of `t`'s last assistant reply failure, when it failed with one.
 pub(super) fn last_error_status(t: Option<&opencode_kit::model::Transcript>) -> Option<u16> {
-    last_assistant(t)?.failure.as_ref()?.status
+    last_assistant_failure(t).1
 }
 
 /// Whether `t`'s last assistant reply failed (HTTP or non-HTTP error, excluding user aborts).
 pub(super) fn has_assistant_failure(t: Option<&opencode_kit::model::Transcript>) -> bool {
-    last_assistant(t).is_some_and(|a| a.failure.as_ref().is_some_and(|f| f.kind != "aborted"))
+    last_assistant_failure(t).0
 }
 
 fn last_assistant(
@@ -236,13 +262,26 @@ pub(super) fn session_version_for(
     info: &opencode_kit::model::SessionInfo,
     busy: bool,
 ) -> u64 {
+    let t = rune::Tracked::untracked(&app.transcripts).get(&info.id);
+    let (failed, err_status) = last_assistant_failure(t);
+    let status = session_status_for(app, info, busy, failed);
+    let proj_id = session_project_id(app, info);
+    session_version_with(app, info, t, busy, status, err_status, proj_id)
+}
+
+pub(super) fn session_version_with(
+    app: &App,
+    info: &opencode_kit::model::SessionInfo,
+    t: Option<&opencode_kit::model::Transcript>,
+    busy: bool,
+    status: &'static str,
+    err_status: Option<u16>,
+    proj_id: Option<&str>,
+) -> u64 {
     let id = info.id.as_str();
-    let t = rune::Tracked::untracked(&app.transcripts).get(id);
     let last = last_usage_for(app, info, t);
     let cost = app.session_cost(id);
     let messages = t.map(|t| t.messages.len());
-    let err_status = last_error_status(t);
-    let status = session_status_for(app, info, busy, has_assistant_failure(t));
     let usage = last.map(|(_, k)| (k.input, k.output, k.reasoning, k.cache_read, k.cache_write));
     let mut h = std::hash::DefaultHasher::new();
     (
@@ -260,7 +299,7 @@ pub(super) fn session_version_for(
             &info.model.id,
             &info.model.variant,
             &info.agent,
-            session_project_id(app, info),
+            proj_id,
             app.held(id),
         ),
     )
@@ -268,6 +307,26 @@ pub(super) fn session_version_for(
     // The Context tab lists the inbox's waiting input too.
     messages_version_for(app, Some(info.updated), t, id).hash(&mut h);
     h.finish()
+}
+
+pub(super) fn resolve_project_id_fast<'a>(
+    app: &'a App,
+    info: &'a opencode_kit::model::SessionInfo,
+    proj_by_id: &std::collections::HashMap<&'a str, &'a opencode_kit::model::Project>,
+    dir_cache: &mut std::collections::HashMap<(&'a str, &'a str), Option<&'a str>>,
+) -> Option<&'a str> {
+    if !info.project.is_empty()
+        && let Some(&p) = proj_by_id.get(info.project.as_str())
+        && opencode_kit::path::same(opencode_kit::path::trim(&p.directory), opencode_kit::path::trim(info.directory.trim()))
+    {
+        return Some(p.id.as_str());
+    }
+    if let Some(&cached) = dir_cache.get(&(info.project.as_str(), info.directory.as_str())) {
+        return cached;
+    }
+    let resolved = session_project_id(app, info);
+    dir_cache.insert((info.project.as_str(), info.directory.as_str()), resolved);
+    resolved
 }
 
 /// What moves when session `id`'s newest messages or its inbox do, and not as Rune reads older
@@ -505,7 +564,7 @@ fn server(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
                     });
                 }
             }
-            resource_value(ctx, r)
+            resource_value(ctx, r, half.adopted_vm.get() == Some(ctx.vm_id()))
         })
     });
     let half = vmx.half.clone();
@@ -517,7 +576,7 @@ fn server(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
             !key.split_once('\n').map_or(key.as_str(), |(_, path)| path).starts_with(&prefix)
         });
         if map.len() != before {
-            crate::plugin_host::bump();
+            half.epoch.set(half.epoch.get().wrapping_add(1));
         }
         Ok(Val::UNDEFINED)
     });
@@ -545,10 +604,9 @@ fn server(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
         cx::read(Dep::Server);
         cx::read(Dep::Servers);
         let ver = with_app("Server.Version", |app| {
-            let own = app.plugins.shared.facts.server_version.clone();
             let active = crate::servers::runtime::active(app);
             if !window || active.is_sidecar() {
-                return Ok(own);
+                return Ok(own_server_version(app));
             }
             Ok(opencode_servers::health::version(crate::servers::health::get(active).as_ref())
                 .map(str::to_owned))
@@ -586,6 +644,31 @@ fn server(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
     });
     super::net::attach_server_asyncs(ctx, vmx, obj)?;
     lazy_signals(ctx, vmx, obj, "Server", &["Connected"])
+}
+
+/// The app's own server version: live sidecar health probe first (tracks restarts, dynamic ports,
+/// and upgrades), then the initial `/api/info` read (non-deferred or explicit `--server`), then
+/// the bundled/resolved CLI version when this process manages its own local sidecar.
+fn own_server_version(app: &App) -> Option<String> {
+    let non_empty = |s: &str| {
+        let trimmed = s.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    };
+    if let Some(ver) = opencode_servers::health::version(
+        crate::servers::health::get(&opencode_kit::servers::ServerKey::sidecar()).as_ref(),
+    )
+    .and_then(non_empty)
+    {
+        return Some(ver);
+    }
+    if let Some(ver) = app.plugins.shared.facts.server_version.as_deref().and_then(non_empty) {
+        return Some(ver);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::servers::sidecar::managed() {
+        return crate::servers::sidecar::cached_cli_version();
+    }
+    None
 }
 
 /// A cached read's key: its server's, then its path (`(ServerKey, path)`).

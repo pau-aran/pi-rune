@@ -119,7 +119,14 @@ impl App {
         }
         let command = self.slash_command(&wire.text);
         // Commands take no path attachments or quotes; they wait in the composer for the next prompt.
-        let refs = if command.is_none() { std::mem::take(&mut self.composer_ext.attach.paths) } else { Vec::new() };
+        let mut refs = if command.is_none() { std::mem::take(&mut self.composer_ext.attach.paths) } else { Vec::new() };
+        for r in &mut refs {
+            r.mentions = wire
+                .attachment_mentions
+                .get(&opencode_kit::prompt::path_attachment_key(&r.path))
+                .cloned()
+                .unwrap_or_default();
+        }
         let quotes = if command.is_none() { self.kernel.slots.get(&crate::quote::QUOTE).quotes() } else { Vec::new() };
         // A file comment attaches its lines (`request.ts:186-207`), before the file context.
         let directory = self.composer_directory();
@@ -142,7 +149,15 @@ impl App {
         let prompt = Prompt {
             id: Some(opencode_kit::client::message_id()),
             text: text.clone(),
-            files: wire.files.into_iter().chain(context).chain(attachments::inputs(&self.composer_ext.attach.files)).collect(),
+            files: wire
+                .files
+                .into_iter()
+                .chain(context)
+                .chain(opencode_kit::prompt::attachment_inputs_with_mentions(
+                    &self.composer_ext.attach.files,
+                    &wire.attachment_mentions,
+                ))
+                .collect(),
             agents: wire.agents,
             skills: wire.skills,
             display_text: Some(wire.display.clone()),
@@ -181,8 +196,11 @@ impl App {
             self.admit_with(&id, prompt, if queue { Delivery::Queue } else { Delivery::Steer }, queue_first);
             if queue {
                 // Sent in place, the reader stays where they are.
-                if session_view::TimelineHost::smooth_timeline(self) && !stay_in_place {
-                    tx.follow_edge();
+                if session_view::TimelineHost::smooth_timeline(self) {
+                    tx.animated();
+                    if !stay_in_place {
+                        tx.follow_edge();
+                    }
                 }
                 tx.motion(opencode_ui::roll::SLIDE);
                 tx.launch(from.as_str(), format!("queued-{local}"));
@@ -250,8 +268,12 @@ impl App {
                 }
                 self.commit_staged_revert(&id);
                 let selection = self.selection();
-                *self.queue.sends += 1;
-                let reply = format!("msg_zzzzreply{:04}", *self.queue.sends);
+                let send_no = {
+                    let slot = self.kernel.slots.get_mut(&crate::app::FIXTURE_SENDS);
+                    *slot += 1;
+                    *slot
+                };
+                let reply = format!("msg_zzzzreply{send_no:04}");
                 let at = *self.clock;
                 self.serve_choice(&id, &prompt, at);
                 for e in self.fixture_run.fixture["reply"].as_array().cloned().unwrap_or_default() {
@@ -259,7 +281,7 @@ impl App {
                     d["sessionID"] = id.clone().into();
                     d["assistantMessageID"] = reply.clone().into();
                     if let Some(call) = d["id"].as_str() {
-                        d["id"] = format!("{call}-{:04}", *self.queue.sends).into();
+                        d["id"] = format!("{call}-{send_no:04}").into();
                     }
                     if e["type"] == "session.step.started" {
                         d["agent"] = selection.agent.clone().into();
@@ -267,7 +289,7 @@ impl App {
                     }
                     self.schedule(at + e["t"].as_f64().unwrap_or(0.0), e["type"].as_str().unwrap_or(""), d);
                 }
-                let sent = format!("msg_zzzzsent{:04}", *self.queue.sends);
+                let sent = format!("msg_zzzzsent{send_no:04}");
                 // A server admits every prompt to its inbox as a steer, then delivers it once
                 // the run takes it up, as a live one does.
                 let item = serde_json::json!({ "type": "user", "delivery": "steer", "payload": { "text": text, "metadata": { "displayText": wire.display } } });

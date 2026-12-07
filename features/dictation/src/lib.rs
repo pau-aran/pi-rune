@@ -55,6 +55,9 @@ const FAKE_TRANSCRIBE: f64 = 0.6;
 /// dictation in a few seconds; past this it isn't coming: the words heard so far go into the
 /// draft and the line says it didn't finish, rather than a spinner that never ends.
 pub(crate) const FINISH_LIMIT: f64 = 30.0;
+/// How long a transient dictation error without a fix action (such as "Hex heard nothing") stays
+/// under the toolbar before clearing on its own, matching toast duration.
+pub(crate) const ERROR_TIMEOUT: f64 = 5.0;
 /// The fake's start when the storybook asks for a slow one.
 const FAKE_SLOW_START: f64 = 1.2;
 pub const FAKE_WORDS: &str = "keep the retry budget as it is and add a test for the reconnect";
@@ -159,7 +162,7 @@ impl Dictation {
     fn rec(&self) -> Option<&Rec> {
         match &self.phase {
             Phase::Starting { rec, .. } | Phase::Listening { rec, .. } | Phase::Finishing { rec, .. } => Some(rec),
-            Phase::Idle | Phase::Failed(_) => None,
+            Phase::Idle | Phase::Failed { .. } => None,
         }
     }
 
@@ -175,7 +178,7 @@ impl Dictation {
 
     pub fn error(&self) -> Option<&str> {
         match &self.phase {
-            Phase::Failed(p) => Some(&p.says),
+            Phase::Failed { problem, .. } => Some(&problem.says),
             _ => None,
         }
     }
@@ -240,13 +243,14 @@ pub fn cancel(host: &mut dyn DictationHost) {
 /// Toggles dictation from a toolbar press (non-generic handler for the mic/stop button).
 pub fn toggle(host: &mut dyn DictationHost, tx: &mut Tx) {
     tx.instant();
+    tx.follow_edge();
     let now = tx.clock();
     run(host, Event::Toggle { now, held: false }, Some(tx));
 }
 
 /// Clears a failed dictation error back to idle; true when an error was present.
 pub fn dismiss_error(host: &mut dyn DictationHost) -> bool {
-    if !matches!(host.dictation().phase, Phase::Failed(_)) {
+    if !matches!(host.dictation().phase, Phase::Failed { .. }) {
         return false;
     }
     step(host.dictation_mut(), Event::DismissError).0
@@ -306,8 +310,12 @@ fn run(host: &mut dyn DictationHost, event: Event, tx: Option<&mut Tx>) -> bool 
         }
         Some(Effect::Words { words, send }) => {
             insert(host, &words);
-            if let (Some(kind), Some(tx)) = (send, tx) {
-                host.submit_prompt(kind, tx);
+            if let Some(tx) = tx {
+                if let Some(kind) = send {
+                    host.submit_prompt(kind, tx);
+                } else {
+                    tx.follow_edge();
+                }
             }
         }
         Some(Effect::TimedOut { words, cancel }) => {
@@ -337,6 +345,7 @@ pub fn key(host: &mut dyn DictationHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if host.is_dictate_bind(ev, tx) {
         if !tx.key_repeat() {
             tx.instant();
+            tx.follow_edge();
             let now = tx.clock();
             run(host, Event::Toggle { now, held: true }, Some(tx));
         }
@@ -344,6 +353,7 @@ pub fn key(host: &mut dyn DictationHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if ev.key == Key::Escape && host.dictation().active() {
         tx.instant();
+        tx.follow_edge();
         cancel(host);
         return true;
     }
@@ -367,6 +377,7 @@ pub fn key_up(host: &mut dyn DictationHost, ev: &KeyEvent, tx: &mut Tx) -> bool 
     }
     let now = tx.clock();
     let was = host.dictation().recording();
+    tx.follow_edge();
     run(host, Event::Release { now }, Some(tx));
     if was && !host.dictation().recording() {
         tx.instant();
@@ -385,6 +396,17 @@ pub fn poll(host: &mut dyn DictationHost, now: f64, tx: &mut Tx) -> bool {
             host.dictation_mut().presence = presence;
             changed = true;
         }
+    }
+    if let Phase::Failed { until: Some(t), .. } = host.dictation().phase {
+        if now + 1e-9 >= t {
+            changed |= dismiss_error(host);
+        } else {
+            tx.wake_at(t.max(now + 0.001));
+        }
+        if changed {
+            tx.follow_edge();
+        }
+        return changed;
     }
     if host.dictation().rec().is_none() {
         return changed;
@@ -446,7 +468,13 @@ pub fn poll(host: &mut dyn DictationHost, now: f64, tx: &mut Tx) -> bool {
     }
     for h in heard {
         changed = true;
-        run(host, Event::Heard { attempt, heard: h }, Some(tx));
+        run(host, Event::Heard { attempt, heard: h, now }, Some(tx));
+    }
+    if let Phase::Failed { until: Some(t), .. } = host.dictation().phase {
+        tx.wake_at(t.max(now + 0.001));
+    }
+    if changed {
+        tx.follow_edge();
     }
     changed
 }

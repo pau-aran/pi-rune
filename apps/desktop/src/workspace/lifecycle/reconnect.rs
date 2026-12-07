@@ -11,6 +11,7 @@
 //! the other calls, the launch, the health probe and the OS say steps it; the header reads it.
 //! Desktop shows nothing while a server is away; the header label is Kit's (`motion_gate` ALLOW).
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -151,6 +152,8 @@ pub struct Links {
     catch_up: HashMap<ServerId, CatchUp>,
     /// Subagents whose pages were asked for again after a reconnect, by server.
     refreshing: HashMap<ServerId, HashSet<String>>,
+    /// Cached `(health_ver, runtime_ver, checkout_ver, launch_ver, links_ver)` for `probed()`.
+    probe_stamp: Cell<Option<(u64, u64, u64, u64, u64)>>,
 }
 
 impl Links {
@@ -227,6 +230,7 @@ pub fn link_of(s: &App, server: &str) -> Link {
 
 /// The event stream dropped or failed to open (`Incoming::StreamDown`), with its typed error.
 pub fn stream_down(s: &mut App, e: opencode_kit::wire_error::WireError, tx: &mut Tx) {
+    s.stream_lost();
     let Some(server) = server_of(s) else { return };
     let now = *s.clock;
     // What was mid-text when it dropped grows again only from whole text (the barrier).
@@ -243,6 +247,7 @@ pub fn stream_down(s: &mut App, e: opencode_kit::wire_error::WireError, tx: &mut
 /// After a network change or a wake, the server didn't answer a check (`client::streams`):
 /// offline now, said at once.
 pub fn unanswered(s: &mut App, e: opencode_kit::wire_error::WireError, tx: &mut Tx) {
+    s.stream_lost();
     let Some(server) = server_of(s) else { return };
     let now = *s.clock;
     *s.diag.status = e.to_string();
@@ -266,10 +271,10 @@ pub fn back(s: &mut App) {
     step_link(s, &server, Event::StreamUp, &mut Tx::default());
 }
 
-/// The server answered something: a suspect link is fine. True when the header changed.
+/// The server answered something: a suspect or slow link is fine. True when the header changed.
 pub fn heard(s: &mut App) -> bool {
     let Some(server) = server_of(s) else { return false };
-    if !matches!(s.services.server_links.state(&server), Link::Suspect { .. }) {
+    if !matches!(s.services.server_links.state(&server), Link::Suspect { .. } | Link::Slow { .. }) {
         return false;
     }
     step_link(s, &server, Event::Heard, &mut Tx::default())
@@ -313,6 +318,15 @@ enum Probe {
 /// change. A probe that finds nothing doesn't outvote a stream that's up.
 fn probed(s: &mut App, tx: &mut Tx) -> bool {
     use crate::view::server_unavailable::{self as unavailable, Cover};
+    let health_ver = crate::servers::health::version();
+    let runtime_ver = crate::servers::runtime::version();
+    let checkout_ver = s.checkout.version();
+    let launch_ver = rune::Tracked::version(&s.launch);
+    let links_ver = rune::Tracked::version(&s.services.server_links);
+    let stamp = (health_ver, runtime_ver, checkout_ver, launch_ver, links_ver);
+    if rune::Tracked::untracked(&s.services.server_links).probe_stamp.get() == Some(stamp) {
+        return false;
+    }
     let now = *s.clock;
     let mut changed = false;
     let active_key = crate::servers::runtime::active(s).clone();
@@ -349,6 +363,14 @@ fn probed(s: &mut App, tx: &mut Tx) -> bool {
         s.services.server_links.heard.insert(server.clone(), probe);
         changed |= step_link(s, &server, event, tx);
     }
+    let after = (
+        crate::servers::health::version(),
+        crate::servers::runtime::version(),
+        s.checkout.version(),
+        rune::Tracked::version(&s.launch),
+        rune::Tracked::version(&s.services.server_links),
+    );
+    rune::Tracked::untracked(&s.services.server_links).probe_stamp.set(Some(after));
     changed
 }
 

@@ -116,6 +116,7 @@ impl SideFocus {
             SideFocusEvent::Restore(mode) => Self { mode, handoff: self.handoff },
             SideFocusEvent::SyncComposer { composing, in_terminal } => {
                 let mode = match (self.handoff, composing, self.mode, in_terminal) {
+                    (_, true, _, _) => FocusMode::Unfocused,
                     (ComposerHandoff::Armed, false, FocusMode::Active, false) => FocusMode::Quiet,
                     _ => self.mode,
                 };

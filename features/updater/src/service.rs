@@ -240,9 +240,11 @@ impl UpdaterService {
                     self.dispatch(event);
                 }
                 Ok(Message::Tick) => {
-                    let t = self.ticket();
-                    self.own.insert(t);
-                    self.dispatch(Event::CheckRequested(t));
+                    if super::auto_check_enabled() {
+                        let t = self.ticket();
+                        self.own.insert(t);
+                        self.dispatch(Event::CheckRequested(t));
+                    }
                 }
                 Ok(Message::Event(event)) => self.dispatch(event),
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
@@ -410,6 +412,7 @@ impl Worker {
                         Err(e) => Event::CheckFailed(a, e),
                     };
                     self.send(Message::Event(event));
+                    rune::task::idle();
                 }
                 Ok(Job::Stage(a)) => {
                     let event = match platform.stage(&|done, total| self.downloaded(done, total)) {
@@ -420,6 +423,7 @@ impl Worker {
                         },
                     };
                     self.send(Message::Event(event));
+                    rune::task::idle();
                 }
                 Ok(Job::Install(a)) => {
                     let event = match platform.install() {

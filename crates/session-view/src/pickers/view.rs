@@ -2,7 +2,7 @@
 //! over its window ([`layer`]). The model picker is a dialog of its own ([`super::dialog`]).
 
 use crate::focus::FocusExt;
-use opencode_kit::model::capitalize;
+use opencode_kit::model::{capitalize, effort_label, is_default_effort};
 use rune::{Align, Color, El, Side, Spring, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
@@ -33,11 +33,15 @@ pub fn layer<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
     }
 }
 
-/// A toolbar button's words: `button-v2` sets figures at one width (`button.css:21`), which in
-/// Inter moves some letters too (`Simulated Model` 102.375 against 102.469).
-const BUTTON: rune::TextStyle = UI.features("\"tnum\"");
+/// A toolbar button's words: `button-v2` uses 13/20 (`packages/ui/src/actions/button/button.css:17-18`,
+/// `packages/app/src/composer/editor/editor.tsx:1060` `leading-5`) with tabular figures
+/// (`button.css:21`), which in Inter moves some letters too (`Simulated Model` 102.375 against
+/// 102.469). The 20 pt line box keeps 13 pt Inter descenders (`g/y/p/q/j`, 15.73 pt natural height)
+/// clear of `truncate_fade`'s vertical clip at fractional scales (`1.1×`, `1.25×`) while staying
+/// centred inside the 28 pt button.
+const BUTTON: rune::TextStyle = UI.lh(20.0).features("\"tnum\"");
 /// Badge inside the model trigger (`packages/ui/src/data-display/badge/badge.css`, `opencode#66845`).
-pub const TRIGGER_BADGE: rune::TextStyle = rune::TextStyle::new(11.0, 530.0).lh(11.0).tracking(0.05).features("\"tnum\"");
+pub const TRIGGER_BADGE: rune::TextStyle = rune::TextStyle::new(11.0, 530.0).lh(14.0).tracking(0.05).features("\"tnum\"");
 
 /// Formats a remaining budget for the model trigger (`packages/app/src/usage/format.ts`,
 /// `opencode#66845`): `auto` drops cents on whole amounts; a sliver below a cent reads `<$0.01`.
@@ -55,8 +59,8 @@ fn format_trigger_money(value: f64) -> String {
 /// only when it covers fewer than 3 full-context requests (`danger` when fewer than 1); reached
 /// budgets show no badge.
 pub fn model_trigger_badge<S: PickerHost>(s: &S, model_key: &str) -> Option<(String, bool)> {
-    let pk = s.pickers();
-    let model = pk.models.iter().find(|m| m.key == model_key)?;
+    let cat = &*s.pickers().catalog;
+    let model = cat.models.iter().find(|m| m.key == model_key)?;
     if model.free {
         return Some((opencode_i18n::t!("model.tag.free").into(), false));
     }
@@ -64,8 +68,8 @@ pub fn model_trigger_badge<S: PickerHost>(s: &S, model_key: &str) -> Option<(Str
     if left <= 0.0 {
         return None;
     }
-    let context = pk.limits.get(model_key).copied().unwrap_or(0) as f64;
-    let input_cost = pk.input_costs.get(model_key).copied().unwrap_or(0.0);
+    let context = cat.limits.get(model_key).copied().unwrap_or(0) as f64;
+    let input_cost = cat.input_costs.get(model_key).copied().unwrap_or(0.0);
     let request = (context / 1_000_000.0) * input_cost;
     if left < request {
         Some((opencode_i18n::t!("usage.budget.left", amount = format_trigger_money(left)), true))
@@ -135,19 +139,9 @@ fn wrap<S: PickerHost>(s: &S, p: &Pal, kind: Kind, button: El) -> El {
             Kind::Agent => Some(opencode_ui::keymap::Bind::Agent),
             Kind::Model => Some(opencode_ui::keymap::Bind::Model),
             Kind::Effort => Some(opencode_ui::keymap::Bind::Variant),
-            Kind::Speed | Kind::Project => None,
+            Kind::Project => None,
         } {
             button = button.help_keys(bind.keycaps());
-        }
-        // The speed's command has no key until Settings > Shortcuts gives it one
-        // (`composer/model.ts` `speed.keybind`).
-        if kind == Kind::Speed {
-            use opencode_ui::keymap::{overrides, sequence};
-            let strokes = sequence::first(super::speed::CYCLE_COMMAND)
-                .unwrap_or_else(|| overrides::command(super::speed::CYCLE_COMMAND).and_then(|k| k.chords().first().copied()).into_iter().collect());
-            if !strokes.is_empty() {
-                button = button.help_keys(sequence::caps(&strokes));
-            }
         }
     }
     let button = button.on_press_tx(move |s: &mut S, tx: &mut Tx| open::<S>(s, kind, tx));
@@ -202,9 +196,8 @@ fn open<S: PickerHost>(s: &mut S, kind: Kind, tx: &mut Tx) {
     }
 }
 
-/// The agent, model, effort and speed triggers for a toolbar with room for all of them: the
-/// agent's only when the host shows it, the effort's only for a model that has efforts, the
-/// speed's only for a model running at another speed than its standard one.
+/// The agent, model and effort triggers for a toolbar with room for all of them: the
+/// agent's only when the host shows it, the effort's only for a model that has efforts.
 pub fn triggers<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
     let selected = s.selection();
     let model = selected.model;
@@ -212,33 +205,25 @@ pub fn triggers<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
     if s.picker_show_agent() {
         out.push(trigger(s, p, Kind::Agent, &capitalize(&selected.agent), p.muted, true));
     }
-    let name = s.pickers().composer_model_name(&model);
+    let name = s.pickers().model_name(&model);
     let provider = s.pickers().provider_label(&model);
     let badge = model_trigger_badge(s, &model.key());
     out.push(model_trigger(s, p, provider.as_deref(), &name, badge.as_ref().map(|(l, d)| (l.as_str(), *d)), true).shrink().min_w(0.0));
     if s.has_effort() {
         out.push(effort_trigger(s, p, &model.variant, true));
     }
-    if s.speed_shown() {
-        out.push(speed_trigger(s, p, true));
-    }
     out
-}
-
-/// The speed's button, after the effort's (`editor.tsx`): shown only away from the standard
-/// speed, so a host asks [`PickerHost::speed_shown`] first.
-pub fn speed_trigger<S: PickerHost>(s: &S, p: &Pal, chevron: bool) -> El {
-    trigger(s, p, Kind::Speed, &capitalize(&s.picker_current(Kind::Speed)), p.muted, chevron)
 }
 
 /// The effort's button. "Default", the absence of a choice, shows only while the pointer is
 /// over the composer, keyboard focus is on the effort button itself, or its list is open
 /// (`editor.css:87`); it keeps its room meanwhile without leaking on prompt keyboard focus.
 pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, chevron: bool) -> El {
-    let default = variant.is_empty() || variant == "default";
-    let label = if default { opencode_i18n::t!("common.default").to_owned() } else { capitalize(variant) };
+    let default = is_default_effort(variant);
+    let label = if default { opencode_i18n::t!("common.default").to_owned() } else { effort_label(variant) };
     let button = trigger(s, p, Kind::Effort, &label, p.muted, chevron);
     let shown = crate::style::hover_none() || !default || s.pickers().open() == Some(Kind::Effort) || s.pickers().composer_hovered;
+    let button = button.opacity_motion(rune::Anim::INSTANT);
     let button = if shown { button } else { button.group_opacity(0.0, 1.0) };
     el().key("effort-slot").hover_group_focus().hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT).child(button)
 }
@@ -260,7 +245,7 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         // agent menu is as wide as its longest option, with 24 pt before the check.
         Kind::Agent => hug(24.0),
         // `min-width: 160px` (`packages/ui/src/navigation/menu/menu.css`), wider for a longer option.
-        Kind::Effort | Kind::Speed | Kind::Model => hug(MENU.gap).max(160.0),
+        Kind::Effort | Kind::Model => hug(MENU.gap).max(160.0),
     };
     let mut menu = pop::surface::<S>(p, MENU, format!("picker-{}", kind.key()), kind.choose_label())
         .w(width)
@@ -282,7 +267,8 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         let is_active = active.as_deref() == Some(key.as_str());
         let mut o = Opt::new(format!("option-{key}"), item.label.clone()).active(is_active).checked(!is_add && item.key == selected);
         if is_add {
-            o = o.role("menuitem").lead(icon(&ic::PLUS, 16.0).color(p.icon_muted)).trailing(pop::hint(p, &crate::keymap::Bind::OpenProject.label()));
+            let tone = if is_active { crate::keycap::Tone::Selected } else { crate::keycap::Tone::Row };
+            o = o.role("menuitem").lead(icon(&ic::PLUS, 16.0).color(p.icon_muted)).trailing(crate::keycap::chord(p, crate::keymap::Bind::OpenProject.keycaps(), crate::keycap::Size::Md, tone).key("hint"));
         } else {
             o = o.slides();
             if kind == Kind::Project && let Some(lead) = s.picker_project_lead(p, &item.key, &item.label) {

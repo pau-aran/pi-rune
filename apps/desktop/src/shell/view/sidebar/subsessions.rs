@@ -85,7 +85,7 @@ pub(crate) fn side_tabs(s: &App, p: &Pal) -> El {
     let nested = |t: &crate::tabs::Tab| id_of(t, here).is_some_and(|id| s.ancestors(id).skip(1).any(|a| tabbed.contains(a)));
     let shown: Vec<usize> = (0..s.tabs.len()).filter(|&i| s.tab_in_strip(&s.tabs[i]) && !nested(&s.tabs[i])).collect();
     let breaks = breaks(s, p, shown.iter().map(|&i| id_of(&s.tabs[i], here)));
-    crate::view::tab_strip::tab_strip_filtered(s, p, "tabs", TabOrientation::Vertical, None, None, &shown, crate::view::tab_strip::Sections { breaks, bare: vec![] })
+    crate::view::tab_strip::tab_strip_filtered(s, p, "tabs", TabOrientation::Vertical, None, None, &shown, crate::view::tab_strip::Sections { breaks, bare: vec![], labels: vec![] })
 }
 
 /// The breaks a side strip shows subsessions in: one after each row whose session has children.

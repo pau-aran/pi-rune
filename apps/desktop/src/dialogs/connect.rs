@@ -148,7 +148,7 @@ impl ConnectHost for App {
     }
 
     fn models(&self) -> &[Model] {
-        &self.composer_ext.pickers.models
+        &self.composer_ext.pickers.catalog.models
     }
 
     fn load_providers(&mut self, list: &Value) {
@@ -168,12 +168,29 @@ impl ConnectHost for App {
         self.composer_ext.pickers.load_agents(list);
     }
 
+    fn apply_picker_list(&mut self, list: PickerList, content_id: u64, value: &Value) {
+        match list {
+            PickerList::Providers => self.composer_ext.pickers.apply_cached_providers(content_id, value),
+            PickerList::Config => {
+                self.composer_ext.pickers.apply_cached_config(content_id, value);
+                crate::plugin_host::services::app_meta::update_from_config(value);
+            }
+            PickerList::Models => self.composer_ext.pickers.apply_cached_models(content_id, value),
+            PickerList::Agents => self.composer_ext.pickers.apply_cached_agents(content_id, value),
+            PickerList::Integrations => {}
+        }
+    }
+
+    fn finish_picker_batch(&mut self) {
+        self.composer_ext.pickers.sync_model_groups();
+    }
+
     fn reveal_models(&mut self, keys: &[String]) {
         self.composer_ext.pickers.prefs.set_visibility(keys.iter().map(String::as_str), true);
     }
 
     fn apply_connected_model(&mut self, key: &str, variant: Option<&str>, scope: Option<&str>, tx: &mut Tx) {
-        let Some(m) = self.composer_ext.pickers.models.iter().find(|m| m.key == key).cloned() else { return };
+        let Some(m) = self.composer_ext.pickers.catalog.models.iter().find(|m| m.key == key).cloned() else { return };
         if scope.is_none() {
             self.close_settings();
             self.new_session(tx);
@@ -192,11 +209,11 @@ impl ConnectHost for App {
     }
 
     fn picker_reads(&self) -> &crate::connect::PickerReads {
-        &self.jobs.picker_reads
+        &self.jobs.server.picker_reads
     }
 
     fn picker_reads_mut(&mut self) -> &mut crate::connect::PickerReads {
-        &mut self.jobs.picker_reads
+        &mut self.jobs.server.picker_reads
     }
 
     fn on_integration_connected(&mut self, integration: &str, _tx: &mut Tx) {
@@ -276,6 +293,12 @@ impl App {
         provider_infos(self, dir)
     }
 
+    /// Cell identity and version of the provider/integration catalog slot (registers a tracked read).
+    pub(crate) fn catalogs_stamp(&self) -> (u32, u64) {
+        let _ = self.kernel.slots.get(&CATALOGS);
+        (self.kernel.slots.cell_id(&CATALOGS), self.kernel.slots.version(&CATALOGS))
+    }
+
     /// Puts a scene's integrations and providers in the server's default slot, as a sync would.
     pub(crate) fn seed_catalogs(&mut self, integrations: Vec<Integration>, providers: Vec<ProviderInfo>) {
         seed_catalogs(self, integrations, providers);
@@ -296,6 +319,8 @@ impl App {
             crate::terminal::invalidate_terminal_shell(self, Some(old_base));
         }
         crate::session::meta::flags::connection_replaced(self, key);
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::surfaces::browser::rpc::on_server_replaced(self, key, old_base);
     }
 }
 
@@ -406,8 +431,8 @@ mod scenes {
 
     /// 25 models from Drive, the first of them picked.
     fn long_models(s: &mut App) {
-        s.composer_ext.pickers.models.retain(|m| m.provider != "drive");
-        s.composer_ext.pickers.models.extend((1..=25).map(|i| crate::pickers::Model {
+        s.composer_ext.pickers.catalog.models.retain(|m| m.provider != "drive");
+        s.composer_ext.pickers.catalog.models.extend((1..=25).map(|i| crate::pickers::Model {
             key: format!("drive:model-{i}"),
             id: format!("model-{i}"),
             provider: "drive".into(),
@@ -419,17 +444,16 @@ mod scenes {
             latest: false,
             inputs: vec![],
             tools: true,
-            speed: None,
         }));
         super::preview_step(s, "drive", Step::Models);
     }
 
     /// Single-provider models scene: keeps live Drive models when present, or seeds sample ones for fixture runs.
     fn single_models(s: &mut App) {
-        if !s.composer_ext.pickers.models.iter().any(|m| m.provider == "drive") {
-            s.composer_ext.pickers.models.extend([
-                crate::pickers::Model { key: "drive:simulated".into(), id: "simulated".into(), provider: "drive".into(), group: "Drive".into(), name: "Drive Simulated".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true, speed: None },
-                crate::pickers::Model { key: "drive:fast".into(), id: "fast".into(), provider: "drive".into(), group: "Drive".into(), name: "Drive Fast".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true, speed: None },
+        if !s.composer_ext.pickers.catalog.models.iter().any(|m| m.provider == "drive") {
+            s.composer_ext.pickers.catalog.models.extend([
+                crate::pickers::Model { key: "drive:simulated".into(), id: "simulated".into(), provider: "drive".into(), group: "Drive".into(), name: "Drive Simulated".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true },
+                crate::pickers::Model { key: "drive:fast".into(), id: "fast".into(), provider: "drive".into(), group: "Drive".into(), name: "Drive Fast".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true },
             ]);
         }
         super::preview_step(s, "drive", Step::Models);
@@ -447,9 +471,9 @@ mod scenes {
                 ProviderInfo { id: "ws-anthropic".into(), name: "Acme / Anthropic".into(), integration: Some("opencode".into()) },
             ],
         );
-        s.composer_ext.pickers.models.extend([
-            crate::pickers::Model { key: "ws-openai:gpt-5".into(), id: "gpt-5".into(), provider: "ws-openai".into(), group: "Acme / OpenAI".into(), name: "GPT-5".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true, speed: None },
-            crate::pickers::Model { key: "ws-anthropic:claude-sonnet".into(), id: "claude-sonnet".into(), provider: "ws-anthropic".into(), group: "Acme / Anthropic".into(), name: "Claude Sonnet".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true, speed: None },
+        s.composer_ext.pickers.catalog.models.extend([
+            crate::pickers::Model { key: "ws-openai:gpt-5".into(), id: "gpt-5".into(), provider: "ws-openai".into(), group: "Acme / OpenAI".into(), name: "GPT-5".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true },
+            crate::pickers::Model { key: "ws-anthropic:claude-sonnet".into(), id: "claude-sonnet".into(), provider: "ws-anthropic".into(), group: "Acme / Anthropic".into(), name: "Claude Sonnet".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true },
         ]);
         super::preview_step(s, "opencode", Step::Models);
     }
@@ -566,8 +590,8 @@ mod scenes {
         }),
         ("unpaid-models", |s| {
             crate::scenes::open_scene(s);
-            s.composer_ext.pickers.provider_order = vec!["opencode".into()];
-            s.composer_ext.pickers.models = vec![
+            s.composer_ext.pickers.catalog.provider_order = vec!["opencode".into()];
+            s.composer_ext.pickers.catalog.models = vec![
                 crate::pickers::Model {
                     key: "opencode:big-pickle".into(),
                     id: "big-pickle".into(),
@@ -580,7 +604,6 @@ mod scenes {
                     latest: true,
                     inputs: Default::default(),
                     tools: true,
-                    speed: None,
                 },
                 crate::pickers::Model {
                     key: "opencode:minimax-free".into(),
@@ -594,7 +617,6 @@ mod scenes {
                     latest: false,
                     inputs: Default::default(),
                     tools: true,
-                    speed: None,
                 },
             ];
             super::unpaid::preview(s);

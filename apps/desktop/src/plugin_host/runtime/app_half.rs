@@ -20,22 +20,28 @@ use crate::plugin_host::{Catalogs, Origin, Tier, console, cx, services};
 /// Identity of the immutable source snapshot an [`AppHalf`]'s cached [`Compiled`] bundle came from,
 /// so a window half only reuses bytecode matching the exact same embedded table or disk snapshot.
 #[derive(Clone)]
-enum OriginKey {
-    Embedded(&'static [(&'static str, &'static str)]),
+pub(super) enum OriginKey {
+    Embedded {
+        files: &'static [(&'static str, &'static str)],
+        psbc: &'static [(&'static str, &'static [u8])],
+    },
     Dir(Arc<[(String, String)]>),
 }
 
 impl OriginKey {
-    fn from_origin(origin: &Origin) -> Self {
+    pub(super) fn from_origin(origin: &Origin) -> Self {
         match origin {
-            Origin::Embedded(files, _) => Self::Embedded(files),
+            Origin::Embedded { files, psbc, .. } => Self::Embedded { files, psbc },
             Origin::Dir { files, .. } => Self::Dir(files.clone()),
         }
     }
 
-    fn matches(&self, origin: &Origin) -> bool {
+    pub(super) fn matches(&self, origin: &Origin) -> bool {
         match (self, origin) {
-            (Self::Embedded(a), Origin::Embedded(b, _)) => std::ptr::eq(*a, *b),
+            (
+                Self::Embedded { files: a, psbc: ap },
+                Origin::Embedded { files: b, psbc: bp, .. },
+            ) => std::ptr::eq(*a, *b) && std::ptr::eq(*ap, *bp),
             (Self::Dir(a), Origin::Dir { files: b, .. }) => Arc::ptr_eq(a, b),
             _ => false,
         }
@@ -98,7 +104,7 @@ thread_local! {
     /// Process-wide shutdown phase so `App.BeforeQuit` and `ctx.Disposing("quit")` fire once.
     static QUIT_PHASE: Cell<AppQuitPhase> = const { Cell::new(AppQuitPhase::Running) };
     /// Snapshot of (halves_len, host_epoch, updater_rev) at the last menubar check.
-    static MENUBAR_EPOCH: Cell<Option<(usize, u64, u64)>> = const { Cell::new(None) };
+    static MENUBAR_EPOCH: Cell<Option<(usize, u64, u64, u64)>> = const { Cell::new(None) };
 }
 
 /// Starts plugin `manifest`'s app half from `sources`, unless it runs already.
@@ -208,6 +214,7 @@ pub fn stop(id: &str) {
         services::reap(&a.half, None);
         services::notifications::reap_app(id);
         services::store::withdraw_owner(id, Kind::App, None);
+        crate::plugin_host::contrib::bump();
     }
 }
 
@@ -266,6 +273,9 @@ fn run_before_quit(app: Option<&App>) {
 #[cfg(not(target_arch = "wasm32"))]
 fn run_dispose_all(app: Option<&App>) {
     let halves = HALVES.with_borrow_mut(std::mem::take);
+    if !halves.is_empty() {
+        crate::plugin_host::contrib::bump();
+    }
     for a in halves {
         fire_half_signal(&a, app, "ctx.Disposing", Some(Data::String(DisposeReason::Quit.as_str().to_owned())));
         services::reap(&a.half, None);
@@ -400,7 +410,7 @@ pub fn poll(app: &App, now: f64, tx: &mut Tx) -> bool {
         })
     });
     let halves_len = HALVES.with_borrow(Vec::len);
-    let epoch = (halves_len, crate::plugin_host::epoch(), updater_rev);
+    let epoch = (halves_len, crate::plugin_host::epoch(), services::store::generation(), updater_rev);
     if changed || MENUBAR_EPOCH.get() != Some(epoch) {
         MENUBAR_EPOCH.set(Some(epoch));
         let sig = menubar_sig(app);

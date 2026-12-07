@@ -217,7 +217,7 @@ pub(crate) fn panel(s: &App, p: &Pal) -> El {
         State::Active { reset_at } => reset_at,
         _ => None,
     };
-    let description = match formatted_reset(reset_at, *s.now_ms) {
+    let description = match formatted_reset(reset_at, s.now_minute_ms()) {
         Some(time) => t!("session.freeLimit.reset", time = time),
         None => t!("session.freeLimit.noReset").to_owned(),
     };
@@ -297,8 +297,8 @@ impl Feature<App> for FreeLimitFeature {
 fn scene(s: &mut App, reset_at: Option<i64>) {
     crate::scenes::open_scene(s);
     // Keep only a free OpenCode model so `has_paid_provider()` stays false in the scene.
-    s.composer_ext.pickers.provider_order = vec!["opencode".into()];
-    s.composer_ext.pickers.models = vec![crate::pickers::Model {
+    s.composer_ext.pickers.catalog.provider_order = vec!["opencode".into()];
+    s.composer_ext.pickers.catalog.models = vec![crate::pickers::Model {
         key: "opencode:big-pickle".into(),
         id: "big-pickle".into(),
         provider: "opencode".into(),
@@ -310,7 +310,6 @@ fn scene(s: &mut App, reset_at: Option<i64>) {
         latest: false,
         inputs: Default::default(),
         tools: true,
-        speed: None,
     }];
     dispatch(s, Event::Seed(State::Active { reset_at }));
 }

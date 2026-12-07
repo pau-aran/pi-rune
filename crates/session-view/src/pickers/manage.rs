@@ -54,9 +54,7 @@ impl super::Pickers {
     /// providers kept together and free models split into a section of their own, last.
     fn manage_sections(&self) -> Vec<ManageSection<'_>> {
         let query = self.manage.as_ref().map_or("", |m| m.search.text.as_str()).trim().to_owned();
-        // A model's speeds are not entries of their own (`settings/models/models.tsx` `listed`).
-        let mut models: Vec<&Model> = self.models.iter()
-            .filter(|m| m.speed.is_none())
+        let mut models: Vec<&Model> = self.catalog.models.iter()
             .filter(|m| query.is_empty() || search::score(&query, &[m.group.as_str(), m.name.as_str(), m.id.as_str()]).is_some())
             .collect();
         models.sort_by(|a, b| host::provider_rank(a).cmp(&host::provider_rank(b)).then_with(|| host::newest_first(&a.name, &b.name)));
@@ -163,8 +161,8 @@ pub fn layer<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
         if menu_here {
             // `packages/app/src/providers/models/manage.tsx:34-40`: toggling a section's visibility
             // scopes strictly to that provider's paid (`free == false`) or free (`free == true`) models.
-            let keys: Vec<String> = pk.models.iter()
-                .filter(|x| x.speed.is_none() && x.provider == sec.provider_id && x.free == sec.free)
+            let keys: Vec<String> = pk.catalog.models.iter()
+                .filter(|x| x.provider == sec.provider_id && x.free == sec.free)
                 .map(|x| x.key.clone())
                 .collect();
             menu_keys = Some((sec.category.clone(), keys));
@@ -418,7 +416,7 @@ fn manage_paint_drag<S: PickerHost>(s: &mut S, key: &str, shown: bool, d: &Drag,
         }
     };
     if let Some(eff) = effect {
-        let cur = s.pickers().models.iter().find(|m| m.key == eff.key).map(|m| s.pickers().visible(m));
+        let cur = s.pickers().catalog.models.iter().find(|m| m.key == eff.key).map(|m| s.pickers().visible(m));
         if cur != Some(eff.visible) {
             tx.instant();
             s.pickers_mut().set_shown(vec![eff.key], eff.visible);

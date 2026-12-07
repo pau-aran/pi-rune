@@ -408,7 +408,7 @@ fn list_row(s: &App, p: &Pal, ses: &SessionInfo, nav_ids: &std::rc::Rc<Vec<Strin
     let mut r = row()
         .key(format!("r-{}", ses.id))
         .role("button")
-        .label(ses.title.clone())
+        .label(title_of(ses))
         .focusable(true)
         .focus_selected(index == 0)
         .w_full()
@@ -487,6 +487,7 @@ pub(super) fn hover_session(s: &mut App, id: &str, inside: bool, tx: &mut Tx) {
 /// worktree and branch, and their branches load (`alt-hold.ts`, `onRevealLocations`).
 pub(crate) fn home_modifiers(s: &mut App, mods: rune::Mods, tx: &mut Tx) {
     *s.kernel.slots.get_mut(&crate::attachments::SHIFT_HELD) = mods.shift;
+    *s.kernel.slots.get_mut(&crate::attachments::ALT_HELD) = mods.alt && !mods.cmd && !mods.ctrl && !mods.shift;
     crate::tabs::sections::modifiers(s, mods);
     // The quote comment editor shows its alternate send while Mod is held, and tab avatars show
     // 1..9 shortcut numbers after holding Mod alone for 400 ms (#63089).

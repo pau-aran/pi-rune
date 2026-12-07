@@ -204,9 +204,8 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        if app.kernel.slots.get(&EMBEDS).entries.is_empty()
-            && app.kernel.slots.get(&EMBEDS).pending_cdp.is_empty()
-        {
+        let embeds = app.kernel.slots.untracked(&EMBEDS);
+        if embeds.entries.is_empty() && embeds.pending_cdp.is_empty() {
             return false;
         }
         let mut changed = false;
@@ -389,7 +388,7 @@ pub fn engine_version(app: &App) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::hash::DefaultHasher::new();
         app.use_mock_browser().hash(&mut h);
-        format!("{:?}", app.workspace_panes.browser.host.status()).hash(&mut h);
+        super::super::browser::hash_engine_status(&app.workspace_panes.browser.host.status(), &mut h);
         h.finish()
     }
     #[cfg(target_arch = "wasm32")]
@@ -406,6 +405,11 @@ pub fn version(app: &App, plugin: &str, id: &str) -> u64 {
         .get(&EMBEDS)
         .get_owned(plugin, id)
         .map_or(0, |e| e.phase.version_hash())
+}
+
+/// Whether `plugin` currently has any embed entries.
+pub fn has_any(app: &App, plugin: &str) -> bool {
+    app.kernel.slots.get(&EMBEDS).entries.values().any(|e| &*e.plugin_id == plugin)
 }
 
 /// Per-plugin embed state hashes for `Embeds.Changed`.

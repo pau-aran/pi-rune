@@ -33,6 +33,8 @@ pub struct Command {
     pub title: &'static str,
     pub description: &'static str,
     pub slash: Option<&'static str>,
+    /// What its `/slash` argument completes as in the composer (`/cd` lists directories).
+    pub complete: Option<opencode_kernel::SlashComplete>,
     pub keys: Option<Bind>,
     /// A command's default chord when it has no static keymap entry (for example a plugin or
     /// `.keybind(...)` feature command).
@@ -116,6 +118,7 @@ impl App {
                         title: c.title_for(self),
                         description: c.description_text().unwrap_or(""),
                         slash: c.slash,
+                        complete: c.complete,
                         keys,
                         chord: if keys.is_some() { None } else { chord },
                         section: c.section.and_then(parse_section),
@@ -150,6 +153,7 @@ impl App {
         self.close_picker(false);
         self.search.focused = false;
         self.kernel.slots.get_mut(&crate::find::FIND).input.focused = false;
+        crate::panels::blur_side_focus(self);
         self.composer.focused = true;
         // ^L from the keys shows the prompt's ring; from the palette's pointer it doesn't.
         tx.focus("prompt", tx.by_keys());

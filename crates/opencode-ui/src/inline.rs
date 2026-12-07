@@ -23,6 +23,9 @@ const SWAP_OUT: f32 = 0.08;
 const SWAP_IN: f32 = 0.16;
 const SWAP_IN_HOLD: Duration = Duration::from_millis(65);
 const SUFFIX_IN: f32 = 0.18;
+/// Vertical ink clearance above and below `line` (compensated by negative `mt`/`mb`, mirroring
+/// `Drum::WORD_PAD`) so the horizontal trailing clip never shaves ascenders or descenders.
+const INK_PAD_Y: f32 = 4.0;
 
 #[derive(Clone)]
 struct Memory {
@@ -135,12 +138,32 @@ impl InlineSwap {
 
     pub fn build(self) -> El {
         let line = self.font.line_px();
+        if self.reduced {
+            SLOTS.with(|cell| {
+                cell.borrow_mut().slots.remove(&self.key);
+            });
+            let content = row()
+                .key("base")
+                .h(line)
+                .center_y()
+                .child(text(self.text.clone()).key("a").font(self.font).color(self.color));
+            return row()
+                .key(self.key)
+                .role("text")
+                .label(self.text)
+                .h(line)
+                .pl(self.lead)
+                .pr(self.trail)
+                .center_y()
+                .child(content);
+        }
         let measure = |s: &str| {
             if s.is_empty() { 0.0 } else { rune::text::measure(s, &[], self.font, None).0 }
         };
         let text_w = measure(&self.text);
         let content_w = self.lead + text_w + self.trail;
         let box_w = content_w + EDGE_X;
+        let box_h = line + 2.0 * INK_PAD_Y;
 
         let (base, added, outgoing, outgoing_x, is_suffix_anim, in_op, out_op) = SLOTS.with(|cell| {
             let mut store = cell.borrow_mut();
@@ -153,7 +176,7 @@ impl InlineSwap {
             next.used = tick;
 
             let mut suffix_mode = false;
-            if !next.seen || self.reduced {
+            if !next.seen {
                 next.seen = true;
                 next.base = self.text.clone();
                 next.added.clear();
@@ -210,18 +233,12 @@ impl InlineSwap {
             out
         });
 
-        let in_rest = if self.reduced {
-            Anim::INSTANT
-        } else if is_suffix_anim {
+        let in_rest = if is_suffix_anim {
             Anim::from(Curve::tween(SUFFIX_IN, Easing::EASE_OUT))
         } else {
             Anim::from(Curve::tween(SWAP_IN, Easing::EASE_OUT))
         };
-        let out_rest = if self.reduced {
-            Anim::INSTANT
-        } else {
-            Anim::from(Curve::tween(SWAP_OUT, Easing::EXIT))
-        };
+        let out_rest = Anim::from(Curve::tween(SWAP_OUT, Easing::EXIT));
 
         let base_w = measure(&base);
         let added_w = measure(&added);
@@ -271,7 +288,10 @@ impl InlineSwap {
             .role("text")
             .label(self.text)
             .w(box_w)
-            .h(line)
+            .h(box_h)
+            .py(INK_PAD_Y)
+            .mt(-INK_PAD_Y)
+            .mb(-INK_PAD_Y)
             .pr(EDGE_X)
             .mr(-EDGE_X)
             .motion(SLIDE)

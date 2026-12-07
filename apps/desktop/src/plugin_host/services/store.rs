@@ -1,7 +1,7 @@
 //! Store (values kept with the app, shared by every window), Contracts (delegated to
 //! `opencode_plugin_runtime::contracts`) and Console (the Studio output and command bar).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -23,7 +23,15 @@ thread_local! {
     /// plugin hot reload, never touches SQLite, and resets on app restart.
     static MEMORY: RefCell<HashMap<(String, String), Data>> = RefCell::default();
     /// Dedicated version counters for `Store.Memory`, isolated from persistent `VERSIONS`.
-    static MEMORY_VERSIONS: RefCell<HashMap<(String, String), u64>> = RefCell::default();
+    static MEMORY_VERSIONS: RefCell<HashMap<String, HashMap<String, u64>>> = RefCell::default();
+    /// Monotonic counter bumped on `store_changed` / `memory_changed` so watched-signal stamps
+    /// and menubar checks notice store writes without bumping global `plugin_host::epoch()`.
+    static GENERATION: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Monotonic version across all `Store` and `Store.Memory` writes.
+pub fn generation() -> u64 {
+    GENERATION.get()
 }
 
 pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, name: &str, obj: Val) -> JsResult<()> {
@@ -108,20 +116,28 @@ pub fn store_changed(plugin: &str, key: &str) {
             up(name);
         }
     });
-    crate::plugin_host::bump();
+    GENERATION.set(GENERATION.get().wrapping_add(1));
 }
 
 /// The version of ephemeral `Store.Memory` `name` for `plugin`.
 pub fn memory_version(plugin: &str, name: &str) -> u64 {
-    MEMORY_VERSIONS.with_borrow(|v| v.get(&(plugin.to_owned(), name.to_owned())).copied().unwrap_or(0))
+    MEMORY_VERSIONS.with_borrow(|v| v.get(plugin).and_then(|keys| keys.get(name)).copied().unwrap_or(0))
 }
 
 fn memory_changed(plugin: &str, name: &str) {
     MEMORY_VERSIONS.with_borrow_mut(|v| {
-        let entry = v.entry((plugin.to_owned(), name.to_owned())).or_insert(0);
-        *entry += 1;
+        if !v.contains_key(plugin) {
+            v.insert(plugin.to_owned(), HashMap::new());
+        }
+        let Some(keys) = v.get_mut(plugin) else { return };
+        match keys.get_mut(name) {
+            Some(n) => *n += 1,
+            None => {
+                keys.insert(name.to_owned(), 1);
+            }
+        }
     });
-    crate::plugin_host::bump();
+    GENERATION.set(GENERATION.get().wrapping_add(1));
 }
 
 /// Reads the current value of an ephemeral `Store.Memory` entry for `watch.rs` signal payloads.

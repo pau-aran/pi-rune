@@ -72,8 +72,8 @@ impl PickerHost for App {
         // A valid list can still be incomplete while a provider starts. Opening the picker is
         // a chance to ask again, without polling a genuinely empty server at rest.
         let selected = self.selection().model;
-        if self.live() && (self.composer_ext.pickers.models.is_empty() || (!selected.id.is_empty()
-            && !self.composer_ext.pickers.models.iter().any(|m| m.id == selected.id && m.provider == selected.provider))) {
+        if self.live() && (self.composer_ext.pickers.catalog.models.is_empty() || (!selected.id.is_empty()
+            && !self.composer_ext.pickers.catalog.models.iter().any(|m| m.id == selected.id && m.provider == selected.provider))) {
             crate::connect::picker_reads::refresh(self);
         } else {
             crate::connect::picker_reads::ensure_active(
@@ -139,7 +139,7 @@ impl PickerHost for App {
         crate::plugin_host::run_command(self, "usage.view", tx);
     }
     fn picker_now_ms(&self) -> i64 {
-        *self.now_ms
+        self.now_minute_ms()
     }
 
     fn picker_model_actions(&self) -> Vec<ModelAction> {
@@ -233,7 +233,7 @@ impl App {
         let pickers = &self.composer_ext.pickers;
         let agent = pickers.effective_agent(&confirmed.agent, show_agent);
         let landed = pickers.selections.get(sid).is_some_and(|held| {
-            let resolved = pickers.resolve_selection(held.clone(), false);
+            let resolved = pickers.resolve_selection(held.clone());
             resolved.agent == agent && same_model(&resolved.model, &confirmed.model)
         });
         if landed {

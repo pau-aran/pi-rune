@@ -9,7 +9,6 @@ impl App {
     /// Opens a session: lands at the bottom on the first frame with nothing animating in. It
     /// leaves Settings, as any page the sidebar opens does.
     pub fn open(&mut self, id: &str, tx: &mut Tx) {
-        crate::shell::view::sidebar::archived::close(self);
         self.close_settings();
         if self.can_reveal_outside()
             && let Some(dir) = self.session(id).map(|s| s.directory.clone())
@@ -19,7 +18,11 @@ impl App {
             let _ = self.pinned_local_root(&dir);
         }
         if self.opening.as_ref().is_some_and(|o| o.id == id) { return; }
-        let held = self.pages.has_pool() && self.route != Route::here(id.to_owned()) && !self.queue.starts.has(id);
+        // A warm transcript is already readable. An evicted thumbnail must not hold the
+        // previous tab on screen while its pixels decode again. Like Desktop's
+        // `session/timeline/sync-machine.ts`, only the initial sync needs a loading state.
+        let held = self.pages.has_pool() && !self.transcripts.contains_key(id)
+            && self.route != Route::here(id.to_owned()) && !self.queue.starts.has(id);
         if self.route != Route::here(id.to_owned()) { crate::telemetry::open_begin(id, held); }
         if held {
             self.begin_open(id, tx);
@@ -54,12 +57,12 @@ impl App {
     /// (`packages/app/src/shell/titlebar/route-machine.ts:136`, `opencode#66496`).
     pub(crate) fn ensure_routed_session_tab(&mut self) {
         let Route::Session { id, server } = (*self.route).clone() else { return };
-        let root = crate::servers::runtime::with_server(self, &server, |s| s.root_of(&id).to_owned())
+        let root = crate::servers::runtime::with_server_no_snap(self, &server, |s| s.root_of(&id).to_owned())
             .unwrap_or_else(|| id.clone());
         if self.tabs.iter().any(|t| t.is(&server, &root) && !t.is_draft()) {
             return;
         }
-        let (title, directory) = crate::servers::runtime::with_server(self, &server, |s| {
+        let (title, directory) = crate::servers::runtime::with_server_no_snap(self, &server, |s| {
             s.session(&root)
                 .or_else(|| s.inbox_archived().iter().find(|a| a.id == root))
                 .map(|i| (i.title.clone(), i.directory.clone()))
@@ -81,7 +84,9 @@ impl App {
         self.close_message_menu();
         self.close_fork_dialog(false);
         crate::subagents::shells::set_open(self, false);
-        *self.kernel.slots.get_mut(&crate::todos::TODO_OPEN) = false;
+        if *self.kernel.slots.untracked(&crate::todos::TODO_OPEN) {
+            *self.kernel.slots.get_mut(&crate::todos::TODO_OPEN) = false;
+        }
         if self.route != Route::here(id.to_owned()) {
             // Read scrolled up, it comes back where it was read; otherwise on its end.
             self.timeline_fx.ends.reopen(id);
@@ -103,13 +108,17 @@ impl App {
         // composer, so its keys (E in the inbox, Esc) stay with the page, and a story's keys stay
         // with the storybook.
         if !crate::auto_focus_composer(tx) {
-            self.composer.focused = false;
+            if rune::Tracked::untracked(&self.composer).focused { self.composer.focused = false; }
         } else if root == id && self.fixture_run.stage.is_none() && !self.dock_shown() {
-            self.search.focused = false;
-            self.kernel.slots.get_mut(&crate::find::FIND).input.focused = false;
-            self.kernel.slots.get_mut(&crate::panels::SIDE).focus.blur();
+            if rune::Tracked::untracked(&self.search).focused { self.search.focused = false; }
+            if self.kernel.slots.untracked(&crate::find::FIND).input.focused {
+                self.kernel.slots.get_mut(&crate::find::FIND).input.focused = false;
+            }
+            if self.kernel.slots.untracked(&crate::panels::SIDE).focus.is_focused() {
+                self.kernel.slots.get_mut(&crate::panels::SIDE).focus.blur();
+            }
             crate::plugin_host::blur_fields(self);
-            self.composer.focused = true;
+            if !rune::Tracked::untracked(&self.composer).focused { self.composer.focused = true; }
             tx.focus("prompt", tx.focus_visible());
         }
         // Reading it, and reporting it read, waits for a focused window (`session_viewed::poll`).

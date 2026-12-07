@@ -24,6 +24,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const Images = ctx.GetService("Images");
     const Theme = ctx.GetService("Theme");
     const releaseNotes = Store.Value("releaseNotes", { enabled: true });
+    const autoCheck = Store.Value("autoCheck", { enabled: true });
     const installOnQuit = Store.Value("installOnQuit", { enabled: false });
     const seen = Store.Value("seen", {});
     const changed = ctx.CreateSignal();
@@ -32,6 +33,14 @@ module.exports = plugin.defineWindow((ctx) => {
     // Settings › Updates never throw on null dereference.
     function asObject(value) {
         return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+    }
+
+    function boolPref(value, fallback) {
+        if (typeof value === "boolean") {
+            return value;
+        }
+        const obj = asObject(value);
+        return typeof obj.enabled === "boolean" ? obj.enabled : fallback;
     }
 
     let windowState = machine.initial;
@@ -176,8 +185,13 @@ module.exports = plugin.defineWindow((ctx) => {
     });
 
     const isDesktop = App.Platform !== "web";
+    // Linux builds open external package download links via xdg-open and never stage in-app updates.
+    const supportsInstallOnQuit = App.Platform === "macos" || App.Platform === "windows";
     const settingsEntries = [{ id: "settings-release-notes", title: I18n.T("releaseNotes.title") }];
     if (isDesktop) {
+        settingsEntries.push({ id: "settings-auto-check", title: I18n.T("autoCheck.title") });
+    }
+    if (supportsInstallOnQuit) {
         settingsEntries.push({ id: "settings-install-on-quit", title: I18n.T("installOnQuit.title") });
     }
     settingsEntries.push({ id: "settings-check-updates", title: I18n.T("check.title") });
@@ -192,22 +206,30 @@ module.exports = plugin.defineWindow((ctx) => {
             const current = action(state, windowState);
             const enabled = asObject(releaseNotes.Get()).enabled !== false;
             const updaterDisabled = state == null || state.phase === "disabled";
+            const installOnQuitDisabled = updaterDisabled || state.phase === "download-required";
+            const autoCheckOn = boolPref(autoCheck.Get(), true);
             const quitOn = asObject(installOnQuit.Get()).enabled === true;
             return v.Memo(
                 "updates",
-                `${current.label}:${current.description || ""}:${current.run || ""}:${enabled}:${updaterDisabled}:${quitOn}:${changed.Version()}:${I18n.Locale().id}`,
+                `${current.label}:${current.description || ""}:${current.run || ""}:${enabled}:${updaterDisabled}:${installOnQuitDisabled}:${autoCheckOn}:${quitOn}:${changed.Version()}:${I18n.Locale().id}`,
                 () =>
                     view.section(I18n, v, {
                         releaseNotes: enabled,
-                        showInstallOnQuit: isDesktop,
+                        showAutoCheck: isDesktop,
+                        showInstallOnQuit: supportsInstallOnQuit,
+                        autoCheck: autoCheckOn,
+                        autoCheckDisabled: updaterDisabled,
                         installOnQuit: quitOn,
-                        installOnQuitDisabled: updaterDisabled,
+                        installOnQuitDisabled,
                         label: current.label,
                         description: current.description,
                         // Disabled while the action runs, or with no updater in this build.
                         enabled: current.run != null && state != null,
                         toggle(on) {
                             releaseNotes.Set({ enabled: on });
+                        },
+                        toggleAutoCheck(on) {
+                            autoCheck.Set({ enabled: on });
                         },
                         toggleInstallOnQuit(on) {
                             installOnQuit.Set({ enabled: on });

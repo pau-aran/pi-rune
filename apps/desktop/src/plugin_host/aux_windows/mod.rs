@@ -559,7 +559,8 @@ fn render_entry(app: &mut App, plugin: &str, id: &str, force: bool) -> bool {
     };
     let p = *pal(effective_dark(app));
     let surface_key = format!("window:{id}");
-    let reads = app.plugins.list[i]
+    let plugins = rune::Tracked::untracked(&app.plugins);
+    let reads = plugins.list[i]
         .half
         .reads
         .borrow()
@@ -568,12 +569,12 @@ fn render_entry(app: &mut App, plugin: &str, id: &str, force: bool) -> bool {
         .unwrap_or_default();
     let mut h = std::hash::DefaultHasher::new();
     (
-        app.plugins.list[i].half.surface_version(app.plugins.list[i].script()),
+        plugins.list[i].half.surface_version(plugins.list[i].script()),
         p.theme,
         p.generation,
         p.dark,
         app.settings.scheme,
-        cx::stamp(app, &reads),
+        surfaces::stamp_surface_deps(app, plugins, &reads),
         &title,
         focused,
         width.to_bits(),
@@ -653,20 +654,25 @@ pub(super) fn force_rerender(app: &mut App, plugin: &str, id: &str, mailbox_key:
     }
 }
 
+/// Fast untracked check for whether any plugin auxiliary window is currently open.
+pub fn has_open(app: &App) -> bool {
+    app.kernel.slots.try_untracked(&AUX_MANAGER).is_some_and(|m| m.entries.values().any(|e| e.phase.is_open()))
+}
+
 /// Re-renders every open auxiliary window whose plugin state, theme, or props moved.
 pub fn sync_renders(app: &mut App, _tx: &mut Tx) -> bool {
+    if !has_open(app) {
+        return false;
+    }
     let open_keys: Vec<(Rc<str>, String)> = app
         .kernel
         .slots
-        .get(&AUX_MANAGER)
+        .untracked(&AUX_MANAGER)
         .entries
         .iter()
         .filter(|(_, e)| e.phase.is_open())
         .map(|(k, _)| k.clone())
         .collect();
-    if open_keys.is_empty() {
-        return false;
-    }
     let mut changed = false;
     for (plugin, id) in open_keys {
         changed |= render_entry(app, &plugin, &id, false);

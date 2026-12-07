@@ -4,7 +4,7 @@
 //! (`view::inbox`, a virtual list): each row is its server and session, and its card reads the
 //! rest live (`App::inbox_entry_of`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
@@ -103,8 +103,13 @@ impl Order {
             // Collapsed Archived still shows the selected session (`inbox.tsx:188-196`, `opencode#67280`).
             Group::Archived if !folds.archived => self.selected_archived.into_iter().collect(),
             Group::Current => {
-                let folded = |at: &usize| !self.shows(Group::Recent, folds).contains(at) && !self.shows(Group::Archived, folds).contains(at);
-                range.chain(self.open.filter(folded)).collect()
+                let r = &self.groups[Group::Recent as usize];
+                let recent_end = if folds.recent { r.end } else { r.end.min(r.start + self.pinned + RECENT_LIMIT) };
+                let shown_elsewhere = |&at: &usize| {
+                    (r.start..recent_end).contains(&at)
+                        || if folds.archived { self.groups[Group::Archived as usize].contains(&at) } else { self.selected_archived == Some(at) }
+                };
+                range.chain(self.open.filter(|at| !shown_elsewhere(at))).collect()
             }
             _ => range.collect(),
         }
@@ -190,7 +195,20 @@ thread_local! {
 /// The order last read, and what it was read from.
 
 #[derive(Default)]
-pub struct Kept(RefCell<Option<(u64, Rc<Order>)>>);
+pub struct Kept {
+    order: RefCell<Option<(u64, Rc<Order>)>>,
+    shown: Cell<Option<ShownInputs>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ShownInputs {
+    generation: u64,
+    ui: crate::restore::InboxUi,
+    surface: crate::tabs::actions::NavSurface,
+    // Draft membership depends on tabs, parked drafts, live composer contents, and server
+    // visibility: use their tracked owners rather than allocating the draft IDs to compare.
+    versions: [u64; 9],
+}
 
 impl App {
     /// Snapshots the inbox's visible row order while the open session is non-archived and visible,
@@ -198,6 +216,23 @@ impl App {
     /// (`packages/app/src/shell/titlebar/inbox.tsx:212-248`, `opencode#66558`).
     pub(crate) fn record_inbox_shown(&mut self) {
         if self.tab_layout() != crate::layout_state::TabLayout::Inbox {
+            return;
+        }
+        let inputs = ShownInputs {
+            generation: self.inbox_order().generation,
+            ui: self.kernel.slots.get(&crate::restore::RESTORE).inbox,
+            surface: self.nav_surface(),
+            versions: [
+                Tracked::version(&self.route), Tracked::version(&self.tabs),
+                self.kernel.slots.version(&crate::restore::RESTORE),
+                Tracked::version(&self.composer), Tracked::version(self.composer_ext.attach.queue_tracked()),
+                self.kernel.slots.version(&crate::quote::QUOTE),
+                self.kernel.slots.version(&crate::projects::HOME_STATE),
+                Tracked::version(&self.settings), self.project_state.state_version(),
+            ],
+        };
+        let kept = &self.sidebar_inbox.state_untracked().order.shown;
+        if kept.replace(Some(inputs)) == Some(inputs) {
             return;
         }
         let Some(current) = self.nav_current() else { return };
@@ -215,9 +250,15 @@ impl App {
         if archived && self.sidebar_inbox.shown.as_ref().is_some_and(|(k, _)| k == &current) {
             return;
         }
-        self.sidebar_inbox.shown = Some((current, keys));
+        if self.sidebar_inbox.state_untracked()
+            .shown
+            .as_ref()
+            .is_none_or(|(k, ks)| *k != current || *ks != keys)
+        {
+            self.sidebar_inbox.shown = Some((current, keys));
+        }
         let card_order = super::focus::visible_card_keys(self);
-        self.sidebar_inbox.focus.note_order(card_order);
+        self.inbox_focus.note_order(card_order);
     }
 
     /// Picks the inbox successor row after `gone` (sessions on `server`) left the list
@@ -286,13 +327,13 @@ impl App {
     /// from changed.
     pub fn inbox_order(&self) -> Rc<Order> {
         let key = self.inbox_order_key();
-        if let Some((k, order)) = &*self.sidebar_inbox.order.0.borrow()
+        if let Some((k, order)) = &*self.sidebar_inbox.order.order.borrow()
             && *k == key
         {
             return order.clone();
         }
         let order = Rc::new(Order::of(self, &self.inbox_sections_with(true, true)));
-        *self.sidebar_inbox.order.0.borrow_mut() = Some((key, order.clone()));
+        *self.sidebar_inbox.order.order.borrow_mut() = Some((key, order.clone()));
         order
     }
 
