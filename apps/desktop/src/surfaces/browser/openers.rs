@@ -354,10 +354,11 @@ impl App {
             let prev = self.workspace_panes.browser.openers.last_selected.insert(sid, active);
             self.workspace_panes.browser.openers.on_select(prev, active);
         }
-        if {
+        let needs_sync = {
             let browser = rune::Tracked::untracked(&self.workspace_panes.browser);
             browser.openers.needs_sync_unnamed(&browser.host)
-        } {
+        };
+        if needs_sync {
             let browser: &mut super::BrowserPane = &mut self.workspace_panes.browser;
             changed |= browser.openers.sync_unnamed(&browser.host);
         }
