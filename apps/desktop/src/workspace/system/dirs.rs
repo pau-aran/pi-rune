@@ -34,6 +34,8 @@ use crate::App;
 // `rune-opencode`, so it never shares a profile with upstream's OpenCode (Rune).
 const APP_ID: &str = "daisy-bloom";
 const DEBUG_APP_ID: &str = "daisy-bloom.debug";
+/// The name these folders had before the app was renamed Daisy Bloom.
+const OLD_APP_ID: &str = "pi-rune";
 
 /// The app's folders, for code that removes them (`install`).
 pub(crate) fn app() -> Option<&'static AppDirs> {
@@ -44,9 +46,23 @@ pub(crate) fn app() -> Option<&'static AppDirs> {
         if dirs.is_rooted() {
             return Some(dirs);
         }
-        AppDirs::new(if cfg!(debug_assertions) { DEBUG_APP_ID } else { release_id() })
+        let dirs = AppDirs::new(if cfg!(debug_assertions) { DEBUG_APP_ID } else { release_id() })?;
+        adopt_old_folders(&dirs);
+        Some(dirs)
     })
     .as_ref()
+}
+
+/// Moves each folder kept under the app's old name (`pi-rune`, `pi-rune.debug`, ...) to its new
+/// name, unless the new one exists already.
+fn adopt_old_folders(dirs: &AppDirs) {
+    let old = dirs.sibling(&dirs.id().replacen(APP_ID, OLD_APP_ID, 1));
+    for (from, to) in [(old.data(), dirs.data()), (old.config(), dirs.config()), (old.cache(), dirs.cache()), (old.state(), dirs.state()), (old.logs(), dirs.logs())] {
+        if from.exists() && !to.exists() {
+            let _ = to.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::rename(from, to);
+        }
+    }
 }
 
 /// A release build's folders' name: `rune-opencode`, or a pull request's build's own
