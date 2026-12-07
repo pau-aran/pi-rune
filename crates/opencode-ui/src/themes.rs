@@ -1,21 +1,26 @@
-//! Desktop's colour themes (Settings › Appearance › Theme). `assets/themes.json` holds each
-//! of Desktop's theme files resolved as Desktop resolves them (`tools/themes.ts`), so a theme
-//! here paints what it paints there. The default, OpenCode, keeps `assets/theme.json` and
-//! takes only its code colours from there.
+//! Desktop's colour themes (Settings › Appearance › Theme). `assets/themes.json` holds Daisy
+//! and the themes resolved as Desktop resolves them (`tools/themes.ts`). OpenCode keeps
+//! `assets/theme.json` for its v2 colours and layers its v1 tokens over it.
 //!
 //! The chosen theme is per thread, like Rune's blend mode: the view reads it through
-//! `palette::pal`, and tests on other threads keep the default.
+//! `palette::pal`, and threads without a selection use Daisy.
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 
 use serde_json::{Map, Value};
 
 const THEMES: &str = include_str!("../../../apps/desktop/assets/themes.json");
 
 /// Desktop's id for its default theme.
-pub const DEFAULT: &str = "oc-2";
+pub const DEFAULT: &str = "daisy";
+
+// OpenCode stays at index 0 for the palette's OpenCode-specific rendering. Selection follows
+// the saved id when present, as in packages/ui/src/theme/context.tsx.
+static DEFAULT_INDEX: LazyLock<usize> = LazyLock::new(|| {
+    desktop().iter().position(|t| t.id == DEFAULT).expect("themes.json: missing default theme")
+});
 
 pub struct Info {
     pub id: String,
@@ -62,7 +67,7 @@ fn desktop() -> &'static [Arc<Info>] {
     ALL.get_or_init(|| {
         // Each element's own text, so one theme can be read alone later.
         let mut rest = THEMES.trim_start().strip_prefix('[').unwrap_or_else(|| panic!("themes.json: not a list"));
-        let mut list: Vec<(Head, &'static str)> = Vec::new();
+        let mut list = Vec::new();
         loop {
             rest = rest.trim_start().trim_start_matches(',').trim_start();
             if rest.is_empty() || rest.starts_with(']') {
@@ -75,14 +80,15 @@ fn desktop() -> &'static [Arc<Info>] {
                 None => break,
             };
             let (json, after) = rest.split_at(one.byte_offset());
-            list.push((head, json));
+            list.push(Arc::new(Info {
+                id: head.id,
+                name: head.name,
+                plugin_owned: false,
+                tokens: Tokens::Asset { json, read: OnceLock::new() },
+            }));
             rest = after;
         }
-        let asset = |json| Tokens::Asset { json, read: OnceLock::new() };
-        let default = list.iter().find(|(h, _)| h.id == DEFAULT).map_or_else(|| Tokens::Given(Default::default()), |(_, json)| asset(*json));
-        std::iter::once(Arc::new(Info { id: DEFAULT.into(), name: "Pi Rune".into(), plugin_owned: false, tokens: default }))
-            .chain(list.into_iter().filter(|(h, _)| h.id != DEFAULT).map(|(h, json)| Arc::new(Info { id: h.id, name: h.name, plugin_owned: false, tokens: asset(json) })))
-            .collect()
+        list
     })
 }
 
@@ -90,7 +96,7 @@ fn desktop() -> &'static [Arc<Info>] {
 /// or removing plugin themes never leaks memory).
 static LIST: RwLock<Option<Arc<[Arc<Info>]>>> = RwLock::new(None);
 
-/// Every theme in Desktop's picker order (OpenCode, then the rest by id), then the host's own
+/// Every theme in Desktop's picker order (OpenCode, Daisy, then the rest by id), then the host's own
 /// (system contrast and plugins, registered at run time).
 pub fn all() -> Arc<[Arc<Info>]> {
     if let Some(list) = LIST.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -198,20 +204,20 @@ pub fn generation() -> u64 {
     GENERATION.load(Ordering::Relaxed)
 }
 
-/// The index of `id` in [`all`], or the default's (0) for an unknown id.
+/// The index of `id` in [`all`], or the default's for an unknown id.
 pub fn index(id: &str) -> usize {
-    all().iter().position(|t| t.id == id).unwrap_or(0)
+    all().iter().position(|t| t.id == id).unwrap_or_else(|| *DEFAULT_INDEX)
 }
 
 thread_local! {
-    static ACTIVE: Cell<usize> = const { Cell::new(0) };
+    static ACTIVE: Cell<usize> = Cell::new(*DEFAULT_INDEX);
 }
 
 /// The theme `palette::pal` paints with on this thread, as an index into [`all`].
-/// Falls back to the default theme (0) if the previously active plugin theme was removed.
+/// Falls back to Daisy if the previously active plugin theme was removed.
 pub fn active() -> usize {
     let idx = ACTIVE.with(Cell::get);
-    if idx < all().len() { idx } else { 0 }
+    if idx < all().len() { idx } else { *DEFAULT_INDEX }
 }
 
 pub fn set_active(id: &str) {
@@ -232,8 +238,8 @@ pub fn set_raised_contrast(on: bool) {
     RAISED.with(|r| r.set(on));
 }
 
-/// `base` (the default theme's JSON) with theme `i`'s tokens laid over both modes (the default's
-/// are its code colours alone), or None when `base` has no modes to lay them over.
+/// `base` (OpenCode's v2 theme JSON) with theme `i`'s tokens laid over both modes, or None
+/// when `base` has no modes to lay them over.
 pub fn json(i: usize, base: &str) -> Option<String> {
     let list = all();
     let t = list.get(i)?;

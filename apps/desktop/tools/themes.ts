@@ -6,7 +6,7 @@
 // usage: bun tools/themes.ts <opencode>/packages/ui/src/theme > assets/themes.json
 //
 // Values are `#rrggbbaa`, or the name of a static alpha ramp entry (`alpha-dark-10`) that
-// `assets/theme.json`'s palette carries. Desktop's default (`oc-2`) carries only its v1 tokens
+// `assets/theme.json`'s palette carries. OpenCode (`oc-2`) carries only its v1 tokens
 // (code colours): the app keeps `assets/theme.json` for its v2 ones.
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -85,7 +85,7 @@ const V2 = [
   "grey-800",
   "red-900",
   "yellow-900",
-]
+] as const
 const V1 = [
   "text-stronger",
   "text-strong",
@@ -112,7 +112,117 @@ const V1 = [
   "syntax-variable",
   "syntax-diff-add",
   "syntax-diff-delete",
-]
+] as const
+
+// Daisy page (css/app.css, :root and [data-theme="light"]), mapped to Desktop's
+// v2 surfaces and v1 code roles (packages/ui/src/theme/themes/oc-2.json).
+// Keep the brand blue for fills; use a lighter blue for legible dark-mode link text.
+const daisyTokens = {
+  //                                      Light        Dark
+  "background-bg-base":                 ["#ffffff",   "#0a0e27"],
+  "background-bg-deep":                 ["#f5f7fc",   "#080b20"],
+  "background-bg-layer-01":             ["#f5f7fc",   "#10153b"],
+  "background-bg-layer-02":             ["#edf0fa",   "#181f49"],
+  "background-bg-layer-03":             ["#e7ebf5",   "#202952"],
+  "background-bg-layer-04":             ["#e3e7f2",   "#29335f"],
+  "background-bg-contrast":             ["#0a0e27",   "#303c6c"],
+  "background-bg-accent":               ["#0135f4",   "#0135f4"],
+  "background-bg-button-neutral":       ["#ffffff",   "#181f49"],
+  "background-bg-icon-button-contrast": ["#0a0e27",   "#e3e7f2"],
+  "background-bg-inverse":              ["#0a0e27",   "#ffffff"],
+  "background-bg-code-path":            ["#e6ecff",   "#171f4a"],
+  "text-text-base":                     ["#0a0e27",   "#ffffff"],
+  "text-text-muted":                    ["#5b6280",   "#a9b1d6"],
+  "text-text-faint":                    ["#5d6685",   "#9ba4c9"],
+  "text-text-accent":                   ["#0135f4",   "#92a5ff"],
+  "text-text-accent-hover":             ["#0027c7",   "#b0beff"],
+  "text-text-inverse":                  ["#ffffff",   "#0a0e27"],
+  "text-text-contrast":                 ["#ffffff",   "#ffffff"],
+  "text-text-code-accent":              ["#0135f4",   "#92a5ff"],
+  "text-text-code-path":                ["#0027c7",   "#b0beff"],
+  "icon-icon-base":                     ["#0a0e27",   "#ffffff"],
+  "icon-icon-muted":                    ["#5b6280",   "#a9b1d6"],
+  "icon-icon-faint":                    ["#8a93b8",   "#8a93b8"],
+  "icon-icon-contrast":                 ["#ffffff",   "#ffffff"],
+  "icon-icon-inverse":                  ["#ffffff",   "#0a0e27"],
+  "icon-icon-accent":                   ["#0135f4",   "#92a5ff"],
+  "icon-icon-accent-hover":             ["#0027c7",   "#b0beff"],
+  "border-border-base":                 ["#e3e7f2",   "#a9b1d629"],
+  "border-border-muted":                ["#edf0fa",   "#a9b1d61f"],
+  "border-border-strong":               ["#cdd3e3",   "#a9b1d64d"],
+  "border-border-inverse":              ["#303c6c",   "#e3e7f2"],
+  "border-border-focus":                ["#0135f4",   "#4d6bff"],
+  "overlay-simple-overlay-hover":       ["#5b628010", "#a9b1d610"],
+  "overlay-simple-overlay-pressed":     ["#5b628020", "#a9b1d620"],
+  "overlay-simple-overlay-contrast-hover":   ["#ffffff1f", "#0a0e2729"],
+  "overlay-simple-overlay-contrast-pressed": ["#ffffff3d", "#0a0e274d"],
+  "overlay-simple-overlay-scrim":       ["#0a0e2747", "#000000a6"],
+  "overlay-simple-tab-active-scrim":    ["#f5f7fc00", "#10153b00"],
+  "overlay-simple-tab-hover-scrim":     ["#e3e7f200", "#20295200"],
+  "overlay-simple-tab-scrim":           ["#f5f7fc00", "#080b2000"],
+  "alpha-dark-4":                       ["#0a0e270a", "#0000000a"],
+  "alpha-dark-8":                       ["#0a0e2714", "#00000014"],
+  "alpha-dark-30":                      ["#0a0e274d", "#00000064"],
+  "alpha-light-6":                      ["#ffffff0f", "#a9b1d60f"],
+  "alpha-light-16":                     ["#ffffff29", "#a9b1d629"],
+  "state-bg-info":                      ["#e6ecff",   "#171f4a"],
+  "state-fg-info":                      ["#0027c7",   "#92a5ff"],
+  "state-border-info":                  ["#bccaff",   "#3a4f9d"],
+  "state-bg-success":                   ["#e5f6ef",   "#10352e"],
+  "state-fg-success":                   ["#176445",   "#83e0b4"],
+  "state-border-success":               ["#a6d9c2",   "#286a55"],
+  "state-bg-danger":                    ["#fcebef",   "#3d1c30"],
+  "state-fg-danger":                    ["#a62946",   "#ffa0b2"],
+  "state-border-danger":                ["#efb8c5",   "#833950"],
+  "state-bg-warning":                   ["#fff3df",   "#3b2b1d"],
+  "state-fg-warning":                   ["#835009",   "#ffce83"],
+  "state-border-warning":               ["#e8c48a",   "#825b31"],
+  "agent-plan-solid":                   ["#6b5cff",   "#8f84ff"],
+  "agent-build-solid":                  ["#0135f4",   "#92a5ff"],
+  "agent-explore-solid":                ["#0796ae",   "#09b8d4"],
+  "agent-review-solid":                 ["#176445",   "#83e0b4"],
+  "agent-writer-solid":                 ["#97548d",   "#eea1db"],
+  "illustration-illustration-layer-01": ["#e3e7f2",   "#181f49"],
+  "illustration-illustration-layer-02": ["#cdd3e3",   "#29335f"],
+  "illustration-illustration-layer-03": ["#5b62808c", "#a9b1d680"],
+  "blue-400":                           ["#92a5ff",   "#4d6bff"],
+  "blue-500":                           ["#0135f4",   "#4d6bff"],
+  "blue-700":                           ["#0027c7",   "#0135f4"],
+  "blue-1100":                          ["#0135f4",   "#202e7a"],
+  "grey-200":                           ["#f5f7fc",   "#edf0fa"],
+  "grey-300":                           ["#e3e7f2",   "#cdd3e3"],
+  "grey-500":                           ["#8a93b8",   "#a9b1d6"],
+  "grey-700":                           ["#5b6280",   "#5b6280"],
+  "grey-800":                           ["#303c6c",   "#29335f"],
+  "red-900":                            ["#a62946",   "#833950"],
+  "yellow-900":                         ["#835009",   "#825b31"],
+  "text-stronger":                      ["#0a0e27",   "#ffffff"],
+  "text-strong":                        ["#0a0e27",   "#ffffff"],
+  "text-base":                          ["#0a0e27",   "#ffffff"],
+  "text-weak":                          ["#5d6685",   "#9ba4c9"],
+  "background-stronger":                ["#f5f7fc",   "#10153b"],
+  "surface-raised-stronger-non-alpha":  ["#ffffff",   "#10153b"],
+  "surface-raised-base-hover":          ["#edf0fa",   "#202952"],
+  "icon-base":                          ["#5b6280",   "#a9b1d6"],
+  "icon-weak-base":                     ["#8a93b8",   "#8a93b8"],
+  "icon-warning-base":                  ["#835009",   "#ffce83"],
+  "icon-interactive-base":              ["#0135f4",   "#92a5ff"],
+  "syntax-comment":                     ["#5d6685",   "#9ba4c9"],
+  "syntax-string":                      ["#176445",   "#83e0b4"],
+  "syntax-keyword":                     ["#0135f4",   "#92a5ff"],
+  "syntax-primitive":                   ["#97548d",   "#eea1db"],
+  "syntax-property":                    ["#835009",   "#ffce83"],
+  "syntax-type":                        ["#5845bf",   "#a89fff"],
+  "syntax-constant":                    ["#006779",   "#09b8d4"],
+  "syntax-punctuation":                 ["#5b6280",   "#a9b1d6"],
+  "syntax-operator":                    ["#5b6280",   "#a9b1d6"],
+  "syntax-regexp":                      ["#006779",   "#09b8d4"],
+  "syntax-info":                        ["#0027c7",   "#b0beff"],
+  "syntax-variable":                    ["#0a0e27",   "#ffffff"],
+  "syntax-diff-add":                    ["#176445",   "#83e0b4"],
+  "syntax-diff-delete":                 ["#a62946",   "#ffa0b2"],
+} satisfies Record<(typeof V2)[number] | (typeof V1)[number], readonly [string, string]>
+  & Record<string, readonly [string, string]>
 
 function hex(v: string): string {
   const s = v.trim().toLowerCase()
@@ -168,5 +278,10 @@ const themes = readdirSync(join(dir, "themes"))
     }
     return { id, name: names[id] ?? theme.name, light: mode(false), dark: mode(true) }
   })
+
+const daisyMode = (mode: 0 | 1) => Object.fromEntries(
+  Object.entries(daisyTokens).map(([key, colors]) => [key, hex(colors[mode])]),
+)
+themes.splice(1, 0, { id: "daisy", name: "Daisy", light: daisyMode(0), dark: daisyMode(1) })
 
 console.log(JSON.stringify(themes, null, 1))
