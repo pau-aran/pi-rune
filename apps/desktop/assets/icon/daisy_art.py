@@ -1,30 +1,31 @@
-"""Pi Rune's icon art from pi.dev's logo (https://pi.dev/logo.svg): the logo's three paths on its
-800 by 800 view box, in their own colours, on a dark squircle tile (Apple's continuous corner,
-approximated by a superellipse of exponent 5). Writes art-512.png, ../icon.ico (as BMP, at the sizes the
-Windows shell asks for) and apps/web's PWA icons. Then run build.py for
+"""Daisy Bloom's icon art from the Daisy flower (daisy.svg, a copy of Daisy Meadow's
+web/public/favicon.svg): the flower head in its own colours on a dark squircle tile (Apple's
+continuous corner, approximated by a superellipse of exponent 5). Writes art-512.png, ../icon.ico (as
+BMP, at the sizes the Windows shell asks for) and apps/web's PWA icons. Then run build.py for
 the macOS .icns, icon-1024.png and the Linux sizes.
 
-Run: uv run --with pillow --with numpy python pi_art.py [--out DIR] [--tile light|dark]
+Needs rsvg-convert (librsvg) on PATH to rasterise the flower.
+Run: uv run --with pillow --with numpy python daisy_art.py [--out DIR] [--tile light|dark]
 (--out writes only art-512.png there, for trying a variant.)"""
-import argparse, os
+import argparse, io, os, subprocess
 import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "..", "..", "..", "web", "pwa", "icons")
-
-# The logo's paths as rects on its 800 grid (one cell = 117.36 from 165.29), with their fills.
-CELL, ORIGIN = 117.355, 165.29
-RECTS = [
-    ((0, 0, 3, 1), "#F09082"), ((2, 1, 1, 1), "#F09082"),
-    ((0, 1, 1, 3), "#4D9ABF"), ((1, 2, 1, 1), "#4D9ABF"),
-    ((3, 2, 1, 2), "#F1BE58"),
-]
+SVG = os.path.join(HERE, "daisy.svg")
+SPAN = 0.68  # the flower's width as a share of the tile
 TILES = {"dark": ("#242424", "#0c0c0c"), "light": ("#ffffff", "#e9e9e9")}
 
 
 def rgb(h):
     return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], dtype=float)
+
+
+def flower(width):
+    """daisy.svg rasterised `width` px wide."""
+    png = subprocess.run(["rsvg-convert", "-w", str(width), SVG], check=True, capture_output=True).stdout
+    return Image.open(io.BytesIO(png)).convert("RGBA")
 
 
 def draw(size, tile, full_bleed=False):
@@ -36,16 +37,16 @@ def draw(size, tile, full_bleed=False):
     top, bottom = rgb(TILES[tile][0]), rgb(TILES[tile][1])
     t = (yy / s)[..., None]
     img = top * (1 - t) + bottom * t
-    # A maskable icon keeps its art in the middle 80% circle: the logo shrinks to fit it.
-    k = s / 800 * (0.8 if full_bleed else 1.0)
-    off = s * (0.1 if full_bleed else 0.0)
-    for (x, y, w, h), fill in RECTS:
-        x0, y0 = off + (ORIGIN + x * CELL) * k, off + (ORIGIN + y * CELL) * k
-        x1, y1 = x0 + w * CELL * k, y0 + h * CELL * k
-        inside = (xx >= x0) & (xx < x1) & (yy >= y0) & (yy < y1)
-        img[inside] = rgb(fill)
-    rgba = np.dstack([img, alpha * 255]).round().clip(0, 255).astype(np.uint8)
-    return Image.fromarray(rgba, "RGBA").resize((size, size), Image.LANCZOS)
+    out = Image.fromarray(np.dstack([img, alpha * 255]).round().clip(0, 255).astype(np.uint8), "RGBA")
+    # A maskable icon keeps its art in the middle 80% circle: the flower shrinks to fit it.
+    w = round(s * SPAN * (0.8 if full_bleed else 1.0))
+    art = flower(w)
+    head = Image.new("RGBA", out.size, (0, 0, 0, 0))
+    head.paste(art, ((s - art.width) // 2, (s - art.height) // 2))
+    # Only where the tile is: the flower stays inside the squircle.
+    head.putalpha(Image.fromarray((np.asarray(head)[..., 3] * alpha).astype(np.uint8)))
+    out.alpha_composite(head)
+    return out.resize((size, size), Image.LANCZOS)
 
 
 def main():

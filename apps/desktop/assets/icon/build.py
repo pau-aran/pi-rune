@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as t:
         render(s).save(os.path.join(d, f"icon_{name}.png"))
     if shutil.which("iconutil"):
         subprocess.run(["iconutil", "-c", "icns", d, "-o", os.path.join(HERE, "..", "icon.icns")], check=True)
-    else:  # Pi Rune: without iconutil (Linux, Windows) Pillow writes the .icns.
+    else:  # Daisy Bloom: without iconutil (Linux, Windows) Pillow writes the .icns.
         render(1024).save(os.path.join(HERE, "..", "icon.icns"), append_images=[render(s) for s in (512, 256, 128, 64, 32, 16)])
 render(1024).save(os.path.join(HERE, "icon-1024.png"))
 linux_dir = os.path.join(HERE, "linux")
