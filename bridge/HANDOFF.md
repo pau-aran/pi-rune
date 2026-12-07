@@ -24,7 +24,7 @@ Checked live in Daisy Bloom against the bridge:
 - **Extension UI** (`src/translate/extension-ui.ts`, `src/routes/form.ts`): Pi's `select`, `confirm`, `input`, `editor` become Daisy Bloom forms; answers and dismissals reach Pi; `notify` becomes `tui.toast.show`, drawn by `../plugins/pi-toast/`. `setStatus` and `set_editor_text` are dropped.
 - **Extension seam** (`src/translate/extension-events.ts`, `docs/extensions.md`): `setWidget`, `setTitle` and custom messages are forwarded as `pi.widget`, `pi.title`, `pi.message`; `../plugins/pi-widget/` draws widgets at the window's foot.
 - **Catalog, workspace, sidecar contract** as before: providers, models, effort, commands, skills; files, git, worktrees, terminals.
-- **Daisy Bloom changes** (the only edits outside `bridge/`): the pi mark (`apps/desktop/src/shell/view/pi_mark.rs`); `OPENCODE_DESKTOP_SIDECAR_COMMAND` in `apps/desktop/src/workspace/servers/sidecar/cli.rs` (overrides the sidecar command in packaged builds too; double quotes group an argument, backslashes literal; upstream PR candidate); the plugins `plugins/pi-toast/` and `plugins/pi-widget/`.
+- **Daisy Bloom changes** (the only edits outside `bridge/`): the daisy mark (`apps/desktop/src/shell/view/daisy_mark.rs`); `OPENCODE_DESKTOP_SIDECAR_COMMAND` in `apps/desktop/src/workspace/servers/sidecar/cli.rs` (overrides the sidecar command in packaged builds too; double quotes group an argument, backslashes literal; upstream PR candidate); the plugins `plugins/pi-toast/` and `plugins/pi-widget/`.
 - **Parity** (`docs/parity.md`, `tools/parity/`): the same prompt in `pi` and through the bridge gives structurally identical session JSONL. Time to first token is the same within noise; SSE adds ~0.3 ms.
 
 ## Wave 4 (2026-12-01)

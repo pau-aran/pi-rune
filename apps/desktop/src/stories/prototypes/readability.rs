@@ -1,4 +1,4 @@
-//! `Prototypes/Readability`: A/B comparison of the default `oc-2` theme/typography vs the
+//! `Prototypes/Readability`: A/B comparison of the default `daisy` theme/typography vs the
 //! experimental High-readability timeline mode across prose, lists, inline code, headings, and
 //! fenced code blocks.
 
@@ -9,8 +9,8 @@ use crate::App;
 use crate::stories::{Trigger, replay, sid};
 
 const VARIANTS: &[(&str, usize)] = &[
-    ("Standard (oc-2)", 0),
-    ("Readable (oc-2)", 1),
+    ("Standard (Daisy)", 0),
+    ("Readable (Daisy)", 1),
     ("Standard (TokyoNight)", 2),
     ("Readable (TokyoNight)", 3),
 ];
