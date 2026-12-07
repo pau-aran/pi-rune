@@ -3,7 +3,7 @@
 Repo root, Rust. Read `tasks/_wave5-common.md`.
 
 ## Goal
-The user still sees "OpenCode" in the UI, notably while the app opens and closes (launch/boot screens, the "starting local OpenCode background service" path, quit/closing dialogs, server-connect screens), and in menus, settings, tooltips, empty states, about, notifications. Make every user-visible product name read **Pi Rune** (or **Pi** where it names the agent/server the user talks to; decide per string and list your rule).
+The user still sees "OpenCode" in the UI, notably while the app opens and closes (launch/boot screens, the "starting local OpenCode background service" path, quit/closing dialogs, server-connect screens), and in menus, settings, tooltips, empty states, about, notifications. Make every user-visible product name read **Daisy Bloom** (or **Pi** where it names the agent/server the user talks to; decide per string and list your rule).
 
 ## Approach
 1. **Inventory first.** Find every user-visible "OpenCode"/"opencode" string: `crates/opencode-i18n/locales/{official,rune}/en.json` (~125 English strings, 63 locales), hard-coded Rust strings in `apps/`, `features/`, `crates/session-view`, `crates/opencode-ui`, Luau plugins, window titles, the macOS menu, notifications, `eprintln!` lines only if a user can see them. Also look at what actually shows at open and close (run the app windowless with `--snap` at boot, and look at the quit path).
@@ -12,7 +12,7 @@ The user still sees "OpenCode" in the UI, notably while the app opens and closes
 4. Help/feedback links in `app_menu.rs` point at `https://github.com/pau-aran/pi-rune` issues.
 
 ## Ports
-Direct mode bridge on `4320`, `RUNE_DIRS_ROOT=/tmp/pi-rune-brand-strings`.
+Direct mode bridge on `4320`, `RUNE_DIRS_ROOT=/tmp/daisy-bloom-brand-strings`.
 
 ## Done when
 - Snapshots you looked at show the boot screen, the new-session page, settings, the menu, and the quit/close state with no stray "OpenCode" (list any that remain and why).

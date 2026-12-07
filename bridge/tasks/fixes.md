@@ -1,4 +1,4 @@
-# fixes: Ctrl+L in the terminal, the Context panel error, contract sync, a `pi-rune` command on Linux
+# fixes: Ctrl+L in the terminal, the Context panel error, contract sync, a `daisy-bloom` command on Linux
 
 Repo root. Read `tasks/_wave7-common.md` first. Four independent work units: one commit (or more) each, pushed after each.
 
@@ -9,10 +9,10 @@ Repo root. Read `tasks/_wave7-common.md` first. Four independent work units: one
 Shown under Raw messages (screenshot `/tmp/pi-clipboard-0f9f53ac-ca40-4ef4-9c9d-dcfde0e3a0bd.png`). `plugins/context/tab.luau:127` puts `borderSides` on a `ui.box`; the spec allows it on `ui.frame` only (`crates/opencode-plugin-spec`). Upstream `dev` (`301cf1be`) still has the bug. Fix it the way upstream would (spec or plugin; read `crates/opencode-plugin-spec/docs/writing-a-plugin.md`), check `plugins/browser/extensions.luau:873` and other `borderSides` uses, keep the look (PNG before/after). Write a short upstream issue/PR text in your report.
 
 ## 3. Contract sync to upstream's OpenCode target
-Upstream moved its official target (ledger round 407, official `c31dca429a`; see `docs/upstream-sync/`). Follow `bridge/docs/parity.md` upstream-sync section: update `bridge/contract/opencode-openapi.json` from the official rev (`~/dev/refs/anomalyco_opencode`: fetch, do not change the checkout's branch for others; use a separate worktree under `/tmp`), `bun run gen:api`, fix type errors, report endpoint/event changes Pi Rune now sends that the bridge must answer.
+Upstream moved its official target (ledger round 407, official `c31dca429a`; see `docs/upstream-sync/`). Follow `bridge/docs/parity.md` upstream-sync section: update `bridge/contract/opencode-openapi.json` from the official rev (`~/dev/refs/anomalyco_opencode`: fetch, do not change the checkout's branch for others; use a separate worktree under `/tmp`), `bun run gen:api`, fix type errors, report endpoint/event changes Daisy Bloom now sends that the bridge must answer.
 
-## 4. `pi-rune` on Linux
-The user runs `~/dev/pi-rune-bin/opencode-desktop`; Linux packages install `/usr/bin/opencode-rune` (`apps/desktop/scripts/package-linux.sh`). Make Linux packaging install the command as `pi-rune` (keep cargo's `opencode-desktop`), and add `scripts/install-local.sh`: build dev-fast (or take a given binary), compile the bridge (`bun run --cwd bridge compile`), install to `~/.local/lib/pi-rune/` with `~/.local/bin/pi-rune`, a `dev.pauaran.pi-rune.desktop` entry and hicolor icons (`apps/desktop/assets/icon/linux/`), so Walker/the dock show Pi Rune with the pi icon. Run it into a temp `HOME`/`--prefix` to prove it; do not install into the user's real home.
+## 4. `daisy-bloom` on Linux
+The user runs `~/dev/daisy-bloom-bin/opencode-desktop`; Linux packages install `/usr/bin/opencode-rune` (`apps/desktop/scripts/package-linux.sh`). Make Linux packaging install the command as `daisy-bloom` (keep cargo's `opencode-desktop`), and add `scripts/install-local.sh`: build dev-fast (or take a given binary), compile the bridge (`bun run --cwd bridge compile`), install to `~/.local/lib/daisy-bloom/` with `~/.local/bin/daisy-bloom`, a `dev.pauaran.daisy-bloom.desktop` entry and hicolor icons (`apps/desktop/assets/icon/linux/`), so Walker/the dock show Daisy Bloom with the pi icon. Run it into a temp `HOME`/`--prefix` to prove it; do not install into the user's real home.
 
 ## You own
 Items' files above; `scripts/install-local.sh`; `bridge/contract/**`, `bridge/src/opencode-api.d.ts` and type fixes they force.

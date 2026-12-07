@@ -56,11 +56,11 @@ Sources: <https://docs.databricks.com/aws/en/agents/mcp-tools/built-in-mcp-servi
 
 ## What the bridge stores
 
-`<config>/pi-rune/mcp-credentials.json`, mode `0600`, where `<config>` is `XDG_CONFIG_HOME` or `~/.config` (Linux), `~/Library/Application Support` (macOS), `%APPDATA%` (Windows). Each server's entry holds its credential (method, label, URL or host or project, and access and refresh tokens for OAuth; the PAT for keys) and its switch state. Disconnect deletes the entry.
+`<config>/daisy-bloom/mcp-credentials.json`, mode `0600`, where `<config>` is `XDG_CONFIG_HOME` or `~/.config` (Linux), `~/Library/Application Support` (macOS), `%APPDATA%` (Windows). Each server's entry holds its credential (method, label, URL or host or project, and access and refresh tokens for OAuth; the PAT for keys) and its switch state. Disconnect deletes the entry.
 
 ## Approving writes
 
-The Pi extension calls a server's tools through `/pi-rune/mcp/`, with a token the bridge derives for its session (`mcp/routes.ts`). A tool the server does not annotate `readOnlyHint: true` runs only once the person approves it: the bridge opens a confirm form in the session's form dock (`extensionUI.confirm`, as a connections push), and dismissing it, 10 minutes without an answer, stopping or finishing the session's run, or a call from a session with no run going declines it. `readOnlyHint` is the server's claim, not a permission. The same known limits as the connections gate apply (`connections.md`): the form's reply needs the bridge's password, which an agent running shell commands as the same OS user can read from the service file, and on Linux it can read Pi's token variables from `/proc/<pi pid>/environ`.
+The Pi extension calls a server's tools through `/daisy-bloom/mcp/`, with a token the bridge derives for its session (`mcp/routes.ts`). A tool the server does not annotate `readOnlyHint: true` runs only once the person approves it: the bridge opens a confirm form in the session's form dock (`extensionUI.confirm`, as a connections push), and dismissing it, 10 minutes without an answer, stopping or finishing the session's run, or a call from a session with no run going declines it. `readOnlyHint` is the server's claim, not a permission. The same known limits as the connections gate apply (`connections.md`): the form's reply needs the bridge's password, which an agent running shell commands as the same OS user can read from the service file, and on Linux it can read Pi's token variables from `/proc/<pi pid>/environ`.
 
 ## Not verified
 

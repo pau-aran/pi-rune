@@ -1,4 +1,4 @@
-# plugin-install-git: install a Pi Rune plugin from a Git link
+# plugin-install-git: install a Daisy Bloom plugin from a Git link
 
 Repo root. Read `AGENTS.md` (repo root and `bridge/`), `ARCHITECTURE.md`, and the folder install this extends: `apps/desktop/src/plugin_host/runtime/install.rs`, `apps/desktop/src/plugin_host/ui/install_dialog.rs`, `apps/desktop/src/plugin_host/ui/view.rs` (Settings › Extensions › Plugins), `apps/desktop/src/plugin_host/feature.rs` (palette commands).
 
@@ -21,8 +21,8 @@ The test case is a real private repo: `https://gitlab.example.com/<user>/<repo>.
 4. End to end: install the Jira plugin from `https://gitlab.example.com/<user>/<repo>.git` (and from its `/-/tree/main/plugin` link) in a dev build with an isolated profile; also a public GitHub repo if you can find a small plugin, or a local bare repo (`file://`). Uninstall it again. If the GitLab clone needs credentials you don't have in this shell, say so and test with a `file://` copy of the local checkout instead.
 
 ## Rules
-- Worktree `~/dev/stack/pi-rune-wt/plugin-install-git`, branch `feat/plugin-install-git`. `git push -u origin feat/plugin-install-git` after every unit. Never push `main`. Do not change git config.
-- Isolated runs only: `RUNE_DIRS_ROOT=/tmp/pi-rune-plugin-git`, `XDG_STATE_HOME=/tmp/pi-rune-plugin-git/state`, `XDG_DATA_HOME=/tmp/pi-rune-plugin-git/data`. Never touch the user's installed Pi Rune or `~/.local/share/pi-rune/plugins`.
+- Worktree `~/dev/stack/daisy-bloom-wt/plugin-install-git`, branch `feat/plugin-install-git`. `git push -u origin feat/plugin-install-git` after every unit. Never push `main`. Do not change git config.
+- Isolated runs only: `RUNE_DIRS_ROOT=/tmp/daisy-bloom-plugin-git`, `XDG_STATE_HOME=/tmp/daisy-bloom-plugin-git/state`, `XDG_DATA_HOME=/tmp/daisy-bloom-plugin-git/data`. Never touch the user's installed Daisy Bloom or `~/.local/share/daisy-bloom/plugins`.
 - Root `AGENTS.md`: no tests in app code, explicit state machines, files `<= 800` lines, dialogs use a `DialogSize` preset, new `.cursor`/`.link` uses go in `scripts/cursor-allow.txt`. Smallest diff; match the existing install code's style.
 - Windows: the clone runs Windows `git`; check by reading that paths, temp dirs and process spawning work there (no console window flashing: use the app's existing no-window spawn helper if there is one).
 

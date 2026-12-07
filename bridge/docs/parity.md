@@ -1,6 +1,6 @@
 # Parity, performance, and upstream sync runbook
 
-Measurements and regression checks verifying that Pi Rune through `bridge/` is a faithful front end for unmodified `pi` 1.7.0, and the procedure to re-verify after merging `upstream/dev`.
+Measurements and regression checks verifying that Daisy Bloom through `bridge/` is a faithful front end for unmodified `pi` 1.7.0, and the procedure to re-verify after merging `upstream/dev`.
 
 All scripts live in `tools/parity/`; the automated contract check lives in `src/contract.test.ts` and runs under `bun test`.
 
@@ -8,7 +8,7 @@ All scripts live in `tools/parity/`; the automated contract check lives in `src/
 
 ## 1. Contract replay (`src/contract.test.ts`)
 
-`bun test src/contract.test.ts` replays every HTTP request (344 exchanges across all 7 recordings in `contract/capture/*.jsonl`: `boot-cold`, `boot`, `project`, `session`, `interrupt`, `model`, `workspace`) and the `GET /api/event` SSE handshake against an in-process `startBridgeServer` backed by `tools/parity/fake-pi-rpc.js` (`PI_RUNE_PI_BIN`, zero network calls, ~3.1 s).
+`bun test src/contract.test.ts` replays every HTTP request (344 exchanges across all 7 recordings in `contract/capture/*.jsonl`: `boot-cold`, `boot`, `project`, `session`, `interrupt`, `model`, `workspace`) and the `GET /api/event` SSE handshake against an in-process `startBridgeServer` backed by `tools/parity/fake-pi-rpc.js` (`DAISY_BLOOM_PI_BIN`, zero network calls, ~3.1 s).
 
 - Each endpoint's response status and recursive JSON shape (keys, value types, array element shapes, and discriminated `type` union variants) is checked against the aggregated recorded responses for that endpoint.
 - Every intentional divergence (declined `501` routes, empty lists from `contract/boot-requests.md`, omitted OpenCode-only fields from `docs/translation.md`) is listed in one table (`DELIBERATE_DIFFERENCES`) in `src/contract.test.ts` with its reason.
@@ -18,7 +18,7 @@ All scripts live in `tools/parity/`; the automated contract check lives in `src/
 
 Beyond the documented differences in `contract/boot-requests.md` and `docs/translation.md`, replay surfaced three minor differences worth tracking:
 
-1. **`SSE server.connected` (`src/events.ts`):** Bridge emits `{ id, created, type: "server.connected", data: {} }`, whereas OpenCode's recording omits `created` and sends `data: { stream: "<uuid>" }` (`contract/endpoints.md`). Pi Rune accepts both.
+1. **`SSE server.connected` (`src/events.ts`):** Bridge emits `{ id, created, type: "server.connected", data: {} }`, whereas OpenCode's recording omits `created` and sends `data: { stream: "<uuid>" }` (`contract/endpoints.md`). Daisy Bloom accepts both.
 2. **`GET /api/session/{id}` `time.busy` (`src/runtime.ts`):** Bridge sets `time.busy` while running and replaces it with `time.idle` once settled; OpenCode retains both `time.busy` and `time.idle` on settled sessions.
 3. **`POST /api/experimental/session/{id}/terminal` `foregroundProcess` (`src/local/pty.ts`):** Bridge sets `foregroundProcess` to the shell basename immediately on create (`string`), whereas OpenCode initially returns `null` until `snapshot`. Both match the schema (`string | null`).
 
@@ -31,7 +31,7 @@ Additionally, on a cold server (`boot-cold.jsonl`), `GET /api/project` returns `
 Reproduce:
 
 ```bash
-bun tools/parity/session-parity.ts --port 4314 --root /tmp/pi-rune-parity
+bun tools/parity/session-parity.ts --port 4314 --root /tmp/daisy-bloom-parity
 ```
 
 ### Prompt and setup
@@ -40,8 +40,8 @@ Two identical temporary git repositories (`calc.py` with `add`/`sub`, `README.md
 
 > `In this repo, call the read tool on calc.py and call the bash tool to run "wc -l calc.py". Then briefly state the function names and line count.`
 
-- **Direct CLI:** `pi -p --session-dir /tmp/pi-rune-parity/pi-sessions-direct <prompt>` (6,339 ms)
-- **Bridge HTTP:** `POST /api/session` + `POST /api/session/{id}/prompt` on `127.0.0.1:4314` with `PI_CODING_AGENT_SESSION_DIR=/tmp/pi-rune-parity/pi-sessions`, waiting for `session.execution.succeeded` on `/api/event` (6,659 ms; 46 SSE events)
+- **Direct CLI:** `pi -p --session-dir /tmp/daisy-bloom-parity/pi-sessions-direct <prompt>` (6,339 ms)
+- **Bridge HTTP:** `POST /api/session` + `POST /api/session/{id}/prompt` on `127.0.0.1:4314` with `PI_CODING_AGENT_SESSION_DIR=/tmp/daisy-bloom-parity/pi-sessions`, waiting for `session.execution.succeeded` on `/api/event` (6,659 ms; 46 SSE events)
 
 ### Structural comparison of resulting Pi JSONL files
 
@@ -67,9 +67,9 @@ Two identical temporary git repositories (`calc.py` with `add`/`sub`, `README.md
 Reproduce:
 
 ```bash
-bun tools/parity/perf.ts --port 4314 --root /tmp/pi-rune-parity/perf --runs 5
+bun tools/parity/perf.ts --port 4314 --root /tmp/daisy-bloom-parity/perf --runs 5
 # Local-only metrics (SSE latency, cold startup, pooled memory) without LLM calls:
-bun tools/parity/perf.ts --port 4314 --root /tmp/pi-rune-parity/perf --runs 5 --skip-llm
+bun tools/parity/perf.ts --port 4314 --root /tmp/daisy-bloom-parity/perf --runs 5 --skip-llm
 ```
 
 ### Environment
@@ -127,7 +127,7 @@ Notes:
 
 ### 3.4 SSE latency (Pi stdout event → `/api/event` frame)
 
-Measured with `PI_RUNE_PI_BIN=tools/parity/fake-pi-rpc.js` embedding cross-process aligned `performance.timeOrigin + performance.now()` timestamps in every `text_delta` payload (after 1 warm-up run of 20 events). Every frame's sequence index and non-negative timestamp delta was verified.
+Measured with `DAISY_BLOOM_PI_BIN=tools/parity/fake-pi-rpc.js` embedding cross-process aligned `performance.timeOrigin + performance.now()` timestamps in every `text_delta` payload (after 1 warm-up run of 20 events). Every frame's sequence index and non-negative timestamp delta was verified.
 
 | Workload | Runs × Events | Errors | Median (ms) | p95 (ms) | p99 (ms) | Range (ms) | Per-run medians (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
@@ -140,7 +140,7 @@ Measured with `PI_RUNE_PI_BIN=tools/parity/fake-pi-rpc.js` embedding cross-proce
 
 Run these steps after merging `upstream/dev` (`anomalyco/opencode-rune`) into `pi`.
 
-### Step 1: Merge upstream and verify Pi Rune
+### Step 1: Merge upstream and verify Daisy Bloom
 
 From the repository root:
 
@@ -152,7 +152,7 @@ git merge upstream/dev
 export PATH="$HOME/.cargo/bin:$PATH"
 cargo build --profile dev-fast -p opencode-desktop --no-default-features --features knobs,mcp
 
-# Run Pi Rune's repo guardrails (must exit 0)
+# Run Daisy Bloom's repo guardrails (must exit 0)
 scripts/guardrails.sh
 ```
 
@@ -180,7 +180,7 @@ Inspect `git diff bridge/contract/opencode-openapi.json` and `git diff bridge/sr
 
 ### Step 3: Re-record traffic with `tools/capture.sh`
 
-Re-record whenever Pi Rune's client (`crates/opencode-kit`, `apps/desktop`, `features/*`, `plugins/*`) changed endpoints, query parameters, request bodies, or boot sequence.
+Re-record whenever Daisy Bloom's client (`crates/opencode-kit`, `apps/desktop`, `features/*`, `plugins/*`) changed endpoints, query parameters, request bodies, or boot sequence.
 
 Open two terminals (or background processes) for the oracle stack:
 
@@ -189,9 +189,9 @@ Open two terminals (or background processes) for the oracle stack:
 cd bridge
 bun tools/fake-llm.ts
 
-# Terminal 2: real OpenCode server at the new rev on :4320 (isolated under /tmp/pi-rune-oracle)
+# Terminal 2: real OpenCode server at the new rev on :4320 (isolated under /tmp/daisy-bloom-oracle)
 cd bridge
-rm -rf /tmp/pi-rune-oracle
+rm -rf /tmp/daisy-bloom-oracle
 tools/oracle-server.sh
 ```
 
@@ -203,8 +203,8 @@ cd bridge
 tools/capture.sh boot-cold
 
 # 2. Seed scratch repo + fresh dir, then record remaining scenarios
-tools/scratch-repo.sh /tmp/pi-rune-oracle/scratch
-rm -rf /tmp/pi-rune-oracle/fresh && mkdir -p /tmp/pi-rune-oracle/fresh
+tools/scratch-repo.sh /tmp/daisy-bloom-oracle/scratch
+rm -rf /tmp/daisy-bloom-oracle/fresh && mkdir -p /tmp/daisy-bloom-oracle/fresh
 tools/capture.sh project
 tools/capture.sh session
 tools/capture.sh interrupt
@@ -226,7 +226,7 @@ cd bridge
 rg -n "$(hostname)|$HOME" contract/capture/ || true
 
 # Compare endpoint and event inventory before vs after
-bun tools/summarize-capture.ts > /tmp/pi-rune-new-inventory.md
+bun tools/summarize-capture.ts > /tmp/daisy-bloom-new-inventory.md
 git show HEAD:bridge/contract/endpoints.md | head -n 1  # compare against endpoints.md
 git diff --stat contract/capture/
 
@@ -237,13 +237,13 @@ bun test
 
 Any new endpoint, status code, or response key in the new recordings will fail `src/contract.test.ts` with the exact `[kind] endpoint path` diff:
 - If the bridge should implement it, add the route/field in `bridge/src/`.
-- If Pi intentionally declines or omits it, verify Pi Rune's client handling, document it in `contract/boot-requests.md` or `docs/translation.md`, and add one row to `DELIBERATE_DIFFERENCES` in `src/contract.test.ts`.
+- If Pi intentionally declines or omits it, verify Daisy Bloom's client handling, document it in `contract/boot-requests.md` or `docs/translation.md`, and add one row to `DELIBERATE_DIFFERENCES` in `src/contract.test.ts`.
 - If a previously deliberate difference no longer occurs, `staleAllowances` will fail so you remember to remove the obsolete row.
 
 ### Step 5: Spot-check session parity and performance (optional on routine syncs)
 
 ```bash
 cd bridge
-bun tools/parity/session-parity.ts --port 4314 --root /tmp/pi-rune-parity
-bun tools/parity/perf.ts --port 4314 --root /tmp/pi-rune-parity/perf --runs 5 --skip-llm
+bun tools/parity/session-parity.ts --port 4314 --root /tmp/daisy-bloom-parity
+bun tools/parity/perf.ts --port 4314 --root /tmp/daisy-bloom-parity/perf --runs 5 --skip-llm
 ```

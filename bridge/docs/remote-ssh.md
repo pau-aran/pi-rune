@@ -1,6 +1,6 @@
 # Remote SSH: the bridge on another machine
 
-Settings › Servers › Add server › "Add SSH server" (`../plugins/ssh/`) connects Pi Rune to the Pi Rune bridge on a host you reach with `ssh`. This page says how the bridge gets there. The plugin follows upstream's design (OpenCode Desktop's `remote-cli.ts` and `bootstrap.ts`) and changes only what runs on the host.
+Settings › Servers › Add server › "Add SSH server" (`../plugins/ssh/`) connects Daisy Bloom to the Daisy Bloom bridge on a host you reach with `ssh`. This page says how the bridge gets there. The plugin follows upstream's design (OpenCode Desktop's `remote-cli.ts` and `bootstrap.ts`) and changes only what runs on the host.
 
 ## What the host needs
 
@@ -12,7 +12,7 @@ The host needs neither Bun nor Node for the bridge: it is one compiled executabl
 
 ## Where the bridge comes from
 
-Each GitHub release of Pi Rune (`.github/workflows/pi-release.yml`) also publishes the standalone bridge (`bun run --cwd bridge compile`, see `scripts/compile.ts`) for every host platform:
+Each GitHub release of Daisy Bloom (`.github/workflows/pi-release.yml`) also publishes the standalone bridge (`bun run --cwd bridge compile`, see `scripts/compile.ts`) for every host platform:
 
 ```
 https://github.com/pau-aran/pi-rune/releases/download/v<version>/pi-rune-bridge-<target>
@@ -22,33 +22,33 @@ https://github.com/pau-aran/pi-rune/releases/download/v<version>/pi-rune-bridge-
 
 On connect, the plugin runs on the host, over the same `ssh` connection:
 
-1. **Discover**: if `~/.pi-rune/ssh/service.json` names a bridge whose process is alive, use it, whatever its version (as upstream reuses a running service).
-2. **Install**, if `~/.pi-rune/ssh/<version>/pi-rune-bridge` is missing: probe the platform, download that release asset with `curl`/`wget` into a temporary folder, check it runs (`--version`), and move it into place.
-3. **Start**: `nohup ~/.pi-rune/ssh/<version>/pi-rune-bridge serve --service --service-file ~/.pi-rune/ssh/service.json`, detached, logging to `~/.pi-rune/ssh/bridge.log`, then wait for the registration.
+1. **Discover**: if `~/.daisy-bloom/ssh/service.json` names a bridge whose process is alive, use it, whatever its version (as upstream reuses a running service).
+2. **Install**, if `~/.daisy-bloom/ssh/<version>/daisy-bloom-bridge` is missing: probe the platform, download that release asset with `curl`/`wget` into a temporary folder, check it runs (`--version`), and move it into place.
+3. **Start**: `nohup ~/.daisy-bloom/ssh/<version>/daisy-bloom-bridge serve --service --service-file ~/.daisy-bloom/ssh/service.json`, detached, logging to `~/.daisy-bloom/ssh/bridge.log`, then wait for the registration.
 4. Read the registration (`url`, `password`, `pid`), forward a free local port to it with `ssh -L`, and wait for `/api/info`.
 
-The bridge keeps running on the host after Pi Rune disconnects, like upstream's service; the next connect reuses it. Stop it with `kill $(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' ~/.pi-rune/ssh/service.json)`.
+The bridge keeps running on the host after Daisy Bloom disconnects, like upstream's service; the next connect reuses it. Stop it with `kill $(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' ~/.daisy-bloom/ssh/service.json)`.
 
 On hosts where systemd-logind kills a user's processes at logout (`KillUserProcesses=yes`), the bridge stops when the `ssh` session ends; the next connect starts it again.
 
-`--service-file` keeps the registration out of `$XDG_STATE_HOME/opencode/`, where the host's own OpenCode (or a local Pi Rune) keeps its `service.json`. The bridge's own state (`projects.sqlite`) is the host's usual `$XDG_STATE_HOME/pi-rune/`.
+`--service-file` keeps the registration out of `$XDG_STATE_HOME/opencode/`, where the host's own OpenCode (or a local Daisy Bloom) keeps its `service.json`. The bridge's own state (`projects.sqlite`) is the host's usual `$XDG_STATE_HOME/daisy-bloom/`.
 
 ## How the version is matched
 
-`<version>` is the version Pi Rune's own bridge reports (`Server.Version()`), which a release build bakes in from the tag (`OPENCODE_RUNE_VERSION`). So a release of Pi Rune installs the bridge of the same release on the host, and several app versions keep their own bridge side by side under `~/.pi-rune/ssh/`.
+`<version>` is the version Daisy Bloom's own bridge reports (`Server.Version()`), which a release build bakes in from the tag (`OPENCODE_RUNE_VERSION`). So a release of Daisy Bloom installs the bridge of the same release on the host, and several app versions keep their own bridge side by side under `~/.daisy-bloom/ssh/`.
 
 Development builds report `local` or `0.0.0-git-<rev>`, which no release has. For them, put a bridge you compiled yourself where the start step looks for it:
 
 ```sh
-bun run --cwd bridge compile -- --target bun-linux-x64-baseline --outfile /tmp/pi-rune-bridge
-scp /tmp/pi-rune-bridge host:.pi-rune/ssh/<version>/pi-rune-bridge
+bun run --cwd bridge compile -- --target bun-linux-x64-baseline --outfile /tmp/daisy-bloom-bridge
+scp /tmp/daisy-bloom-bridge host:.daisy-bloom/ssh/<version>/daisy-bloom-bridge
 ```
 
 Without it the connect fails with "unpublished" and names the version.
 
 ## Checked end to end (2026-12-03)
 
-The host was a Docker container (`node:22-bookworm`, `openssh-server`, Pi 1.7.0 from npm, a `models.json` provider pointing at `tools/fake-llm.ts`), reached as `ssh -F <config> <alias>` with a throwaway key; the bridge was a `bun-linux-x64-baseline` compile installed by the install script from a local HTTP server. In a dev build of Pi Rune (`--server` to a local bridge reporting the same version):
+The host was a Docker container (`node:22-bookworm`, `openssh-server`, Pi 1.7.0 from npm, a `models.json` provider pointing at `tools/fake-llm.ts`), reached as `ssh -F <config> <alias>` with a throwaway key; the bridge was a `bun-linux-x64-baseline` compile installed by the install script from a local HTTP server. In a dev build of Daisy Bloom (`--server` to a local bridge reporting the same version):
 
 - Settings › Servers › Add server › Add SSH server added the host; it showed ready, and after a relaunch it reconnected by itself to the bridge left running.
 - Home › the host › add project listed the host's home folder and opened `~/proj`.
@@ -65,4 +65,4 @@ Known gap: a session tab restored at launch, before the SSH server has reconnect
 
 ## WSL
 
-Upstream's `wsl` plugin (off in `../plugins/pi-rune-skip.txt`) finds OpenCode in a WSL distribution and runs `opencode serve --hostname 0.0.0.0 --port <port>` in the foreground with a password it picks, with no tunnel. For Pi Rune it could reuse the probe and install scripts from `../plugins/ssh/command.js` (run through `wsl.exe -d <distro> sh -l -s` instead of `ssh`) to put the release bridge in the distro. Running it in the foreground would also need the bridge to take a password outside `--service` mode, which it does not today.
+Upstream's `wsl` plugin (off in `../plugins/daisy-bloom-skip.txt`) finds OpenCode in a WSL distribution and runs `opencode serve --hostname 0.0.0.0 --port <port>` in the foreground with a password it picks, with no tunnel. For Daisy Bloom it could reuse the probe and install scripts from `../plugins/ssh/command.js` (run through `wsl.exe -d <distro> sh -l -s` instead of `ssh`) to put the release bridge in the distro. Running it in the foreground would also need the bridge to take a password outside `--service` mode, which it does not today.

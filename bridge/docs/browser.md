@@ -1,12 +1,12 @@
 # Pi drives the browser pane
 
-Pi Rune's browser pane already speaks OpenCode's `experimental.browser` v4 protocol, the desktop side of upstream's `@opencode/plugin-browser` (`packages/plugin-browser/src/` at `contract/OPENCODE_REV`). The bridge serves the server side, and a Pi extension gives Pi upstream's browser tools. Code: `src/browser/`.
+Daisy Bloom's browser pane already speaks OpenCode's `experimental.browser` v4 protocol, the desktop side of upstream's `@opencode/plugin-browser` (`packages/plugin-browser/src/` at `contract/OPENCODE_REV`). The bridge serves the server side, and a Pi extension gives Pi upstream's browser tools. Code: `src/browser/`.
 
 ```
 Pi (extension.ts) ──loopback HTTP, session token──▶ bridge (routes.ts, tools.ts)
                                                      │  machine.ts: one session's attachment and its commands
-Pi Rune pane ◀── /api/event rpc.experimental.browser.control (attached, command, cancel)
-Pi Rune pane ──▶ POST /api/rpc/experimental.browser/{attach,state,command,result}
+Daisy Bloom pane ◀── /api/event rpc.experimental.browser.control (attached, command, cancel)
+Daisy Bloom pane ──▶ POST /api/rpc/experimental.browser/{attach,state,command,result}
 ```
 
 ## Protocol
@@ -20,15 +20,15 @@ Pi Rune pane ──▶ POST /api/rpc/experimental.browser/{attach,state,command,
 
 ## Tools
 
-The 44 operations of upstream's `Browser.Operations` (`operations.ts`) keep upstream's descriptions, parameters and action JSON. Pi tool names cannot contain dots, so `browser.tabs.open` becomes `browser_tabs_open`, and text the model reads names the tools that way. `tools.ts` ports upstream's tool logic: aliases (`query`, `value`, `id`, `requestID`), URL checks, `evaluate`'s async wrapping, waits (`waitPlan`, element polling), workspace files (`tabs.open({ path })`, `navigate({ tabID, path })`), uploads, and captures. Image files come back to the model as image content. Every capture is also saved under `<state>/pi-rune/browser-exports/<sha256(session)>/`, and the result names its path. Upstream's permission rules and its browser skill are not ported, because Pi has no permission system. Three guideline bullets on `browser_tabs_list` stand in for the skill.
+The 44 operations of upstream's `Browser.Operations` (`operations.ts`) keep upstream's descriptions, parameters and action JSON. Pi tool names cannot contain dots, so `browser.tabs.open` becomes `browser_tabs_open`, and text the model reads names the tools that way. `tools.ts` ports upstream's tool logic: aliases (`query`, `value`, `id`, `requestID`), URL checks, `evaluate`'s async wrapping, waits (`waitPlan`, element polling), workspace files (`tabs.open({ path })`, `navigate({ tabID, path })`), uploads, and captures. Image files come back to the model as image content. Every capture is also saved under `<state>/daisy-bloom/browser-exports/<sha256(session)>/`, and the result names its path. Upstream's permission rules and its browser skill are not ported, because Pi has no permission system. Three guideline bullets on `browser_tabs_list` stand in for the skill.
 
 ## Pi extension and IPC
 
-`extension.ts` runs inside each Pi the bridge spawns (`--extension`, written to `<state>/pi-rune/extensions/` by a compiled bridge). It calls the bridge's `/pi-rune/browser/{tools,status,call}` over loopback HTTP:
+`extension.ts` runs inside each Pi the bridge spawns (`--extension`, written to `<state>/daisy-bloom/extensions/` by a compiled bridge). It calls the bridge's `/daisy-bloom/browser/{tools,status,call}` over loopback HTTP:
 
 - **Why HTTP.** The bridge is already an HTTP server on loopback, and Pi's stdio belongs to the RPC protocol. Pi's RPC mode offers no channel for an extension to call the bridge and wait up to a minute for an answer. HTTP also lets the extension's `fetch` abort a call when Pi aborts the tool: the bridge sees the request's `signal` and cancels the command on the desktop.
-- **Why a token.** Each Pi gets `PI_RUNE_BROWSER_TOKEN` = HMAC-SHA256(per-run secret, session ID) with `PI_RUNE_SESSION_ID`. The bridge recomputes it, so a Pi can drive only its own session's pane, and Pi never sees the bridge's Basic-auth password. These routes skip that password check and check the token instead.
+- **Why a token.** Each Pi gets `DAISY_BLOOM_BROWSER_TOKEN` = HMAC-SHA256(per-run secret, session ID) with `DAISY_BLOOM_SESSION_ID`. The bridge recomputes it, so a Pi can drive only its own session's pane, and Pi never sees the bridge's Basic-auth password. These routes skip that password check and check the token instead.
 
 ## Availability
 
-As upstream, the tools are offered only while the session has an attached pane. The extension registers them inactive, asks `/pi-rune/browser/status` on `before_agent_start` and `turn_start`, and switches them on or off with `pi.setActiveTools`. Pi Rune attaches every session open in a window, as upstream's desktop does. A session not open in Pi Rune (prompted from the CLI, another project, or with the app closed) has no browser tools. If the pane detaches during a run, the next call fails with `[browser.not_attached] … Open a browser tab in this session in Pi Rune first.`, and `browser_tabs_list` answers `connected: false` without an error.
+As upstream, the tools are offered only while the session has an attached pane. The extension registers them inactive, asks `/daisy-bloom/browser/status` on `before_agent_start` and `turn_start`, and switches them on or off with `pi.setActiveTools`. Daisy Bloom attaches every session open in a window, as upstream's desktop does. A session not open in Daisy Bloom (prompted from the CLI, another project, or with the app closed) has no browser tools. If the pane detaches during a run, the next call fails with `[browser.not_attached] … Open a browser tab in this session in Daisy Bloom first.`, and `browser_tabs_list` answers `connected: false` without an error.

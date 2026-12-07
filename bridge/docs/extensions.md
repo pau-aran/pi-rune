@@ -1,6 +1,6 @@
 # The `pi.*` event contract
 
-A Pi extension and a Pi Rune plugin form a pair: the extension writes through Pi's extension API, the bridge forwards what it wrote on `/api/event`, and the plugin draws it. The bridge passes the extension's data through unchanged and keeps only the latest widgets and title per session, to replay them (below). Code: `src/translate/extension-events.ts`; example plugin: `../plugins/pi-widget/`.
+A Pi extension and a Daisy Bloom plugin form a pair: the extension writes through Pi's extension API, the bridge forwards what it wrote on `/api/event`, and the plugin draws it. The bridge passes the extension's data through unchanged and keeps only the latest widgets and title per session, to replay them (below). Code: `src/translate/extension-events.ts`; example plugin: `../plugins/pi-widget/`.
 
 ## Frame
 
@@ -10,7 +10,7 @@ A Pi extension and a Pi Rune plugin form a pair: the extension writes through Pi
 data: {"id":"evt_…","created":1796104405017,"type":"pi.widget","data":{…}}
 ```
 
-- `sessionID` is the OpenCode session ID Pi Rune uses (`ses_…`), not the raw Pi ID.
+- `sessionID` is the OpenCode session ID Daisy Bloom uses (`ses_…`), not the raw Pi ID.
 - A plugin receives them with `Server.OnEvent("pi.")` (or a full type such as `"pi.widget"`); `event.data` is the object below. JSON `null` arrives as `null`.
 
 ## Replay
@@ -24,7 +24,7 @@ Each new `GET /api/event` connection receives, right after `server.connected`, t
 Lifetime:
 
 - In RPC mode Pi keeps no widget state: `setWidget` and `setTitle` are written to stdout and forgotten. When a Pi process ends (idle eviction, crash, extension shutdown) and the session's next process starts, Pi reloads its extensions and fires `session_start`, where an extension sets its widgets again; Pi's TUI likewise resets all extension UI when it rebinds a session (`resetExtensionUI`).
-- So the bridge keeps a session's state while its process is gone: Pi Rune still shows the widget of an evicted session after a reconnect. The first event from the session's next Pi process replaces the state: the bridge sends a clear for each old widget, then forwards what the new process sets.
+- So the bridge keeps a session's state while its process is gone: Daisy Bloom still shows the widget of an evicted session after a reconnect. The first event from the session's next Pi process replaces the state: the bridge sends a clear for each old widget, then forwards what the new process sets.
 - Deleting the session drops its state. Nothing else ends a session for good; the state is in memory and ends with the bridge.
 
 ## Events
@@ -34,7 +34,7 @@ Lifetime:
 | `pi.widget` | `ctx.ui.setWidget(key, lines, { placement })`, which RPC mode sends as `extension_ui_request` `setWidget` | `{ sessionID, key, lines, placement }` |
 | `pi.title` | `ctx.ui.setTitle(title)`, sent as `extension_ui_request` `setTitle` | `{ sessionID, title }` |
 | `pi.message` | `pi.sendMessage({ customType, … })`: the `message_end` of a `custom` message | `{ sessionID, customType, content, display, details }` |
-| `pi.session.open` | `POST /api/pi/sessions/:sessionID/open` (called by `pi-rune session new` / `pi-rune session open`) | `{ sessionID, parentID, directory, focus }` |
+| `pi.session.open` | `POST /api/pi/sessions/:sessionID/open` (called by `daisy-bloom session new` / `daisy-bloom session open`) | `{ sessionID, parentID, directory, focus }` |
 
 ### `pi.widget`
 
@@ -54,7 +54,7 @@ Lifetime:
 
 ### `pi.message`
 
-Sent on the `message_end` that Pi emits for each custom message it adds to the session. The message is also in Pi's session file, but the bridge does not show custom messages in Pi Rune's transcript (`docs/translation.md`).
+Sent on the `message_end` that Pi emits for each custom message it adds to the session. The message is also in Pi's session file, but the bridge does not show custom messages in Daisy Bloom's transcript (`docs/translation.md`).
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -66,7 +66,7 @@ Sent on the `message_end` that Pi emits for each custom message it adds to the s
 
 ### `pi.session.open`
 
-Published by the bridge when a caller asks to open a session as a Pi Rune tab (`pi-rune session new` unless `--no-open`, or `pi-rune session open`). Not replayed on reconnect.
+Published by the bridge when a caller asks to open a session as a Daisy Bloom tab (`daisy-bloom session new` unless `--no-open`, or `daisy-bloom session open`). Not replayed on reconnect.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -77,9 +77,9 @@ Published by the bridge when a caller asks to open a session as a Pi Rune tab (`
 
 ## Built-in plugins
 
-- `../plugins/pi-widget/` keeps the latest lines per session and widget key and draws the open session's widgets in the `window.bottom` slot: above-editor widgets first, then below-editor ones, by key. Pi Rune's plugin contract has no slot beside the composer, so both placements draw at the window's foot. On each `server.connected` it forgets every widget, so the replay that follows rebuilds exactly the bridge's state, without a widget cleared while Pi Rune was disconnected.
+- `../plugins/pi-widget/` keeps the latest lines per session and widget key and draws the open session's widgets in the `window.bottom` slot: above-editor widgets first, then below-editor ones, by key. Daisy Bloom's plugin contract has no slot beside the composer, so both placements draw at the window's foot. On each `server.connected` it forgets every widget, so the replay that follows rebuilds exactly the bridge's state, without a widget cleared while Daisy Bloom was disconnected.
 - `../plugins/pi-sessions/` subscribes to `pi.session.open` across connected servers and calls `Tabs:Open` with `focus = data.focus == true`.
 
 ## Not forwarded here
 
-`notify` and the dialog methods (`select`, `confirm`, `input`, `editor`) use Pi Rune's toasts and forms, not `pi.*` events. `setStatus` and `set_editor_text` are dropped. See [the translation table](translation.md).
+`notify` and the dialog methods (`select`, `confirm`, `input`, `editor`) use Daisy Bloom's toasts and forms, not `pi.*` events. `setStatus` and `set_editor_text` are dropped. See [the translation table](translation.md).

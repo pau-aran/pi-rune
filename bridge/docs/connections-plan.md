@@ -4,8 +4,8 @@ Add a local-first platform connection registry and unified agent layer to `bridg
 
 ## Goals & Boundaries
 
-- **Headless v1:** Config-file + CLI (`pi-rune connections ...`) + bridge HTTP routes + auto-injected Pi extension. No UI in v1 (`plugins/connections/` deferred to v2).
-- **Zero Rust edits:** Everything lives under `bridge/` (plus a small skill update in `skills/pi-rune/SKILL.md`), following the exact pattern of `bridge/src/browser/`.
+- **Headless v1:** Config-file + CLI (`daisy-bloom connections ...`) + bridge HTTP routes + auto-injected Pi extension. No UI in v1 (`plugins/connections/` deferred to v2).
+- **Zero Rust edits:** Everything lives under `bridge/` (plus a small skill update in `skills/daisy-bloom/SKILL.md`), following the exact pattern of `bridge/src/browser/`.
 - **Engineer's own credentials:** Local SSO (`externalbrowser`, `gcloud` ADC, `aws sso` / `AWS_PROFILE`, `~/.databrickscfg`, `~/.dbt/profiles.yml`), key-file paths, or `${ENV_VAR}` references. Never store plaintext secrets in repo files.
 - **Maximize reuse from DataHub (Apache 2.0):** Lift connection, auth, probe, schema-query, and data-reader logic from DataHub's `metadata-ingestion` and `RecipeForm/*.ts`—stripping out `MetadataChangeProposal`, Avro, GMS emitters, and telemetry.
 - **Full read & write with safety gates:** `read-only`, `confirm-writes` (default, using Pi's native `ctx.ui.confirm` modal), and `full` policies, plus `dry_run` (`EXPLAIN` / plan) and audit logging.
@@ -18,7 +18,7 @@ DataHub Python paths below are relative to `metadata-ingestion/src/datahub/inges
 
 The plan first listed more DataHub files than the drivers needed. "Ported" is what the code adapts (each driver's header names its files); "Left out" was listed here and deliberately not ported.
 
-| Platform | Ported from DataHub | Left out | Added for Pi Rune agent layer |
+| Platform | Ported from DataHub | Left out | Added for Daisy Bloom agent layer |
 | --- | --- | --- | --- |
 | **Snowflake** | `snowflake/{snowflake_config.py, snowflake_connection.py}` + `RecipeForm/snowflake.ts` | `oauth_config.py`, `oauth_generator.py` (OAuth token generator), `snowflake_probe.py`, `snowflake_queries.py`, `snowflake_data_reader.py` (the shared SQLAlchemy driver covers them) | `externalbrowser` SSO default, `pull` to Parquet/CSV, `push` (`EXPLAIN` dry-run + DDL/DML) |
 | **Postgres** | `sql/{sql_config.py, sqlalchemy_uri.py, sqlalchemy_probe.py, sqlalchemy_data_reader.py}` (in `sql_base.py`) + `sql/postgres/{source.py, query.py}` + `RecipeForm/postgres.ts` | `sql/rds_iam.py` (RDS IAM auth) | `pull` to Parquet/CSV, `push` (`EXPLAIN` dry-run + DDL/DML); shared SQLAlchemy base unlocks Redshift/MySQL/Trino/MSSQL later |
@@ -39,7 +39,7 @@ Adapted modules carry Apache 2.0 attribution headers; `THIRD_PARTY_NOTICES.md` l
 bridge/src/connections/
 ├── types.ts                # Connection, PlatformId, Env, Policy, DriverResult, Tool payloads
 ├── catalog.ts              # Platform schemas & config validation (ported from DataHub RecipeForm)
-├── store.ts                # Load/merge global + .pi-rune/connections.json, ${ENV_VAR} expansion
+├── store.ts                # Load/merge global + .daisy-bloom/connections.json, ${ENV_VAR} expansion
 ├── policy.ts               # Explicit policy state machine: Allow | Deny | RequireConfirm (+ audit log)
 ├── routes.ts               # /api/pi/connections* routes + per-session agent token (mirrors browser/routes.ts)
 ├── extension.ts            # Auto-injected Pi extension (4 tools + ctx.ui.confirm gate)
@@ -62,17 +62,17 @@ bridge/src/connections/
 ### Touchpoints in existing files
 
 1. `bridge/src/server.ts` — mount `connections.routes` and allow `connections.isAgentRequest(url)` alongside `browser`.
-2. `bridge/src/pi-rune-env.ts` — auto-pass `--extension <connections/extension.ts>` and `connections.agentEnv(sessionID)` to `pi --mode rpc` (same pattern as `browser/extension.ts`).
-3. `bridge/src/cli.ts` — add `pi-rune connections list|test|inspect|pull|push` subcommands.
-4. `skills/pi-rune/SKILL.md` — document the 4 platform tools and safe usage guidelines.
+2. `bridge/src/pi/rune-env.ts` — auto-pass `--extension <connections/extension.ts>` and `connections.agentEnv(sessionID)` to `pi --mode rpc` (same pattern as `browser/extension.ts`).
+3. `bridge/src/cli.ts` — add `daisy-bloom connections list|test|inspect|pull|push` subcommands.
+4. `skills/daisy-bloom/SKILL.md` — document the 4 platform tools and safe usage guidelines.
 
 ---
 
 ## 3. Config & Policy Model
 
 - **Locations:**
-  - Global: `<stateDirectory>/connections.json` (overrideable via `PI_RUNE_CONNECTIONS`)
-  - Project-local: `<cwd>/.pi-rune/connections.json` (merged by `id` on top of global)
+  - Global: `<stateDirectory>/connections.json` (overrideable via `DAISY_BLOOM_CONNECTIONS`)
+  - Project-local: `<cwd>/.daisy-bloom/connections.json` (merged by `id` on top of global)
 - **Connection entry:**
   ```json
   {
@@ -91,7 +91,7 @@ bridge/src/connections/
   ```
 - **Policies:**
   - `read-only` — `push` denied before invoking the driver.
-  - `confirm-writes` (default) — `push` runs `dry_run` when supported, then prompts via Pi's `ctx.ui.confirm(...)` (renders a native approval modal in Pi Rune showing connection ID, `env` badge, and exact SQL/action).
+  - `confirm-writes` (default) — `push` runs `dry_run` when supported, then prompts via Pi's `ctx.ui.confirm(...)` (renders a native approval modal in Daisy Bloom showing connection ID, `env` badge, and exact SQL/action).
   - `full` — executes directly.
   - Every executed `push` appends a redacted audit record to `<stateDirectory>/connections-audit.jsonl` (timestamp, session ID, connection ID, env, action, summary—never secrets).
 
@@ -107,7 +107,7 @@ uv run --quiet --with <platform-deps> bridge/src/connections/drivers/python/<pla
 
 - `uv` caches each platform's isolated environment automatically after first run, avoiding conflicts between `snowflake-connector-python`, `google-cloud-bigquery`, `databricks-sql-connector`, `dbt-core`, `boto3`, and `psycopg`.
 - Request/response uses a single JSON envelope over stdin/stdout (`{ op, config, args }` -> `{ ok, data, error }`).
-- Large `pull` results spill to `<workspace>/.pi-rune/data/<conn>-<ts>.parquet` (or `.csv`) via `pyarrow` and return `{ file, row_count, columns, preview_rows }` so chat context stays small.
+- Large `pull` results spill to `<workspace>/.daisy-bloom/data/<conn>-<ts>.parquet` (or `.csv`) via `pyarrow` and return `{ file, row_count, columns, preview_rows }` so chat context stays small.
 
 ---
 
@@ -124,9 +124,9 @@ Four tools registered in every Pi session:
 
 ## 6. Execution Work Units
 
-1. **WU1 — Core plumbing:** `types.ts`, `catalog.ts`, `store.ts`, `policy.ts`, `runner.ts`, `routes.ts`, `extension.ts`, wiring in `server.ts`, `pi-rune-env.ts`, `cli.ts`, and `bun test` coverage.
+1. **WU1 — Core plumbing:** `types.ts`, `catalog.ts`, `store.ts`, `policy.ts`, `runner.ts`, `routes.ts`, `extension.ts`, wiring in `server.ts`, `pi/rune-env.ts`, `cli.ts`, and `bun test` coverage.
 2. **WU2 — Python protocol + SQL base + Postgres:** `protocol.py`, `base.py`, `sql_base.py`, `postgres.py` (validates `uv` runner, `test`/`inspect`/`pull`/Parquet spill/`push` + `confirm` modal end-to-end).
 3. **WU3 — Cloud warehouses:** `snowflake.py`, `bigquery.py`, `databricks.py` (adapted from DataHub `snowflake/`, `bigquery_v2/`, `unity/`).
 4. **WU4 — Storage & transform:** `s3.py` and `dbt.py` (adapted from DataHub `s3/`, `aws/`, `dbt/` + local `dbt` CLI).
 5. **WU5 — Orchestration & extensibility:** `airflow.ts` (REST v1/v2) and `mcp.ts` (stdio/HTTP MCP client).
-6. **WU6 — Skill & verification:** Update `skills/pi-rune/SKILL.md`, run `bun run typecheck`, `bun test`, and verify live in Pi Rune chat + `pi-rune connections` CLI.
+6. **WU6 — Skill & verification:** Update `skills/daisy-bloom/SKILL.md`, run `bun run typecheck`, `bun test`, and verify live in Daisy Bloom chat + `daisy-bloom connections` CLI.
