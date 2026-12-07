@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pi Rune — native desktop app for the Pi coding agent</title>
-<meta name="description" content="Pi Rune is a fast, native Rust desktop app for the Pi coding agent: multi-session tabs, nested subsessions, side-by-side git diffs, an integrated terminal, and provider management, running your unmodified pi CLI underneath.">
+<title>Daisy Bloom — native desktop app for the Pi coding agent</title>
+<meta name="description" content="Daisy Bloom is a fast, native Rust desktop app for the Pi coding agent: multi-session tabs, nested subsessions, side-by-side git diffs, an integrated terminal, and provider management, running your unmodified pi CLI underneath.">
 <link rel="canonical" href="https://pau-aran.github.io/pi-rune/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Pi Rune — native desktop app for the Pi coding agent">
+<meta property="og:title" content="Daisy Bloom — native desktop app for the Pi coding agent">
 <meta property="og:description" content="A GPU-accelerated Rust desktop workspace for the Pi coding agent. Open source, MIT licensed.">
 <meta property="og:url" content="https://pau-aran.github.io/pi-rune/">
 <meta property="og:image" content="https://pau-aran.github.io/pi-rune/assets/readme-hero-light.png">
@@ -20,7 +20,7 @@
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "Pi Rune",
+  "name": "Daisy Bloom",
   "description": "Fast, native Rust desktop app for the Pi coding agent.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux, Windows",
@@ -61,7 +61,7 @@ code, .mono { font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Con
 /* nav */
 nav { display:flex; align-items:center; gap:28px; height:72px; }
 .brand { display:flex; align-items:center; gap:10px; text-decoration:none; font-weight:600; letter-spacing:-.2px; }
-.mark { width:26px; height:26px; border-radius:7px; background:var(--ink); color:var(--bg); display:grid; place-items:center; font:600 13px "JetBrains Mono",monospace; }
+.mark { width:26px; height:26px; display:grid; place-items:center; }
 .navlinks { display:none; gap:26px; font-size:14px; }
 .navlinks a { text-decoration:none; color:var(--ink); opacity:.85; }
 .navlinks a:hover { opacity:1; }
@@ -84,7 +84,7 @@ nav { display:flex; align-items:center; gap:28px; height:72px; }
 @media (min-width:720px) { .wmrow { flex-direction:row; align-items:stretch; gap:clamp(28px,4vw,56px); } .dotbox { flex:1; min-width:0; height:auto; margin:calc(var(--wm) * -0.25) 0 calc(var(--wm) * -0.15); } }
 .hero > * { position:relative; z-index:1; }
 .wordmark { display:block; flex:none; margin:0; }
-.wmrow { --wm:clamp(62px,10.6vw,150px); }
+.wmrow { --wm:clamp(46px,7.2vw,108px); }
 .wordmark img { display:block; height:var(--wm); width:auto; max-width:100%; }
 .eyebrow { font-size:13px; color:var(--muted); margin:0 0 14px; }
 h1 { font-size:clamp(36px,5.2vw,52px); font-weight:500; letter-spacing:-.045em; line-height:1.08; margin:0 0 22px; }
@@ -171,10 +171,10 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
 <body>
 <div class="wrap">
   <nav aria-label="Main">
-    <a class="brand" href="#"><span class="mark">π</span>Pi Rune</a>
+    <a class="brand" href="#"><span class="mark" aria-hidden="true"><svg width="26" height="24" viewBox="0 0 122 110" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="db-r" gradientUnits="userSpaceOnUse" x1="-10.4" y1="12.6" x2="11.5" y2="-13.8"><stop offset="0" stop-color="#e48a7a"/><stop offset="1" stop-color="#e48a7a" stop-opacity="0.15"/></linearGradient><linearGradient id="db-bl" gradientUnits="userSpaceOnUse" x1="-3.7" y1="15.1" x2="4.4" y2="-18.1"><stop offset="0" stop-color="#eab65d"/><stop offset="1" stop-color="#eab65d" stop-opacity="0.15"/></linearGradient><linearGradient id="db-tl" gradientUnits="userSpaceOnUse" x1="-6.6" y1="15.9" x2="6.5" y2="-15.6"><stop offset="0" stop-color="#4f8eb3"/><stop offset="1" stop-color="#4f8eb3" stop-opacity="0.15"/></linearGradient></defs><path d="M-22.5 0 C-13.5 -9 -10 -14.2 0 -14.2 C10 -14.2 13.5 -9 22.5 0 C13.5 9 10 14.2 0 14.2 C-10 14.2 -13.5 9 -22.5 0Z" fill="url(#db-r)" transform="translate(97.7 58.4) rotate(5.4)"/><path d="M-22.5 0 C-13.5 -9 -10 -14.2 0 -14.2 C10 -14.2 13.5 -9 22.5 0 C13.5 9 10 14.2 0 14.2 C-10 14.2 -13.5 9 -22.5 0Z" fill="#4f8eb3" transform="translate(76.2 86.8) rotate(71.7)"/><path d="M-22.5 0 C-13.5 -9 -10 -14.2 0 -14.2 C10 -14.2 13.5 -9 22.5 0 C13.5 9 10 14.2 0 14.2 C-10 14.2 -13.5 9 -22.5 0Z" fill="url(#db-bl)" transform="translate(39.1 83.5) rotate(132.8)"/><path d="M-22.5 0 C-13.5 -9 -10 -14.2 0 -14.2 C10 -14.2 13.5 -9 22.5 0 C13.5 9 10 14.2 0 14.2 C-10 14.2 -13.5 9 -22.5 0Z" fill="#e48a7a" transform="translate(23.3 52.3) rotate(-179.7)"/><path d="M-22.5 0 C-13.5 -9 -10 -14.2 0 -14.2 C10 -14.2 13.5 -9 22.5 0 C13.5 9 10 14.2 0 14.2 C-10 14.2 -13.5 9 -22.5 0Z" fill="url(#db-tl)" transform="translate(48.8 22.5) rotate(-112.3)"/><path d="M-22.5 0 C-13.5 -9 -10 -14.2 0 -14.2 C10 -14.2 13.5 -9 22.5 0 C13.5 9 10 14.2 0 14.2 C-10 14.2 -13.5 9 -22.5 0Z" fill="#eab65d" transform="translate(84.5 24.8) rotate(-48.1)"/><circle cx="60.5" cy="54.0" r="8.6" fill="#eab65d"/></svg></span>Daisy Bloom</a>
     <div class="navlinks">
       <a href="#product">Product</a>
-      <a href="#compare">Pi Rune vs terminal</a>
+      <a href="#compare">Daisy Bloom vs terminal</a>
       <a href="#faq">FAQ</a>
       <a href="https://github.com/pau-aran/pi-rune/blob/main/docs/building.md">Docs</a>
     </div>
@@ -191,7 +191,7 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
     <div class="wmrow">
       <picture class="wordmark">
         <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.svg">
-        <img src="assets/wordmark-light.svg" width="657" height="163" alt="Pi Rune">
+        <img src="assets/wordmark-light.svg" width="1214" height="197" alt="Daisy Bloom">
       </picture>
       <div class="dotbox"><canvas id="dots" aria-hidden="true"></canvas></div>
     </div>
@@ -201,7 +201,7 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
         <h1>Your Pi agent.<br>In a real workspace.</h1>
         <p class="lede">Multi-session tabs, nested subsessions, split git diffs and an integrated terminal — in a GPU-accelerated Rust app that runs your unmodified <code>pi</code> underneath.</p>
         <div class="cta">
-          <a class="pill dark lg" href="https://github.com/pau-aran/pi-rune/releases">Download Pi Rune
+          <a class="pill dark lg" href="https://github.com/pau-aran/pi-rune/releases">Download Daisy Bloom
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v9m0 0-3.5-3.5M8 11l3.5-3.5M3 14h10"/></svg></a>
           <a class="pill ghost lg" href="https://github.com/pau-aran/pi-rune">View source</a>
         </div>
@@ -209,7 +209,7 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
       </div>
       <div class="quick">
         <h3>New to Pi?</h3>
-        <p>Install the Pi coding agent first. Pi Rune picks up your models, keys and sessions automatically.</p>
+        <p>Install the Pi coding agent first. Daisy Bloom picks up your models, keys and sessions automatically.</p>
         <div class="cmd">
           <code id="cmd">npm install -g @earendil-works/pi-coding-agent</code>
           <button type="button" id="copy">Copy</button>
@@ -238,10 +238,10 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
       </div>
 
       <div class="window">
-        <div class="chrome"><i></i><i></i><i></i><em id="wtitle">Pi Rune — Sessions</em></div>
+        <div class="chrome"><i></i><i></i><i></i><em id="wtitle">Daisy Bloom — Sessions</em></div>
         <picture id="shot">
           <source media="(prefers-color-scheme: dark)" srcset="assets/readme-hero-dark.png">
-          <img src="assets/readme-hero-light.png" width="2880" height="1760" alt="Pi Rune workspace with side tabs, nested subsessions, a session transcript and a split git diff">
+          <img src="assets/readme-hero-light.png" width="2880" height="1760" alt="Daisy Bloom workspace with side tabs, nested subsessions, a session transcript and a split git diff">
         </picture>
       </div>
       <div class="below">
@@ -256,12 +256,12 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
 
   <section id="compare">
     <div class="wrap">
-      <p class="kicker">Pi Rune vs the Pi terminal UI</p>
+      <p class="kicker">Daisy Bloom vs the Pi terminal UI</p>
       <h2>Same agent. Zero lock-in.</h2>
-      <p class="sub">Pi Rune drives <code>pi --mode rpc</code>, so nothing about your agent changes.</p>
+      <p class="sub">Daisy Bloom drives <code>pi --mode rpc</code>, so nothing about your agent changes.</p>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Capability</th><th class="c us">Pi Rune</th><th class="c">pi in a terminal</th></tr></thead>
+          <thead><tr><th>Capability</th><th class="c us">Daisy Bloom</th><th class="c">pi in a terminal</th></tr></thead>
           <tbody>
             <tr><td>Your models, credentials and scoped models</td><td class="c"><span class="ok"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="m2.5 6.2 2.3 2.3 4.7-5"/></svg></span></td><td class="c tick">✓</td></tr>
             <tr><td>Extensions, skills and slash commands</td><td class="c"><span class="ok"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="m2.5 6.2 2.3 2.3 4.7-5"/></svg></span></td><td class="c tick">✓</td></tr>
@@ -276,7 +276,7 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
           </tbody>
         </table>
       </div>
-      <p class="note">Pi Rune never overwrites your Pi config files. <a href="https://github.com/pau-aran/pi-rune#what-pi-rune-reads-from-your-pi-setup">See what it reads</a></p>
+      <p class="note">Daisy Bloom never overwrites your Pi config files. <a href="https://github.com/pau-aran/pi-rune#what-daisy-bloom-reads-from-your-pi-setup">See what it reads</a></p>
     </div>
   </section>
 
@@ -284,10 +284,10 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
     <div class="wrap">
       <h2 style="margin-bottom:36px">Frequently asked questions</h2>
       <div class="faq">
-        <div><h3>What is Pi Rune?</h3><p>A native desktop app for the Pi coding agent, written in Rust on the Rune UI framework. It gives Pi a GPU-accelerated workspace with tabs, subsessions, diffs and a terminal.</p></div>
-        <div><h3>Is Pi Rune free?</h3><p>Yes. It's open source under the MIT license, with prebuilt installers on GitHub Releases. You bring your own model provider keys, as with Pi.</p></div>
-        <div><h3>Does it replace Pi?</h3><p>No. Pi Rune runs the <code>pi</code> on your <code>PATH</code> through a bundled bridge. Your models, extensions, skills and session history carry over automatically.</p></div>
-        <div><h3>Can I go back to the terminal?</h3><p>Anytime. Sessions are Pi's own JSONL files, so <code>pi --session &lt;id&gt;</code> resumes any session started in Pi Rune.</p></div>
+        <div><h3>What is Daisy Bloom?</h3><p>A native desktop app for the Pi coding agent, written in Rust on the Rune UI framework. It gives Pi a GPU-accelerated workspace with tabs, subsessions, diffs and a terminal.</p></div>
+        <div><h3>Is Daisy Bloom free?</h3><p>Yes. It's open source under the MIT license, with prebuilt installers on GitHub Releases. You bring your own model provider keys, as with Pi.</p></div>
+        <div><h3>Does it replace Pi?</h3><p>No. Daisy Bloom runs the <code>pi</code> on your <code>PATH</code> through a bundled bridge. Your models, extensions, skills and session history carry over automatically.</p></div>
+        <div><h3>Can I go back to the terminal?</h3><p>Anytime. Sessions are Pi's own JSONL files, so <code>pi --session &lt;id&gt;</code> resumes any session started in Daisy Bloom.</p></div>
         <div><h3>Which platforms are supported?</h3><p>macOS on Apple Silicon (<code>.dmg</code>), Linux x64 (<code>.AppImage</code>, <code>.deb</code>, <code>.rpm</code>) and Windows x64 (<code>-setup.exe</code>).</p></div>
         <div><h3>Can I build it myself?</h3><p>Yes. You need Rust and Bun alongside Pi. See the <a href="https://github.com/pau-aran/pi-rune/blob/main/docs/building.md">build guide</a> for macOS, Windows and Linux.</p></div>
       </div>
@@ -303,7 +303,7 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
         </div>
         <div class="right">
           <span style="display:flex;gap:10px;flex-wrap:wrap">
-            <a class="pill dark lg" href="https://github.com/pau-aran/pi-rune/releases">Download Pi Rune</a>
+            <a class="pill dark lg" href="https://github.com/pau-aran/pi-rune/releases">Download Daisy Bloom</a>
             <a class="pill line lg" href="https://github.com/pau-aran/pi-rune">Star on GitHub</a>
           </span>
           <small>MIT licensed · No account required</small>
@@ -324,7 +324,7 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
       <a href="https://github.com/earendil-works/pi">Pi</a>
       <a href="https://github.com/anomalyco/rune">Rune</a>
     </div>
-    <div>Pi Rune is open source under the MIT license.</div>
+    <div>Daisy Bloom is open source under the MIT license.</div>
   </footer>
 </div>
 
@@ -333,13 +333,13 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
   // Product tabs: swap the framed screenshot.
   var shots = {
     sessions: { t: "Sessions", l: "assets/readme-hero-light.png", d: "assets/readme-hero-dark.png", w: 2880, h: 1760,
-      a: "Pi Rune workspace with side tabs, nested subsessions, a session transcript and a split git diff" },
+      a: "Daisy Bloom workspace with side tabs, nested subsessions, a session transcript and a split git diff" },
     review: { t: "Review", l: "assets/app-hero-light.png", d: "assets/app-hero-dark.png", w: 2560, h: 1640,
-      a: "Pi Rune split git diff review beside a session" },
+      a: "Daisy Bloom split git diff review beside a session" },
     terminal: { t: "Terminal", l: "assets/showcase-terminal.png", d: "assets/showcase-terminal.png", w: 2560, h: 1640,
-      a: "Pi Rune session beside an integrated terminal tab" },
+      a: "Daisy Bloom session beside an integrated terminal tab" },
     settings: { t: "Settings", l: "assets/readme-settings-light.png", d: "assets/readme-settings-dark.png", w: 2560, h: 1600,
-      a: "Pi Rune appearance settings with theme and font options" }
+      a: "Daisy Bloom appearance settings with theme and font options" }
   };
   var pic = document.getElementById("shot"), src = pic.querySelector("source"), img = pic.querySelector("img");
   var title = document.getElementById("wtitle"), tabs = document.querySelectorAll(".tab");
@@ -348,7 +348,7 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
       var s = shots[tab.dataset.shot];
       tabs.forEach(function (t) { t.setAttribute("aria-selected", t === tab ? "true" : "false"); });
       src.srcset = s.d; img.src = s.l; img.width = s.w; img.height = s.h; img.alt = s.a;
-      title.textContent = "Pi Rune — " + s.t;
+      title.textContent = "Daisy Bloom — " + s.t;
     });
   });
 
@@ -373,8 +373,8 @@ footer a { text-decoration:none; } footer a:hover { color:var(--ink); }
     ctx.clearRect(0, 0, W, H);
     if (W < 40 || H < 40) return;
     var rgb = getComputedStyle(document.documentElement).getPropertyValue("--dot").trim();
-    // The wordmark SVG is 162.8 units tall at a 200-unit font size.
-    var font = (wm.getBoundingClientRect().height || 130) * 200 / 162.8;
+    // The wordmark SVG is 197.2 units tall at a 200-unit font size.
+    var font = (wm.getBoundingClientRect().height || 100) * 200 / 197.2;
     // Scale blocks to the wordmark so the field reads the same at any size.
     var s = Math.max(3.2, 4.6 * font / 200), n = 17, B = (n - 1) * s, P = B + 3.2 * s, cham = 2.6 * s;
     var dw = 11 * s / 4.6, slope = -0.42, cx = W / 2, cy = H / 2;
