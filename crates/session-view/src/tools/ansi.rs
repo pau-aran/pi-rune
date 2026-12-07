@@ -1,4 +1,4 @@
-//! Pi Rune: a shell's output keeps its terminal colours, as Pi's terminal shows them. Official
+//! Daisy Bloom: a shell's output keeps its terminal colours, as Pi's terminal shows them. Official
 //! strips every escape (`tools/ansi.ts`); here SGR colour, bold and dim become [`Span`]s in the
 //! theme's own colours, and every other escape is still stripped ([`super::plain::clean`]).
 

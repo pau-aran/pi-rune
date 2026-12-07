@@ -1,4 +1,4 @@
-//! Pi Rune as a library, for a packaged Windows build: `pi-rune.exe` there is
+//! Daisy Bloom as a library, for a packaged Windows build: `daisy-bloom.exe` there is
 //! the thin exe of `apps/desktop-thin`, which loads this library from beside itself and calls
 //! [`opencode_desktop_run`]. Why, with the numbers: `apps/desktop-thin/src/main.rs`.
 //!

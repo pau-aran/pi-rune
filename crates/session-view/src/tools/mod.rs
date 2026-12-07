@@ -535,7 +535,7 @@ pub(super) fn title<S: TimelineHost>(s: &S, p: &Pal, t: &str, font: rune::TextSt
         }
         return text(t.to_owned()).key("title").font(font).color(p.muted);
     }
-    // Pi Rune: Pi colours lead the tool with a dot in its status's colour (Pi's `toolSuccessBg`,
+    // Daisy Bloom: Pi colours lead the tool with a dot in its status's colour (Pi's `toolSuccessBg`,
     // `toolErrorBg`, `toolPendingBg`) and name it in the text colour, red when it failed;
     // official mutes it (`timeline-next.css`).
     let (dot, ink) = match phase {

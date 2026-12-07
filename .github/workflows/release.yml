@@ -2736,7 +2736,7 @@ jobs:
           for arch in x64 arm64; do
             mac="$RUNNER_TEMP/macos/sign-opencode-rune-macos-$arch/OpenCode-Rune-$VERSION-macos-$arch"
             win="$RUNNER_TEMP/windows/sign-opencode-rune-windows/OpenCode-Rune-$VERSION-windows-$arch"
-            linux="$RUNNER_TEMP/linux/build-opencode-rune-linux-$arch/Pi-Rune-$VERSION-linux-$arch"
+            linux="$RUNNER_TEMP/linux/build-opencode-rune-linux-$arch/Daisy-Bloom-$VERSION-linux-$arch"
             targets+=(--target "macos-$arch=$mac.zip" --target "macos-$arch-zst=$mac.tar.zst" --target "macos-$arch-dmg=$mac.dmg")
             targets+=(--target "windows-$arch=$win.zip" --target "windows-$arch-zst=$win.tar.zst" --target "windows-$arch-setup=$win-setup.exe")
             for ext in AppImage deb rpm; do

@@ -1,4 +1,4 @@
-//! Pi Rune without `features/egg` (Cargo feature `egg` off): the Easter egg comes out of the
+//! Daisy Bloom without `features/egg` (Cargo feature `egg` off): the Easter egg comes out of the
 //! OpenCode wordmark, which the pi mark replaced on the new-session page
 //! (`shell/view/pi_mark.rs`), so it can't be found. What the page and the compositor reach for
 //! stays here, inert. See `bridge/docs/prune.md`.

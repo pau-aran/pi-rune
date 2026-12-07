@@ -19,7 +19,7 @@ use crate::plugin_host::cx::{self, Dep};
 use crate::plugin_host::services::lazy_signals;
 use crate::plugin_host::vm::Vmx;
 
-const UNSUPPORTED: &str = "The browser isn't available on this platform yet in Pi Rune";
+const UNSUPPORTED: &str = "The browser isn't available on this platform yet in Daisy Bloom";
 
 pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
     method(ctx, obj, "Tabs", |ctx, _| {

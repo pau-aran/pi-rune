@@ -283,7 +283,7 @@ pub fn build() -> Kernel<App> {
         .register_slot(&crate::session_catalog::CATALOG)
         .register_slot(&crate::session::meta::flags::FLAGS)
         .register_slot(&crate::shell::view::sidebar::recent::HOVERED_HEADER)
-        // Pi Rune: which parents fold their subsessions.
+        // Daisy Bloom: which parents fold their subsessions.
         .register_slot(&crate::shell::view::sidebar::subsessions::FOLDS)
         .register_slot(&crate::events::TAIL_CHANGE)
         .register_slot(&crate::events::STREAM_GAPS)

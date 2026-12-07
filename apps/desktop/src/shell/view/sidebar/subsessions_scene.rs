@@ -1,4 +1,4 @@
-//! Pi Rune: the `subsessions` and `subsessions-folded` scenes (`--scene NAME`, `--list-scenes`),
+//! Daisy Bloom: the `subsessions` and `subsessions-folded` scenes (`--scene NAME`, `--list-scenes`),
 //! subsessions in the side tabs without a bridge. Over the fixture: "Fix flaky reconnect" (open)
 //! has a working child with an idle child of its own, a child blocked on a permission in the
 //! `reconnect-fix` worktree, and a done, unseen one; "Sidebar shows stale session titles" runs

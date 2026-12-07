@@ -42,7 +42,7 @@ impl App {
         if self.tab_layout() == crate::layout_state::TabLayout::Inbox {
             return;
         }
-        // Pi Rune: a subsession opens as its own tab, not its root's (official maps it to the
+        // Daisy Bloom: a subsession opens as its own tab, not its root's (official maps it to the
         // root, `route-sync.ts`); the side tabs show it under its parent (`sidebar::subsessions`).
         let here = crate::servers::runtime::active(self);
         if self.tabs.iter().any(|t| t.is(here, id) && !t.is_draft()) {
@@ -127,7 +127,7 @@ impl App {
         // The Inbox layout lists sessions in place of tabs, so routing to a session opens no tab
         // (`packages/app/src/shell/titlebar/route-sync.ts:186`, `opencode#66496`).
         let here = crate::servers::runtime::active(self);
-        // Pi Rune: a subsession with a tab of its own opens there, not in a new root tab.
+        // Daisy Bloom: a subsession with a tab of its own opens there, not in a new root tab.
         let has_tab = |sid: &str| self.tabs.iter().any(|t| t.is(here, sid) && !t.is_draft());
         if self.tab_layout() != crate::layout_state::TabLayout::Inbox && !has_tab(&root) && !has_tab(id) {
             let (title, directory) = self.session(&root).map(|s| (s.title.clone(), s.directory.clone())).unwrap_or_default();

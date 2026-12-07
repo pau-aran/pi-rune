@@ -1,7 +1,7 @@
 // The system DLLs loaded on first use: DELAY_LOADED, shared with the app as a library (apps/desktop-library).
 include!("delay_loaded.rs");
 
-// Pi Rune: built-in plugins' strings get the product name the app's catalog gets.
+// Daisy Bloom: built-in plugins' strings get the product name the app's catalog gets.
 #[path = "../../crates/opencode-i18n/brand.rs"]
 mod brand;
 
@@ -166,8 +166,8 @@ fn embed_js_plugins(manifest_dir: &std::path::Path, out: &std::path::Path) {
         }
         println!("cargo:rerun-if-changed={}", dir.display());
         let id = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        // Pi Rune: built-ins this app does not load (`plugins/pi-rune-skip.txt`).
-        if std::fs::read_to_string(root.join("pi-rune-skip.txt")).unwrap_or_default().lines().any(|l| l.trim() == id) {
+        // Daisy Bloom: built-ins this app does not load (`plugins/daisy-bloom-skip.txt`).
+        if std::fs::read_to_string(root.join("daisy-bloom-skip.txt")).unwrap_or_default().lines().any(|l| l.trim() == id) {
             continue;
         }
         let mut files = Vec::new();

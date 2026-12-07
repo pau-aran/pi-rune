@@ -1,4 +1,4 @@
-//! Pi Rune: the build reads `locales/`, kept identical to upstream's, and writes a copy to
+//! Daisy Bloom: the build reads `locales/`, kept identical to upstream's, and writes a copy to
 //! `OUT_DIR/locales` with the product renamed (`brand.rs`).
 
 use std::path::{Path, PathBuf};

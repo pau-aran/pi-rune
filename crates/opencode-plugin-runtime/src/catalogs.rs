@@ -59,7 +59,7 @@ impl Folder {
         }
         let parse = |text: &str| -> Option<BTreeMap<String, String>> {
             let v: serde_json::Value = serde_json::from_str(text).ok()?;
-            // Pi Rune: a folder plugin's strings get the product name the app's catalog gets.
+            // Daisy Bloom: a folder plugin's strings get the product name the app's catalog gets.
             let rename = |k: &str, v: &str| opencode_i18n::brand::rename_message(&format!("plugin.{}.{k}", self.id), v);
             Some(v.as_object()?.iter().filter_map(|(k, v)| Some((k.clone(), rename(k, v.as_str()?)))).collect())
         };

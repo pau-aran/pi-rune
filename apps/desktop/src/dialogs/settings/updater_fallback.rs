@@ -105,7 +105,7 @@ fn disabled_description(error: Option<&str>) -> String {
         return msg("check.isolated", "Updates are off in this isolated run (RUNE_DIRS_ROOT).");
     }
     let _ = error;
-    msg("check.unavailable", "This build is updated outside Pi Rune, for example by your package manager.")
+    msg("check.unavailable", "This build is updated outside Daisy Bloom, for example by your package manager.")
 }
 
 fn updater_error(app: &App) -> Option<String> {
@@ -127,13 +127,13 @@ fn view(app: &App, p: &Pal) -> El {
         Some("checking") => ("action.checking", "Checking…", "check.description", "Manually check for updates and install if available", None),
         Some("downloading") => ("action.downloading", "Downloading…", "check.description", "Manually check for updates and install if available", None),
         Some("ready") => ("action.installRestart", "Install and restart", "check.description", "Manually check for updates and install if available", Some("install")),
-        Some("download-required") => ("action.download", "Download Pi Rune", "check.description", "Manually check for updates and install if available", Some("install")),
+        Some("download-required") => ("action.download", "Download Daisy Bloom", "check.description", "Manually check for updates and install if available", Some("install")),
         Some("installing") => ("action.installing", "Installing…", "check.description", "Manually check for updates and install if available", None),
         Some("disabled") => (
             "action.unavailable",
             "Updates unavailable",
             "check.unavailable",
-            "This build is updated outside Pi Rune, for example by your package manager.",
+            "This build is updated outside Daisy Bloom, for example by your package manager.",
             None,
         ),
         Some(_) => ("action.checkNow", "Check now", "check.description", "Manually check for updates and install if available", Some("check")),
@@ -170,7 +170,7 @@ fn view(app: &App, p: &Pal) -> El {
         let auto_title = msg("autoCheck.title", "Check for updates automatically");
         let auto_desc = msg(
             "autoCheck.description",
-            "Check when Pi Rune starts and every 10 minutes while it runs",
+            "Check when Daisy Bloom starts and every 10 minutes while it runs",
         );
         let mut auto_sw = rune_kit::Switch::new(auto_on)
             .web()
@@ -251,7 +251,7 @@ fn run_action(s: &mut App, tx: &mut Tx, action: &'static str) {
                         "disabled" => crate::status_toast::say(app, msg("action.unavailable", "Updates unavailable"), disabled_description(view.error.as_deref())),
                         "up-to-date" => {
                             let ver = crate::updater::display_version(app);
-                            let desc = msg("toast.latest.description", "You're running the latest version of Pi Rune.")
+                            let desc = msg("toast.latest.description", "You're running the latest version of Daisy Bloom.")
                                 .replace("{{version}}", &ver);
                             crate::status_toast::succeed(app, msg("toast.latest.title", "You're up to date"), desc);
                         }
@@ -263,7 +263,7 @@ fn run_action(s: &mut App, tx: &mut Tx, action: &'static str) {
                         }
                         "download-required" => {
                             let ver = view.version.as_deref().unwrap_or_default();
-                            let desc = msg("dialog.available.message", "Pi Rune {{version}} is available to download.")
+                            let desc = msg("dialog.available.message", "Daisy Bloom {{version}} is available to download.")
                                 .replace("{{version}}", ver);
                             crate::status_toast::say(app, msg("dialog.available.title", "Update Available"), desc);
                         }
@@ -271,7 +271,7 @@ fn run_action(s: &mut App, tx: &mut Tx, action: &'static str) {
                             let ver = view.version.as_deref().unwrap_or_default();
                             let desc = msg(
                                 "toast.installed.description",
-                                "Version {{version}} is installed. It will run the next time you open Pi Rune.",
+                                "Version {{version}} is installed. It will run the next time you open Daisy Bloom.",
                             )
                             .replace("{{version}}", ver);
                             crate::status_toast::say(app, msg("section.title", "Updates"), desc);

@@ -1,13 +1,13 @@
-# Builds Pi Rune's Windows artifacts into -Out:
+# Builds Daisy Bloom's Windows artifacts into -Out:
 #
-#   Pi-Rune-<version>-windows-<arch>.tar.zst    the install folder (pi-rune.exe, pi-rune.dll, pi-rune-bridge.exe,
+#   Daisy-Bloom-<version>-windows-<arch>.tar.zst    the install folder (daisy-bloom.exe, daisy-bloom.dll, daisy-bloom-bridge.exe,
 #                                               i18n/ non-English locales, the toasts' icon, the licences), the updater's windows-<arch>-zst target
-#   Pi-Rune-<version>-windows-<arch>.zip        legacy DEFLATE zip of the same folder (windows-<arch> target)
-#   Pi-Rune-<version>-windows-<arch>-setup.exe  the setup (pi-rune-setup.exe), with the .tar.zst payload embedded
+#   Daisy-Bloom-<version>-windows-<arch>.zip        legacy DEFLATE zip of the same folder (windows-<arch> target)
+#   Daisy-Bloom-<version>-windows-<arch>-setup.exe  the setup (daisy-bloom-setup.exe), with the .tar.zst payload embedded
 #
 # Cargo's names stay upstream's (opencode-desktop.exe, opencode_desktop_app.dll,
-# opencode-rune-setup.exe); the install's are Pi Rune's, renamed here when staged. pi-rune.exe and
-# pi-rune.dll are crates/win-install/src/product.rs's EXE and DLL: change them together.
+# opencode-rune-setup.exe); the install's are Daisy Bloom's, renamed here when staged. daisy-bloom.exe and
+# daisy-bloom.dll are crates/win-install/src/product.rs's EXE and DLL: change them together.
 #
 #   pwsh apps/installer/scripts/package.ps1 -Out <folder> [-Profile release|dev] [-Arch x64|arm64] [-Cargo <command>] [-Payload <archive>]
 #
@@ -19,10 +19,10 @@
 # so the setup installs the same signed files the updater downloads. It writes the setup alone.
 #
 # Environment, as the macOS build reads it (every artifact of a build gets the same):
-#   OPENCODE_RUNE_VERSION, OPENCODE_RUNE_BUILD_CHANNEL   required; `pi-rune.exe --version` must report them
-#   OPENCODE_RUNE_WINDOW_TITLE                           default "Pi Rune"
-#   OPENCODE_RUNE_BUNDLE_ID                              default "dev.pauaran.pi-rune"
-#   OPENCODE_RUNE_URL_SCHEME                             default "pi-rune"
+#   OPENCODE_RUNE_VERSION, OPENCODE_RUNE_BUILD_CHANNEL   required; `daisy-bloom.exe --version` must report them
+#   OPENCODE_RUNE_WINDOW_TITLE                           default "Daisy Bloom"
+#   OPENCODE_RUNE_BUNDLE_ID                              default "dev.pauaran.daisy-bloom"
+#   OPENCODE_RUNE_URL_SCHEME                             default "daisy-bloom"
 #
 # -Cargo runs cargo another way, such as a build throttle ("pwsh tools/cargo.ps1 +1.99.1").
 #
@@ -52,7 +52,7 @@ $triple = @{ x64 = 'x86_64-pc-windows-msvc'; arm64 = 'aarch64-pc-windows-msvc' }
 if ($cross) { $target = Join-Path $target $triple }
 $bin = Join-Path $target ($(if ($Profile -eq 'release') { 'release' } else { 'debug' }))
 $flags = @(if ($Profile -eq 'release') { '--release' }) + @(if ($cross) { '--target', $triple })
-$stem = "Pi-Rune-$version-windows-$Arch"
+$stem = "Daisy-Bloom-$version-windows-$Arch"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 
@@ -65,8 +65,8 @@ function Invoke-Cargo([string[]] $Arguments) {
 if ($Payload) {
     $embed = (Resolve-Path $Payload).Path
 } else {
-    # Externalize non-English locales into i18n/ beside pi-rune.exe
-    # (crates/opencode-i18n/build.rs, src/bundle.rs) so pi-rune.dll embeds English only
+    # Externalize non-English locales into i18n/ beside daisy-bloom.exe
+    # (crates/opencode-i18n/build.rs, src/bundle.rs) so daisy-bloom.dll embeds English only
     # (~8 MiB removed from .rdata). Local `cargo run` leaves this unset and keeps all locales embedded.
     $prevBundleAssets = $env:OPENCODE_RUNE_BUNDLE_ASSETS
     $env:OPENCODE_RUNE_BUNDLE_ASSETS = '1'
@@ -78,8 +78,8 @@ if ($Payload) {
             # source (perf/README.md). Only the debug directory of the exe differs from a build without:
             # release.ps1 asks for the line tables, in a way that keeps every symbol's name.
             $symbols = $env:OPENCODE_RUNE_SYMBOLS -eq '1' -or $env:GITHUB_HEAD_REF -match 'symbols'
-            # The shipped app is two files: a thin pi-rune.exe (apps/desktop-thin) that loads the
-            # app from pi-rune.dll beside it (apps/desktop-library: the same code, allocator and
+            # The shipped app is two files: a thin daisy-bloom.exe (apps/desktop-thin) that loads the
+            # app from daisy-bloom.dll beside it (apps/desktop-library: the same code, allocator and
             # profile as the one-file exe). Windows Defender checks a new exe before its first process
             # exists at 30-36 ms per MiB of the exe, and does not check a library that way
             # (apps/desktop-thin/src/main.rs has the numbers). A build that records a profile
@@ -110,10 +110,10 @@ if ($Payload) {
     $stage = Join-Path $Out 'stage'
     Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
     New-Item -ItemType Directory $stage | Out-Null
-    $exe = Join-Path $stage 'pi-rune.exe'
+    $exe = Join-Path $stage 'daisy-bloom.exe'
     if ($thin) {
         Copy-Item (Join-Path $appBin 'opencode-desktop-thin.exe') $exe
-        Copy-Item (Join-Path $appBin 'opencode_desktop_app.dll') (Join-Path $stage 'pi-rune.dll')
+        Copy-Item (Join-Path $appBin 'opencode_desktop_app.dll') (Join-Path $stage 'daisy-bloom.dll')
     } else {
         Copy-Item (Join-Path $appBin 'opencode-desktop.exe') $exe
     }
@@ -148,15 +148,15 @@ if ($Payload) {
     }
     if (-not $cross) {
         $reported = (& $exe --version | Out-String).Trim()
-        if ($reported -ne "opencode-rune $version ($channel)") { throw "pi-rune.exe --version reported '$reported', expected 'opencode-rune $version ($channel)'" }
+        if ($reported -ne "opencode-rune $version ($channel)") { throw "daisy-bloom.exe --version reported '$reported', expected 'opencode-rune $version ($channel)'" }
     }
-    # Pi Rune's server is the Pi bridge, never OpenCode's CLI: the install carries the bridge
+    # Daisy Bloom's server is the Pi bridge, never OpenCode's CLI: the install carries the bridge
     # compiled to one exe (bridge/scripts/compile.ts), once that script is in the checkout.
     if (Test-Path (Join-Path $root 'bridge/scripts/compile.ts')) {
         if (-not (Get-Command bun -ErrorAction SilentlyContinue)) { throw 'Need bun on PATH to compile the Pi bridge.' }
         & bun install --cwd (Join-Path $root 'bridge') --frozen-lockfile
         if ($LASTEXITCODE -ne 0) { throw 'installing the Pi bridge dependencies failed' }
-        & bun run --cwd (Join-Path $root 'bridge') compile -- --target "bun-windows-$Arch" --outfile (Join-Path $stage 'pi-rune-bridge.exe')
+        & bun run --cwd (Join-Path $root 'bridge') compile -- --target "bun-windows-$Arch" --outfile (Join-Path $stage 'daisy-bloom-bridge.exe')
         if ($LASTEXITCODE -ne 0) { throw 'compiling the Pi bridge failed' }
     }
     Copy-Item (Join-Path $root 'apps/desktop/assets/icon/art-512.png') (Join-Path $stage 'notification-icon.png')

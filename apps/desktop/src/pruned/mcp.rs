@@ -1,4 +1,4 @@
-//! Pi Rune without `features/mcp` (Cargo feature `mcp` off). What the rest of the app reaches for
+//! Daisy Bloom without `features/mcp` (Cargo feature `mcp` off). What the rest of the app reaches for
 //! stays here, inert; the two overlays stay registered, empty, because other
 //! overlays order themselves against them. See `bridge/docs/prune.md`.
 

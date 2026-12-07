@@ -1,8 +1,8 @@
 // `ssh` itself (Desktop's `command.ts`, `remote-cli.ts`, `bootstrap.ts`): the target a user
 // types, the options every connection takes, the tunnel's, and the scripts run on the host to
 // find, install and start its OpenCode service and read its registration.
-// Pi Rune: the host runs the Pi Rune bridge instead (bridge/docs/remote-ssh.md): a release's
-// compiled `pi-rune-bridge` in `~/.pi-rune/ssh/<version>/`, registered in `~/.pi-rune/ssh/service.json`.
+// Daisy Bloom: the host runs the Daisy Bloom bridge instead (bridge/docs/remote-ssh.md): a release's
+// compiled `daisy-bloom-bridge` in `~/.daisy-bloom/ssh/<version>/`, registered in `~/.daisy-bloom/ssh/service.json`.
 
 const decode = require("./decode");
 
@@ -195,9 +195,9 @@ command.failureDetail = function failureDetail(code, stdout, stderr) {
     return parts.join("\n");
 };
 
-// Pi Rune: the bridge has no `service status`; its registration counts while its process lives.
+// Daisy Bloom: the bridge has no `service status`; its registration counts while its process lives.
 const REGISTRATION =
-    'file="$HOME/.pi-rune/ssh/service.json"\n' +
+    'file="$HOME/.daisy-bloom/ssh/service.json"\n' +
     'if [ ! -f "$file" ]; then exit 0; fi\n' +
     'pid=$(sed -n \'s/.*"pid":\\([0-9][0-9]*\\).*/\\1/p\' "$file")\n' +
     'if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then exit 0; fi\n' +
@@ -205,7 +205,7 @@ const REGISTRATION =
     'cat "$file"\n' +
     "printf '\\nOPENCODE_SSH_REGISTRATION_END\\n'\n";
 
-// Pi Rune: a running bridge's registration, whatever its version.
+// Daisy Bloom: a running bridge's registration, whatever its version.
 command.discoverScript = function discoverScript() {
     return "set -eu\n" + REGISTRATION;
 };
@@ -215,15 +215,15 @@ command.validVersion = function validVersion(version) {
 };
 
 command.binaryPath = function binaryPath(version) {
-    // Pi Rune: the bridge, in this app's own folder on the host.
-    return `$HOME/.pi-rune/ssh/${version}/pi-rune-bridge`;
+    // Daisy Bloom: the bridge, in this app's own folder on the host.
+    return `$HOME/.daisy-bloom/ssh/${version}/daisy-bloom-bridge`;
 };
 
 command.startScript = function startScript(version) {
-    // Pi Rune: starts the bridge detached, as `service start` does, and waits for its registration.
+    // Daisy Bloom: starts the bridge detached, as `service start` does, and waits for its registration.
     return (
         `set -eu\ncli="${command.binaryPath(version)}"\n` +
-        'dir="$HOME/.pi-rune/ssh"\nrm -f "$dir/service.json"\n' +
+        'dir="$HOME/.daisy-bloom/ssh"\nrm -f "$dir/service.json"\n' +
         'nohup "$cli" serve --service --service-file "$dir/service.json" </dev/null >"$dir/bridge.log" 2>&1 &\n' +
         "pid=$!\ni=0\n" +
         'while [ ! -f "$dir/service.json" ]; do\n' +
@@ -253,20 +253,20 @@ command.archiveUrl = function archiveUrl(target, version) {
     if (!hasOwn(ARCHIVES, target)) {
         return null;
     }
-    // Pi Rune: the release's bridge for the host (.github/workflows/pi-release.yml).
-    return `https://github.com/pau-aran/pi-rune/releases/download/v${version}/pi-rune-bridge-${target}`;
+    // Daisy Bloom: the release's bridge for the host (.github/workflows/pi-release.yml).
+    return `https://github.com/pau-aran/pi-rune/releases/download/v${version}/daisy-bloom-bridge-${target}`;
 };
 
 // Installs the CLI from `url` into this app's own folder on the host, checking that it runs.
-// Pi Rune: the bridge is one executable, not an archive.
+// Daisy Bloom: the bridge is one executable, not an archive.
 command.installScript = function installScript(version, url) {
-    const destination = command.quote(`.pi-rune/ssh/${version}/pi-rune-bridge`);
+    const destination = command.quote(`.daisy-bloom/ssh/${version}/daisy-bloom-bridge`);
     return (
         'set -eu\numask 077\ndestination="$HOME"/' +
         destination +
         '\nmkdir -p "$(dirname "$destination")"\nstage=$(mktemp -d "$(dirname "$destination")/.install-XXXXXX")\ntrap \'rm -rf "$stage"\' EXIT\nurl=' +
         command.quote(url) +
-        '\nif command -v curl >/dev/null 2>&1; then\n  curl -fsSL --connect-timeout 15 --max-time 600 "$url" -o "$stage/pi-rune-bridge"\nelse\n  wget -T 600 -O "$stage/pi-rune-bridge" "$url"\nfi\nchmod 755 "$stage/pi-rune-bridge"\n"$stage/pi-rune-bridge" --version >/dev/null\nmv "$stage/pi-rune-bridge" "$destination"\n'
+        '\nif command -v curl >/dev/null 2>&1; then\n  curl -fsSL --connect-timeout 15 --max-time 600 "$url" -o "$stage/daisy-bloom-bridge"\nelse\n  wget -T 600 -O "$stage/daisy-bloom-bridge" "$url"\nfi\nchmod 755 "$stage/daisy-bloom-bridge"\n"$stage/daisy-bloom-bridge" --version >/dev/null\nmv "$stage/daisy-bloom-bridge" "$destination"\n'
     );
 };
 
@@ -282,7 +282,7 @@ command.parseVersion = function parseVersion(output) {
 };
 
 // The service's registration the scripts print.
-// Pi Rune: the script prints it only while its process lives, in place of a status line.
+// Daisy Bloom: the script prints it only while its process lives, in place of a status line.
 command.parseRegistration = function parseRegistration(output) {
     const re = /OPENCODE_SSH_REGISTRATION_BEGIN([\s\S]*?)OPENCODE_SSH_REGISTRATION_END/g;
     let match = re.exec(output);

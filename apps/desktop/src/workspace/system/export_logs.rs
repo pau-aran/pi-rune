@@ -1,5 +1,5 @@
 //! Export Logs follows Desktop's `writeDebugArchive` (`packages/desktop/src/main/native/logging.ts`),
-//! with a Pi Rune filename: `pi-rune-debug-<UTC stamp>.zip` in Downloads, holding `manifest.json`,
+//! with a Daisy Bloom filename: `daisy-bloom-debug-<UTC stamp>.zip` in Downloads, holding `manifest.json`,
 //! the last day's files from this app's logs (`desktop/`) and the local server's
 //! (`server-1/`), each cut to its last 50 MB, then shown selected in the file manager with
 //! toast feedback.
@@ -276,7 +276,7 @@ mod native {
         let stamp_str = stamp(now);
         let output = unique_output(downloads, &stamp_str);
         let temp = downloads.join(format!(
-            ".pi-rune-debug-{stamp_str}-{}-{attempt}.zip.part",
+            ".daisy-bloom-debug-{stamp_str}-{}-{attempt}.zip.part",
             std::process::id()
         ));
         let write_result = write_zip(&temp, now, logs, server_logs, engine_profile);
@@ -297,7 +297,7 @@ mod native {
     }
 
     fn unique_output(downloads: &Path, stamp_str: &str) -> PathBuf {
-        let base = format!("pi-rune-debug-{stamp_str}");
+        let base = format!("daisy-bloom-debug-{stamp_str}");
         let first = downloads.join(format!("{base}.zip"));
         if !first.exists() {
             return first;
@@ -351,7 +351,7 @@ mod native {
             "generated": crate::motion_log::iso(now as f64),
             "version": crate::updater::build_version(),
             "channel": crate::updater::build_channel(),
-            "name": "Pi Rune",
+            "name": "Daisy Bloom",
             "packaged": !cfg!(debug_assertions),
             "platform": platform(),
             "arch": arch(),

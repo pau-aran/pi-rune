@@ -194,7 +194,7 @@ fn render_car(p: &Pal, group_key: &str, car: &Car, trailing_dot: bool, seen_befo
         r = r.animate_layout().animated_changes().motion(SLIDE);
     }
 
-    // Pi Rune: Pi colours put the verb in the accent colour, as Pi's terminal does.
+    // Daisy Bloom: Pi colours put the verb in the accent colour, as Pi's terminal does.
     if !car.verb.is_empty() {
         let ink = if crate::pi_colors::on() { p.accent } else { p.muted };
         r = r.child(text(car.verb.clone()).key("verb").pr(6.0).font(UI).color(ink));

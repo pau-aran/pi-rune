@@ -471,7 +471,7 @@ fn virtual_list(
                 let above = super::rows::recent_space_above(&built, i);
                 let (child, subsessions) = match &built[i] {
                     RecentLine::Header { key, data } => (group_header(s, &pal, key, data), None),
-                    // Pi Rune: each session's subsessions under it.
+                    // Daisy Bloom: each session's subsessions under it.
                     RecentLine::Session { id, pos, size, shortcut } => (
                         session_row(s, &pal, &here, id, *pos, *size, *shortcut, consolidated, hide_avatars),
                         super::subsessions::under(s, &pal, id).map(|(body, _)| body),
@@ -578,7 +578,7 @@ fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&SessionInfo], pi
             }
         })
         .select_on_drag_start(!session_view::style::touch_controls())
-        // Pi Rune: each session's subsessions under it.
+        // Daisy Bloom: each session's subsessions under it.
         .breaks(super::subsessions::breaks(s, p, sessions.iter().map(|i| Some(i.id.as_str()))))
         .drag_state(&s.gestures.tab_drag, |s: &mut App| &mut s.gestures.tab_drag)
         .on_reorder(move |s: &mut App, r, _| {

@@ -92,7 +92,7 @@ const DEFAULT_BUILD: BuildInfo = BuildInfo {
     channel: "local",
     version: "0.0.0",
     commit: None,
-    product_name: "Pi Rune",
+    product_name: "Daisy Bloom",
 };
 
 /// Registers the host build identity, updates directory and error formatter.
@@ -460,7 +460,7 @@ fn attach_service(s: &mut dyn UpdaterHost) {
 
 /// This build's platform updater, on the updater's worker thread.
 fn make_platform() -> Option<std::sync::Arc<dyn platform::Platform>> {
-    // Pi Rune's feed (`protocol::DEFAULT_SERVICE_URL`) publishes Windows and Linux builds only, and
+    // Daisy Bloom's feed (`protocol::DEFAULT_SERVICE_URL`) publishes Windows and Linux builds only, and
     // the macOS updater trusts only Anomaly's signing team: a Mac updates only from a debug build's
     // test feed (`OPENCODE_RUNE_UPDATE_FEED`).
     if cfg!(target_os = "macos") && (!cfg!(debug_assertions) || feed::env("OPENCODE_RUNE_UPDATE_FEED").is_none()) {

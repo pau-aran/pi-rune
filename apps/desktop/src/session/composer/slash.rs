@@ -53,7 +53,7 @@ impl SlashHost for App {
     }
 
     fn shadows_server_slash_command(&self, name: &str) -> bool {
-        // Unlike the server-first list in packages/app/src/composer/model.ts, the Pi Rune
+        // Unlike the server-first list in packages/app/src/composer/model.ts, the Daisy Bloom
         // catalog uses the desktop MCP dialog, not Pi's independent CLI MCP manager.
         name == "mcp" && self.mcp_servers("").is_some_and(|servers| {
             servers.iter().any(|m| m.integration.as_deref().is_some_and(crate::settings::pages::extensions::is_mcp_catalog_integration))

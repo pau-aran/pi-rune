@@ -50,7 +50,7 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
             }
             _ => None,
         };
-        // Pi Rune: a subsession is a Pi session of its own, so it keeps its composer to steer it or
+        // Daisy Bloom: a subsession is a Pi session of its own, so it keeps its composer to steer it or
         // answer its questions; official hides it for subagents
         // (`packages/app/src/session/composer/session-composer-region.tsx:41,68-111`). The
         // subagent bar stays below it as the way back to the parent.

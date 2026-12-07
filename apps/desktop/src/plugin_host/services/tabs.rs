@@ -79,7 +79,7 @@ pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
             };
             let focus = s.focus.unwrap_or(true);
             if let Some(sid) = s.session_id.filter(|id| !id.is_empty()) {
-                // Pi Rune: on this server a subsession opens as its own tab (`App::open_in_background`).
+                // Daisy Bloom: on this server a subsession opens as its own tab (`App::open_in_background`).
                 let root = if server_key == *active {
                     sid.clone()
                 } else {

@@ -1,7 +1,7 @@
 // The SSH plugin's app half (Desktop's `main.ts`, `controller.ts`, `bootstrap.ts`): once per
 // process. It owns the connections' machine (`machine.js`) and runs its effects: a connect
 // parses the target, opens a sign-in listener (`Askpass`), resolves where `ssh` goes
-// (`ssh -G`), finds or installs and starts the host's OpenCode service (Pi Rune: the Pi Rune
+// (`ssh -G`), finds or installs and starts the host's OpenCode service (Daisy Bloom: the Daisy Bloom
 // bridge, `command.js`) and reads its
 // registration, forwards a free local port to it through an `ssh -L` tunnel, and waits for
 // `/api/info` to answer. Every step is a process the host supervises; a stop kills them and

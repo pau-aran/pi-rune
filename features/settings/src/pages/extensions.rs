@@ -282,7 +282,7 @@ fn plugins_header_actions<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
 /// `.settings-extension-link`: underlined in `text-accent`, `text-accent-hover` under the pointer.
 fn skills_link<H: SettingsHost + 'static>(p: &Pal) -> El {
     let words = t!("settings.extensions.addSkills");
-    // Pi Rune: Pi loads the skills, so link Pi's skills guide rather than `https://opencode.ai/docs/skills`.
+    // Daisy Bloom: Pi loads the skills, so link Pi's skills guide rather than `https://opencode.ai/docs/skills`.
     const URL: &str = "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md";
     text(words)
         .key("settings-extension-link")

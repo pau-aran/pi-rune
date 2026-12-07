@@ -97,7 +97,7 @@ fn strip(s: &App, p: &Pal, key: &str, orientation: TabOrientation, viewport: Opt
             let target = target(s, t);
             let menus = s.kernel.slots.get(&crate::session_menu::MENUS);
             let keep = menus.on.as_ref() == Some(&target) || menus.renames(&target) || s.previewed_tab() == Some(uid.as_str());
-            // Pi Rune: a tab in a worktree names it on a second line (`sidebar::subsessions::place`).
+            // Daisy Bloom: a tab in a worktree names it on a second line (`sidebar::subsessions::place`).
             let f = face(s, t);
             let two_line = super::sidebar::subsessions::place(s, f.project, f.dir).is_some();
             TabSlot { id: uid.as_str().into(), pinned: false, two_line, keep }
@@ -257,7 +257,7 @@ fn item<'a>(
     let muted = !draft && s.project_navigation() && crate::session_menu::preferences::muted(&t.server, &t.id) && mark != Some(TabItemStatus::Busy);
     let display_mark = if muted { None } else { mark };
     let mut item = TabItem::new(uid, face.title).status(display_mark).marked(marked);
-    // Pi Rune: where it runs, when that is a worktree and not its project's root.
+    // Daisy Bloom: where it runs, when that is a worktree and not its project's root.
     if let Some(place) = super::sidebar::subsessions::place(s, face.project, face.dir) {
         item = item.subtitle(place);
     }
@@ -285,7 +285,7 @@ fn item<'a>(
     let switching = s.switching_layout();
     let spring = s.switch_spring();
     // The routed session's, Settings open over it or not: Interface layout switches there.
-    // Pi Rune: `current_tab`, which prefers a subsession's own tab to its root's.
+    // Daisy Bloom: `current_tab`, which prefers a subsession's own tab to its root's.
     let active = !draft && matches!(&*s.route, Route::Session { .. }) && s.current_tab().as_deref() == Some(id.as_str());
     let bell = muted.then(|| super::sidebar::pins::muted_mark(p));
     item.decorate(move |slot, _| {

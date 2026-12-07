@@ -40,12 +40,12 @@ for code in "$bundle"/Contents/Frameworks/*.dylib; do
   [ "$(lipo -archs "$code")" = "$(uname -m)" ] || fail "${code##*/} does not match the native verify runner"
   codesign -d --verbose=4 "$code" 2>&1 | grep -Fq "TeamIdentifier=$team_id" || fail "${code##*/} is not signed by the app's team"
 done
-# Bundled pi-rune-bridge, when this build ships one: arch matches and signed by the app's team.
-cli="$bundle/Contents/Resources/pi-rune-bridge"
+# Bundled daisy-bloom-bridge, when this build ships one: arch matches and signed by the app's team.
+cli="$bundle/Contents/Resources/daisy-bloom-bridge"
 if [ -e "$cli" ]; then
-  [ -x "$cli" ] || fail "bundled pi-rune-bridge is not executable"
-  [ "$(lipo -archs "$cli")" = "$(uname -m)" ] || fail "bundled pi-rune-bridge does not match the native verify runner"
-  codesign -d --verbose=4 "$cli" 2>&1 | grep -Fq "TeamIdentifier=$team_id" || fail "bundled pi-rune-bridge is not signed by the app's team"
+  [ -x "$cli" ] || fail "bundled daisy-bloom-bridge is not executable"
+  [ "$(lipo -archs "$cli")" = "$(uname -m)" ] || fail "bundled daisy-bloom-bridge does not match the native verify runner"
+  codesign -d --verbose=4 "$cli" 2>&1 | grep -Fq "TeamIdentifier=$team_id" || fail "bundled daisy-bloom-bridge is not signed by the app's team"
 fi
 signature=$(codesign -d --verbose=4 "$bundle" 2>&1)
 printf '%s\n' "$signature" | grep -Fq "Identifier=$expected_id" || fail "code signature has the wrong identifier"

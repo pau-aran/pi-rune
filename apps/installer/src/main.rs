@@ -1,4 +1,4 @@
-//! `pi-rune-setup.exe` (cargo's `opencode-rune-setup.exe`, renamed by `scripts/package.ps1`): Pi
+//! `daisy-bloom-setup.exe` (cargo's `opencode-rune-setup.exe`, renamed by `scripts/package.ps1`): Pi
 //! Rune's Windows setup. One click installs the app for
 //! the user, with no administrator, where the updater expects it (`win_install`):
 //!
@@ -8,18 +8,18 @@
 //!    folder and takes its place with a rename, the way the updater swaps versions, so a failed
 //!    install leaves the previous version as it was.
 //! 4. The Start menu shortcut (and the desktop one), the Apps & features entry, the app's URL
-//!    scheme (`pi-rune://`, never `opencode://`) and the toasts' name and icon are
+//!    scheme (`daisy-bloom://`, never `opencode://`) and the toasts' name and icon are
 //!    registered (`win_install::register`).
 //! 5. A process is made from the installed exe and ended before it runs, while the last page
 //!    shows: Windows Defender's check of the new file is over before the person's own first
 //!    start (`install::first_start`).
-//! 6. "Launch Pi Rune" on the last page starts it.
+//! 6. "Launch Daisy Bloom" on the last page starts it.
 //!
 //! The browser engine isn't in the setup: the app downloads it in the background once it's idle
 //! (`browser_pane::prefetch`), into the engine folder every Rune build shares.
 //!
 //! ```text
-//! pi-rune-setup.exe [--silent | /S] [--desktop-shortcut] [--launch] [--dir <install folder>] [--log <file>]
+//! daisy-bloom-setup.exe [--silent | /S] [--desktop-shortcut] [--launch] [--dir <install folder>] [--log <file>]
 //! ```
 //!
 //! `--silent` installs without a window, with the desktop shortcut and launch only when asked.
@@ -39,5 +39,5 @@ fn main() {
     #[cfg(target_os = "windows")]
     std::process::exit(install::run());
     #[cfg(not(target_os = "windows"))]
-    eprintln!("pi-rune-setup installs Pi Rune on Windows; other systems use their own packages.");
+    eprintln!("daisy-bloom-setup installs Daisy Bloom on Windows; other systems use their own packages.");
 }

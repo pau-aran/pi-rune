@@ -95,7 +95,7 @@ pub enum Cloned {
 /// Clones `link` into the temp folder and finds the plugin in it. Runs on a worker.
 pub fn fetch(link: Link) -> Result<Cloned, String> {
     let stamp = opencode_platform::wall_ms();
-    let clone = TempClone(std::env::temp_dir().join(format!("pi-rune-plugin-{}-{stamp}", std::process::id())));
+    let clone = TempClone(std::env::temp_dir().join(format!("daisy-bloom-plugin-{}-{stamp}", std::process::id())));
     let mut git = Command::new("git");
     git.args(["clone", "--quiet", "--depth", "1"]);
     if let Some(reference) = &link.reference {

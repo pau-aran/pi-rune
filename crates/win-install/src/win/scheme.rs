@@ -17,7 +17,7 @@ pub struct SchemeWrite<'a> {
     pub entry_root: Option<&'a Path>,
     /// The running exe's folder.
     pub root: &'a Path,
-    /// Whether `<root>\pi-rune.exe` (`EXE`) exists.
+    /// Whether `<root>\daisy-bloom.exe` (`EXE`) exists.
     pub exe_present: bool,
     /// The scheme's command as registered now (`shell\open\command`), when the key has `URL Protocol`.
     pub command: Option<&'a str>,
