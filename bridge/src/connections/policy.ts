@@ -86,7 +86,7 @@ export type ConfirmPrompt = { title: string; message: string };
 export type PushInput = { action: string; payload: unknown; dryRun: boolean };
 
 /**
- * Run a push through the gate. `confirm` asks the person (a bridge-owned form in Pi Rune for
+ * Run a push through the gate. `confirm` asks the person (a bridge-owned form in Daisy Bloom for
  * `platform_push`, `--yes` on the CLI); `sessionID` goes into the audit record.
  */
 export async function gatedPush(
@@ -164,7 +164,7 @@ function appendAudit(stateDirectory: string | undefined, sessionID: string, requ
     mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
     appendFileSync(auditFile(stateDirectory), `${JSON.stringify(record)}\n`, { mode: 0o600 });
   } catch (error) {
-    console.error("Pi Rune could not write the connections audit log:", error instanceof Error ? error.message : error);
+    console.error("Daisy Bloom could not write the connections audit log:", error instanceof Error ? error.message : error);
   }
 }
 

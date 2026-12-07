@@ -1,5 +1,5 @@
 // Where connections come from: the global `<stateDirectory>/connections.json` (or
-// `PI_RUNE_CONNECTIONS`), with the workspace's `<cwd>/.pi-rune/connections.json` merged on top by
+// `DAISY_BLOOM_CONNECTIONS`), with the workspace's `<cwd>/.daisy-bloom/connections.json` merged on top by
 // `id`. A project can replace a config, but not mix fields from different trust domains, relax a
 // global policy or change its `platform`, `env` or `stage`. A connection only the project defines is
 // `read-only`. Both files hold `{ "connections": [ … ] }`. A global config value may be a
@@ -7,6 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { daisyBloomDirectory } from "../daisy-bloom-directory";
 import { PLATFORMS, POLICIES, type Connection, type PlatformId, type Policy } from "./types";
 
 /**
@@ -24,13 +25,14 @@ const GLOBAL_ONLY_KEYS: Record<string, readonly string[]> = {
 };
 
 type ConnectionEntry = { fields: Record<string, unknown>; origin: "global" | "project-only" };
-const PROJECT_ONLY_NOTE = "Read-only because this connection is defined only in the workspace's .pi-rune/connections.json.";
+const PROJECT_ONLY_NOTE = "Read-only because this connection is defined only in the workspace's .daisy-bloom/connections.json.";
 
 export type LoadedConnections = { connections: Connection[]; errors: string[] };
 
 export function connectionFiles(cwd: string, stateDirectory: string | undefined, env: NodeJS.ProcessEnv): string[] {
-  const global = env.PI_RUNE_CONNECTIONS || (stateDirectory ? join(stateDirectory, "connections.json") : undefined);
-  return [...(global ? [global] : []), join(cwd, ".pi-rune", "connections.json")];
+  const override = env.DAISY_BLOOM_CONNECTIONS ?? env.PI_RUNE_CONNECTIONS;
+  const global = override || (stateDirectory ? join(stateDirectory, "connections.json") : undefined);
+  return [...(global ? [global] : []), join(daisyBloomDirectory(cwd, "."), "connections.json")];
 }
 
 export function loadConnections(cwd: string, stateDirectory: string | undefined, env: NodeJS.ProcessEnv = process.env): LoadedConnections {

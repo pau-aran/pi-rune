@@ -34,7 +34,7 @@ test("unset variables, missing fields and missing drivers fail before the driver
   const empty = await runDriver({ ...connection, config: {} }, "test", {}, { cwd: tmpdir(), env: {}, catalog });
   expect(empty).toEqual({ ok: false, error: "af: Missing config.base_url" });
   const none = await runDriver({ ...connection, platform: "mcp" }, "test", {}, { cwd: tmpdir(), env: {}, catalog });
-  expect(none).toEqual({ ok: false, error: "Pi Rune has no mcp driver yet." });
+  expect(none).toEqual({ ok: false, error: "Daisy Bloom has no mcp driver yet." });
 });
 
 test("a driver process answers on its last stdout line; anything else reports its output", async () => {
@@ -43,6 +43,6 @@ test("a driver process answers on its last stdout line; anything else reports it
   expect(await runProcess([process.execPath, "-e", echo], JSON.stringify({ op: "pull", config: {}, args: {} }), context)).toEqual({ ok: true, data: "pull" });
   const crash = await runProcess([process.execPath, "-e", `console.error("Traceback: boom"); process.exit(3)`], "{}", context);
   expect(crash).toEqual({ ok: false, error: "Driver exited with code 3: Traceback: boom" });
-  const missing = await runProcess(["pi-rune-no-such-binary"], "{}", context);
+  const missing = await runProcess(["daisy-bloom-no-such-binary"], "{}", context);
   expect(missing.ok).toBe(false);
 });

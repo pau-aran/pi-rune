@@ -1,9 +1,9 @@
-// The Pi extension that gives Pi Rune's Pi processes the platform tools. The bridge starts every
-// Pi it spawns with `--extension <this file>` and PI_RUNE_URL, PI_RUNE_SESSION_ID and
-// PI_RUNE_CONNECTIONS_TOKEN (proof of that session, see `routes.ts`).
+// The Pi extension that gives Daisy Bloom's Pi processes the platform tools. The bridge starts every
+// Pi it spawns with `--extension <this file>` and DAISY_BLOOM_URL, DAISY_BLOOM_SESSION_ID and
+// DAISY_BLOOM_CONNECTIONS_TOKEN (proof of that session, see `routes.ts`).
 //
 // Each call goes to the bridge, which runs the connection's driver. A push the policy wants
-// approved waits while the bridge asks the person in Pi Rune's form dock: this extension (and so
+// approved waits while the bridge asks the person in Daisy Bloom's form dock: this extension (and so
 // the agent) cannot answer it. The tools are active only while the workspace has connections.
 //
 // This file runs inside Pi, not the bridge: it imports nothing but Pi's types.
@@ -77,21 +77,21 @@ const TOOLS = [
   },
 ];
 
-export default function piRuneConnections(pi: ExtensionAPI) {
-  const { PI_RUNE_URL: base, PI_RUNE_SESSION_ID: session } = process.env;
+export default function daisyBloomConnections(pi: ExtensionAPI) {
+  const { DAISY_BLOOM_URL: base, DAISY_BLOOM_SESSION_ID: session } = process.env;
   // Shell commands Pi spawns inherit `process.env` when they run (Pi's `getShellEnv`), so the token
   // leaves it here; the global keeps it for a `/reload`, which runs this factory again.
-  const stash = globalThis as { piRuneConnectionsToken?: string };
-  const token = stash.piRuneConnectionsToken = process.env.PI_RUNE_CONNECTIONS_TOKEN ?? stash.piRuneConnectionsToken;
-  delete process.env.PI_RUNE_CONNECTIONS_TOKEN;
+  const stash = globalThis as { daisyBloomConnectionsToken?: string };
+  const token = stash.daisyBloomConnectionsToken = process.env.DAISY_BLOOM_CONNECTIONS_TOKEN ?? stash.daisyBloomConnectionsToken;
+  delete process.env.DAISY_BLOOM_CONNECTIONS_TOKEN;
   if (!base || !session || !token) return;
   // A bridge listening on every interface is reached on loopback.
   const url = new URL(base);
   if (url.hostname === "0.0.0.0" || url.hostname === "[::]") url.hostname = "127.0.0.1";
-  const headers = { authorization: `Bearer ${token}`, "x-pi-rune-session": session, "content-type": "application/json" };
+  const headers = { authorization: `Bearer ${token}`, "x-daisy-bloom-session": session, "content-type": "application/json" };
   const bridge = async <T>(path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
-    const response = await fetch(new URL(`/pi-rune/connections/${path}`, url), { method: "POST", headers, body: JSON.stringify(body), signal });
-    if (!response.ok) throw new Error(`Pi Rune's bridge refused the connections call (HTTP ${response.status}).`);
+    const response = await fetch(new URL(`/daisy-bloom/connections/${path}`, url), { method: "POST", headers, body: JSON.stringify(body), signal });
+    if (!response.ok) throw new Error(`Daisy Bloom's bridge refused the connections call (HTTP ${response.status}).`);
     return (await response.json()) as T;
   };
 
@@ -109,7 +109,7 @@ export default function piRuneConnections(pi: ExtensionAPI) {
       case "done": return reply.result.ok ? { data: reply.result.data, isError: false } : { data: reply.result.error, isError: true };
       case "denied": return { data: `Push denied: ${reply.reason}`, isError: true };
       case "declined": return { data: "The person declined this push. Nothing was written; do not retry it unless they ask.", isError: true };
-      default: return { data: "Unexpected answer from Pi Rune's bridge.", isError: true };
+      default: return { data: "Unexpected answer from Daisy Bloom's bridge.", isError: true };
     }
   }
 
@@ -117,7 +117,7 @@ export default function piRuneConnections(pi: ExtensionAPI) {
     pi.registerTool({
       ...tool,
       parameters: tool.parameters as unknown as ToolDefinition["parameters"],
-      namespace: { name: "platform", description: "The person's data platforms, through Pi Rune's connection registry." },
+      namespace: { name: "platform", description: "The person's data platforms, through Daisy Bloom's connection registry." },
       defaultActive: false,
       async execute(_id, params, signal, _onUpdate, ctx) {
         const { data, isError, policy_note } = await call(tool.name, params as Record<string, unknown>, ctx, signal);

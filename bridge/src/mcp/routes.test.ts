@@ -8,8 +8,8 @@ import { createMcpHost } from "./host";
 import { createMcpRoutes } from "./routes";
 
 const SNOWFLAKE_URL = "https://acme-prod.snowflakecomputing.com/api/v2/databases/DB/schemas/S/mcp-servers/M";
-const dir = mkdtempSync(join(tmpdir(), "pi-rune-mcp-test-"));
-const file = join(dir, "config", "pi-rune", "mcp-credentials.json");
+const dir = mkdtempSync(join(tmpdir(), "daisy-bloom-mcp-test-"));
+const file = join(dir, "config", "daisy-bloom", "mcp-credentials.json");
 // Tokens this short are refreshed before every request (`host.ts` REFRESH_EARLY_MS).
 const standIn = startStandIn(0, { tokenSeconds: 30 });
 const published: Array<{ type: string; data: unknown }> = [];
@@ -18,7 +18,7 @@ const events = { publish: (type: string, data: unknown) => void published.push({
 // The person approves every catalog write in these tests.
 const mcp = createMcpRoutes(createMcpHost(events as never, file), events as never, () => ({ signal: new AbortController().signal, ask: async () => true }));
 const fakeServer = { timeout() {} } as unknown as Bun.Server<PtySocketData>;
-const previous = { origin: process.env.PI_RUNE_MCP_DEV_ORIGIN, path: process.env.PATH };
+const previous = { origin: process.env.DAISY_BLOOM_MCP_DEV_ORIGIN, path: process.env.PATH };
 
 async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
   const request = new Request(`http://bridge${path}`, {
@@ -32,17 +32,17 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
   return { status: response.status, body: response.status === 204 ? undefined : await response.json() as any };
 }
 
-const agent = () => ({ authorization: `Bearer ${mcp.agentEnv("ses_mcp").PI_RUNE_MCP_TOKEN}`, "x-pi-rune-session": "ses_mcp" });
+const agent = () => ({ authorization: `Bearer ${mcp.agentEnv("ses_mcp").DAISY_BLOOM_MCP_TOKEN}`, "x-daisy-bloom-session": "ses_mcp" });
 const statusOf = async (name: string) => (await call("GET", "/api/mcp")).body.data.find((server: { name: string }) => server.name === name).status;
 
 beforeAll(() => {
-  process.env.PI_RUNE_MCP_DEV_ORIGIN = standIn.url;
+  process.env.DAISY_BLOOM_MCP_DEV_ORIGIN = standIn.url;
 });
 
 afterAll(() => {
   mcp.close();
   standIn.server.stop(true);
-  process.env.PI_RUNE_MCP_DEV_ORIGIN = previous.origin;
+  process.env.DAISY_BLOOM_MCP_DEV_ORIGIN = previous.origin;
   process.env.PATH = previous.path;
   rmSync(dir, { recursive: true, force: true });
 });
@@ -81,20 +81,20 @@ describe("MCP catalog routes", () => {
     expect(await statusOf("snowflake")).toEqual({ status: "connected" });
     expect(mcp.integrations()[0]!.connections).toEqual([{ type: "credential", id: "mcp-snowflake", label: "acme-prod.snowflakecomputing.com", method: "key" }]);
 
-    expect((await call("GET", "/pi-rune/mcp/tools")).status).toBe(401);
-    const tools = (await call("GET", "/pi-rune/mcp/tools?retry=1", undefined, agent())).body.tools;
+    expect((await call("GET", "/daisy-bloom/mcp/tools")).status).toBe(401);
+    const tools = (await call("GET", "/daisy-bloom/mcp/tools?retry=1", undefined, agent())).body.tools;
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(["snowflake_execute_sql", "snowflake_whoami"]);
     expect(tools[0].namespace.name).toBe("snowflake");
     expect(tools[0].promptGuidelines.join(" ")).toContain("LIMIT");
 
-    const small = await call("POST", "/pi-rune/mcp/call", { name: "snowflake_execute_sql", input: { query: "select * from t limit 3" } }, agent());
+    const small = await call("POST", "/daisy-bloom/mcp/call", { name: "snowflake_execute_sql", input: { query: "select * from t limit 3" } }, agent());
     expect(small.body.isError).toBe(false);
     expect(JSON.parse(small.body.content[0].text).rows).toHaveLength(3);
 
-    const large = await call("POST", "/pi-rune/mcp/call", { name: "snowflake_execute_sql", input: { query: "select * from t" } }, agent());
+    const large = await call("POST", "/daisy-bloom/mcp/call", { name: "snowflake_execute_sql", input: { query: "select * from t" } }, agent());
     expect(large.body.content[0].text).toContain("Showing 100 of 500 rows.");
 
-    const denied = await call("POST", "/pi-rune/mcp/call", { name: "snowflake_execute_sql", input: { query: "drop table t" } }, agent());
+    const denied = await call("POST", "/daisy-bloom/mcp/call", { name: "snowflake_execute_sql", input: { query: "drop table t" } }, agent());
     expect(denied.body).toEqual({ content: [{ type: "text", text: "SQL compilation error: permission denied" }], isError: true });
 
     const replaced = await call("POST", "/api/integration/mcp-snowflake/connect/key", { key: "wrong", answer: { url: SNOWFLAKE_URL } });
@@ -106,7 +106,7 @@ describe("MCP catalog routes", () => {
   test("the switch disables without forgetting; disconnect forgets", async () => {
     expect((await call("POST", "/api/experimental/mcp/snowflake/disconnect")).status).toBe(204);
     expect(await statusOf("snowflake")).toEqual({ status: "disabled" });
-    expect((await call("GET", "/pi-rune/mcp/tools?retry=1", undefined, agent())).body.tools).toEqual([]);
+    expect((await call("GET", "/daisy-bloom/mcp/tools?retry=1", undefined, agent())).body.tools).toEqual([]);
     expect((await call("POST", "/api/experimental/mcp/snowflake/connect")).status).toBe(204);
     expect(await statusOf("snowflake")).toEqual({ status: "connected" });
     expect((await call("POST", "/api/experimental/mcp/nope/connect")).status).toBe(404);
@@ -125,11 +125,11 @@ describe("MCP catalog routes", () => {
     for (let i = 0; i < 50 && (await call("GET", attempt)).body.data.status === "pending"; i++) await Bun.sleep(20);
     expect((await call("GET", attempt)).body.data.status).toBe("complete");
     expect(await statusOf("snowflake")).toEqual({ status: "connected" });
-    const who = await call("POST", "/pi-rune/mcp/call", { name: "snowflake_whoami", input: {} }, agent());
+    const who = await call("POST", "/daisy-bloom/mcp/call", { name: "snowflake_whoami", input: {} }, agent());
     expect(who.body.content[0].text).toBe("oauth-user");
 
     await fetch(`${standIn.url}/dev/revoke`, { method: "POST" });
-    const expired = await call("POST", "/pi-rune/mcp/call", { name: "snowflake_whoami", input: {} }, agent());
+    const expired = await call("POST", "/daisy-bloom/mcp/call", { name: "snowflake_whoami", input: {} }, agent());
     expect(expired.body.isError).toBe(true);
     expect(expired.body.content[0].text).toContain("Reconnect in Settings › Extensions › MCPs");
     expect(await statusOf("snowflake")).toEqual({ status: "needs_auth", error: "The sign-in was refused: refresh token expired." });
@@ -157,7 +157,7 @@ describe("MCP catalog routes", () => {
     process.env.PATH = `${bin}${delimiter}${previous.path}`;
     expect((await call("POST", "/api/integration/mcp-bigquery/connect/external", { methodID: "gcloud", answer: { project: "Bad Project" } })).status).toBe(400);
     expect((await call("POST", "/api/integration/mcp-bigquery/connect/external", { methodID: "gcloud", answer: { project: "my-gcp-project" } })).status).toBe(204);
-    await call("POST", "/pi-rune/mcp/call", { name: "bigquery_execute_sql", input: { query: "select 1 limit 1" } }, agent());
+    await call("POST", "/daisy-bloom/mcp/call", { name: "bigquery_execute_sql", input: { query: "select 1 limit 1" } }, agent());
     expect(standIn.calls.at(-1)).toMatchObject({ authorization: `Bearer ${STAND_IN_PAT}`, project: "my-gcp-project" });
     expect(mcp.integrations()[1]!.connections[0]).toMatchObject({ label: "my-gcp-project", method: "external" });
   });

@@ -2,7 +2,7 @@
 // (c) 2015 LinkedIn Corp.:
 // datahub-web-react/src/app/ingestV2/source/builder/RecipeForm/ and
 // metadata-ingestion/src/datahub/ingestion/source/ (specific files below).
-// Modified for Pi Rune: describe connection options without ingestion or form dependencies.
+// Modified for Daisy Bloom: describe connection options without ingestion or form dependencies.
 
 // The platforms a connection can name, with their drivers and config fields. A driver unit adds
 // its platform here and its driver file under `drivers/` (Python files also go in `runner.ts`'s

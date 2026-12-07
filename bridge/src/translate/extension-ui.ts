@@ -121,7 +121,7 @@ export function createExtensionUI(
 
   /**
    * Ask the person a yes/no question in the session's form dock on the bridge's own behalf, not Pi's:
-   * only Pi Rune's form reply (behind the bridge's password) answers it. Resolves false when the
+   * only Daisy Bloom's form reply (behind the bridge's password) answers it. Resolves false when the
    * form is dismissed, times out, the session stops or `signal` aborts.
    */
   function confirm(sessionID: string, prompt: { title: string; message: string; timeout: number }, location: Location, signal: AbortSignal): Promise<boolean> {
@@ -132,7 +132,7 @@ export function createExtensionUI(
       exited: aborted.promise,
       sendExtensionUIResponse: async (response) => resolve("confirmed" in response && response.confirmed),
     };
-    createDialog(sessionID, peer, { type: "extension_ui_request", id: `pi-rune-${randomUUID()}`, method: "confirm", ...prompt }, location);
+    createDialog(sessionID, peer, { type: "extension_ui_request", id: `daisy-bloom-${randomUUID()}`, method: "confirm", ...prompt }, location);
     signal.addEventListener("abort", () => aborted.resolve(undefined), { once: true });
     return promise;
   }

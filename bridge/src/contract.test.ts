@@ -502,18 +502,18 @@ function diffKey(d: Pick<Diff, "endpoint" | "kind" | "path">): string {
 }
 
 describe("contract capture replay", () => {
-  const prevPiBin = process.env.PI_RUNE_PI_BIN;
+  const prevPiBin = process.env.DAISY_BLOOM_PI_BIN;
   const prevSessionDir = process.env.PI_CODING_AGENT_SESSION_DIR;
   let rootDir = "";
 
   beforeAll(() => {
-    rootDir = mkdtempSync(join(tmpdir(), "pi-rune-contract-"));
-    process.env.PI_RUNE_PI_BIN = FAKE_PI_BIN;
+    rootDir = mkdtempSync(join(tmpdir(), "daisy-bloom-contract-"));
+    process.env.DAISY_BLOOM_PI_BIN = FAKE_PI_BIN;
   });
 
   afterAll(() => {
-    if (prevPiBin === undefined) delete process.env.PI_RUNE_PI_BIN;
-    else process.env.PI_RUNE_PI_BIN = prevPiBin;
+    if (prevPiBin === undefined) delete process.env.DAISY_BLOOM_PI_BIN;
+    else process.env.DAISY_BLOOM_PI_BIN = prevPiBin;
     if (prevSessionDir === undefined) delete process.env.PI_CODING_AGENT_SESSION_DIR;
     else process.env.PI_CODING_AGENT_SESSION_DIR = prevSessionDir;
     rmSync(rootDir, { recursive: true, force: true });
@@ -609,9 +609,9 @@ describe("contract capture replay", () => {
     const sessionDir = join(directory, "pi-sessions");
     mkdirSync(sessionDir, { recursive: true });
     process.env.PI_CODING_AGENT_SESSION_DIR = sessionDir;
-    process.env.PI_RUNE_MAX_PROCESSES = "1";
+    process.env.DAISY_BLOOM_MAX_PROCESSES = "1";
     const server = startBridgeServer({ hostname: "127.0.0.1", port: 0, version: "local" });
-    delete process.env.PI_RUNE_MAX_PROCESSES;
+    delete process.env.DAISY_BLOOM_MAX_PROCESSES;
     const sse = await openSseCollector(server.url.origin);
     const sessions = `${server.url.origin}/api/session`;
     const create = async (id: string) => fetch(sessions, { method: "POST", body: JSON.stringify({ id, location: { directory } }) });
@@ -676,10 +676,10 @@ describe("contract capture replay", () => {
       process.env.PI_CODING_AGENT_SESSION_DIR = sessionDir;
 
       const dirMap = new Map<string, string>([
-        ["/tmp/pi-rune-oracle/scratch", scratchDir],
-        ["/tmp/pi-rune-oracle/fresh", freshDir],
-        ["/tmp/pi-rune-oracle/rune/Documents/Default Project", defaultProjectDir],
-        ["/tmp/pi-rune-oracle/home", homeDir],
+        ["/tmp/daisy-bloom-oracle/scratch", scratchDir],
+        ["/tmp/daisy-bloom-oracle/fresh", freshDir],
+        ["/tmp/daisy-bloom-oracle/rune/Documents/Default Project", defaultProjectDir],
+        ["/tmp/daisy-bloom-oracle/home", homeDir],
       ]);
       const idMap = new Map<string, string>();
       const cursorMap = new Map<string, string | null>();
@@ -723,7 +723,7 @@ describe("contract capture replay", () => {
               const h = line as CapturedHttp;
               if (h.method === "GET" && h.path === "/api/project" && Array.isArray(h.resBody)) {
                 const scratchRec = h.resBody.find((p): p is { id: string; canonical: string } =>
-                  isPlainObject(p) && p.canonical === "/tmp/pi-rune-oracle/scratch" && typeof p.id === "string");
+                  isPlainObject(p) && p.canonical === "/tmp/daisy-bloom-oracle/scratch" && typeof p.id === "string");
                 if (scratchRec) idMap.set(scratchRec.id, locJson.project.id);
               }
             }

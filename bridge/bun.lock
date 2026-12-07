@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "pi-rune",
+      "name": "daisy-bloom",
       "dependencies": {
         "@earendil-works/pi-coding-agent": "1.7.0",
         "@modelcontextprotocol/sdk": "1.32.2",

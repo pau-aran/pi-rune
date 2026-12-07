@@ -1,6 +1,6 @@
-// The Pi extension that gives Pi Rune's Pi processes the MCP catalog's tools. The bridge starts every
-// Pi it spawns with `--extension <this file>`, PI_RUNE_URL (the bridge), PI_RUNE_SESSION_ID and
-// PI_RUNE_MCP_TOKEN (proof of that session, see `routes.ts`).
+// The Pi extension that gives Daisy Bloom's Pi processes the MCP catalog's tools. The bridge starts every
+// Pi it spawns with `--extension <this file>`, DAISY_BLOOM_URL (the bridge), DAISY_BLOOM_SESSION_ID and
+// DAISY_BLOOM_MCP_TOKEN (proof of that session, see `routes.ts`).
 //
 // The bridge holds the MCP clients (`host.ts`); this extension registers each connected server's
 // tools under the server's namespace (`snowflake_*`, `bigquery_*`, `databricks_*`) and sends each
@@ -22,18 +22,18 @@ type Definition = {
 };
 type Reply = { content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>; isError: boolean };
 
-export default function piRuneMcp(pi: ExtensionAPI) {
-  const { PI_RUNE_URL: base, PI_RUNE_SESSION_ID: session } = process.env;
+export default function daisyBloomMcp(pi: ExtensionAPI) {
+  const { DAISY_BLOOM_URL: base, DAISY_BLOOM_SESSION_ID: session } = process.env;
   // Shell commands Pi spawns inherit `process.env` when they run (Pi's `getShellEnv`), so the token
   // leaves it here; the global keeps it for a `/reload`, which runs this factory again.
-  const stash = globalThis as { piRuneMcpToken?: string };
-  const token = stash.piRuneMcpToken = process.env.PI_RUNE_MCP_TOKEN ?? stash.piRuneMcpToken;
-  delete process.env.PI_RUNE_MCP_TOKEN;
+  const stash = globalThis as { daisyBloomMcpToken?: string };
+  const token = stash.daisyBloomMcpToken = process.env.DAISY_BLOOM_MCP_TOKEN ?? stash.daisyBloomMcpToken;
+  delete process.env.DAISY_BLOOM_MCP_TOKEN;
   if (!base || !session || !token) return;
   // A bridge listening on every interface is reached on loopback.
   const url = new URL(base);
   if (url.hostname === "0.0.0.0" || url.hostname === "[::]") url.hostname = "127.0.0.1";
-  const headers = { authorization: `Bearer ${token}`, "x-pi-rune-session": session, "content-type": "application/json" };
+  const headers = { authorization: `Bearer ${token}`, "x-daisy-bloom-session": session, "content-type": "application/json" };
   const bridge = (path: string, init?: RequestInit) => fetch(new URL(path, url), { ...init, headers });
   /** Registered tool names and the definition each was registered with. */
   const registered = new Map<string, string>();
@@ -49,8 +49,8 @@ export default function piRuneMcp(pi: ExtensionAPI) {
       ...(definition.promptGuidelines ? { promptGuidelines: definition.promptGuidelines } : {}),
       defaultActive: false,
       async execute(_id, params, signal) {
-        const response = await bridge("/pi-rune/mcp/call", { method: "POST", body: JSON.stringify({ name: definition.name, input: params }), signal });
-        if (!response.ok) throw new Error(`Pi Rune's bridge refused the ${definition.namespace.name} call (HTTP ${response.status}).`);
+        const response = await bridge("/daisy-bloom/mcp/call", { method: "POST", body: JSON.stringify({ name: definition.name, input: params }), signal });
+        if (!response.ok) throw new Error(`Daisy Bloom's bridge refused the ${definition.namespace.name} call (HTTP ${response.status}).`);
         const reply = (await response.json()) as Reply;
         return { content: reply.content, details: undefined, isError: reply.isError };
       },
@@ -59,7 +59,7 @@ export default function piRuneMcp(pi: ExtensionAPI) {
 
   const sync = (retry: boolean) => async () => {
     // An unreachable bridge means no catalog tools.
-    const definitions = await bridge(`/pi-rune/mcp/tools${retry ? "?retry=1" : ""}`)
+    const definitions = await bridge(`/daisy-bloom/mcp/tools${retry ? "?retry=1" : ""}`)
       .then(async (response) => response.ok ? ((await response.json()) as { tools: Definition[] }).tools : [])
       .catch(() => []);
     for (const definition of definitions) {

@@ -3,7 +3,7 @@
 #   metadata-ingestion/src/datahub/ingestion/source/bigquery_v2/bigquery_connection.py (client, Application Default Credentials)
 #   metadata-ingestion/src/datahub/ingestion/source/bigquery_v2/bigquery_test_connection.py (connectivity test)
 #   metadata-ingestion/src/datahub/ingestion/source/bigquery_v2/bigquery_config.py
-# Modified for Pi Rune: a connection registry driver on google-cloud-bigquery with the person's
+# Modified for Daisy Bloom: a connection registry driver on google-cloud-bigquery with the person's
 # `gcloud` Application Default Credentials, without DataHub's service-account and WIF config,
 # lineage, usage or emitters.
 """BigQuery on google-cloud-bigquery, signed in with Application Default Credentials

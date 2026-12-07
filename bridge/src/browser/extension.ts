@@ -1,6 +1,6 @@
-// The Pi extension that gives Pi Rune's Pi processes the browser tools. The bridge starts every
-// Pi it spawns with `--extension <this file>` and three variables: PI_RUNE_URL (the bridge),
-// PI_RUNE_SESSION_ID and PI_RUNE_BROWSER_TOKEN (proof of that session, see `routes.ts`).
+// The Pi extension that gives Daisy Bloom's Pi processes the browser tools. The bridge starts every
+// Pi it spawns with `--extension <this file>` and three variables: DAISY_BLOOM_URL (the bridge),
+// DAISY_BLOOM_SESSION_ID and DAISY_BLOOM_BROWSER_TOKEN (proof of that session, see `routes.ts`).
 //
 // Each call goes to the bridge over loopback HTTP, which sends it to the session's attached
 // browser pane and answers with the result. As upstream does, the tools are offered only while the
@@ -14,23 +14,23 @@ import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-age
 type Definition = { name: string; label: string; description: string; parameters: Record<string, unknown>; promptGuidelines?: string[] };
 type Reply = { content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>; isError: boolean; details?: unknown };
 
-export default async function piRuneBrowser(pi: ExtensionAPI) {
-  const { PI_RUNE_URL: base, PI_RUNE_SESSION_ID: session } = process.env;
+export default async function daisyBloomBrowser(pi: ExtensionAPI) {
+  const { DAISY_BLOOM_URL: base, DAISY_BLOOM_SESSION_ID: session } = process.env;
   // Shell commands Pi spawns inherit `process.env` when they run (Pi's `getShellEnv`), so the token
   // leaves it here; the global keeps it for a `/reload`, which runs this factory again.
-  const stash = globalThis as { piRuneBrowserToken?: string };
-  const token = stash.piRuneBrowserToken = process.env.PI_RUNE_BROWSER_TOKEN ?? stash.piRuneBrowserToken;
-  delete process.env.PI_RUNE_BROWSER_TOKEN;
+  const stash = globalThis as { daisyBloomBrowserToken?: string };
+  const token = stash.daisyBloomBrowserToken = process.env.DAISY_BLOOM_BROWSER_TOKEN ?? stash.daisyBloomBrowserToken;
+  delete process.env.DAISY_BLOOM_BROWSER_TOKEN;
   if (!base || !session || !token) return;
   // A bridge listening on every interface is reached on loopback.
   const url = new URL(base);
   if (url.hostname === "0.0.0.0" || url.hostname === "[::]") url.hostname = "127.0.0.1";
-  const headers = { authorization: `Bearer ${token}`, "x-pi-rune-session": session, "content-type": "application/json" };
+  const headers = { authorization: `Bearer ${token}`, "x-daisy-bloom-session": session, "content-type": "application/json" };
   const bridge = (path: string, init?: RequestInit) => fetch(new URL(path, url), { ...init, headers });
 
   let definitions: Definition[];
   try {
-    definitions = ((await (await bridge("/pi-rune/browser/tools")).json()) as { tools: Definition[] }).tools;
+    definitions = ((await (await bridge("/daisy-bloom/browser/tools")).json()) as { tools: Definition[] }).tools;
   } catch {
     return;
   }
@@ -41,15 +41,15 @@ export default async function piRuneBrowser(pi: ExtensionAPI) {
       description: definition.description,
       parameters: definition.parameters as unknown as ToolDefinition["parameters"],
       ...(definition.promptGuidelines ? { promptGuidelines: definition.promptGuidelines } : {}),
-      namespace: { name: "browser", description: "The browser pane of the person's Pi Rune desktop app." },
+      namespace: { name: "browser", description: "The browser pane of the person's Daisy Bloom desktop app." },
       defaultActive: false,
       async execute(_id, params, signal, _onUpdate, ctx) {
-        const response = await bridge("/pi-rune/browser/call", {
+        const response = await bridge("/daisy-bloom/browser/call", {
           method: "POST",
           body: JSON.stringify({ tool: definition.name, input: params, cwd: ctx.cwd }),
           signal,
         });
-        if (!response.ok) throw new Error(`Pi Rune's bridge refused the browser call (HTTP ${response.status}).`);
+        if (!response.ok) throw new Error(`Daisy Bloom's bridge refused the browser call (HTTP ${response.status}).`);
         const reply = (await response.json()) as Reply;
         return { content: reply.content, details: reply.details, isError: reply.isError };
       },
@@ -58,7 +58,7 @@ export default async function piRuneBrowser(pi: ExtensionAPI) {
 
   const names = new Set(definitions.map((definition) => definition.name));
   const sync = async () => {
-    const attached = await bridge("/pi-rune/browser/status")
+    const attached = await bridge("/daisy-bloom/browser/status")
       .then(async (response) => ((await response.json()) as { attached: boolean }).attached)
       .catch(() => false);
     const active = pi.getActiveTools();

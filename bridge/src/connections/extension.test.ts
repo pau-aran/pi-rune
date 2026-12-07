@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createBridgeSpawnOptions, resolveConnectionsExtension } from "../pi/rune-env";
-import piRuneConnections from "./extension";
+import daisyBloomConnections from "./extension";
 import { createConnections } from "./routes";
 import type { Catalog } from "./types";
 
@@ -16,7 +16,7 @@ afterEach(async () => {
 type Tool = { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; isError: boolean }> };
 
 test("platform_push waits for the bridge to ask the person and reports the outcome", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pi-rune-connections-ext-"));
+  const root = await mkdtemp(join(tmpdir(), "daisy-bloom-connections-ext-"));
   await mkdir(join(root, "state"), { recursive: true });
   await writeFile(join(root, "state", "connections.json"), JSON.stringify({ connections: [{ id: "pg", platform: "postgres", env: "prod" }] }));
   const catalog: Catalog = {
@@ -34,9 +34,9 @@ test("platform_push waits for the bridge to ask the person and reports the outco
     },
   });
   const saved = { ...process.env };
-  Object.assign(process.env, { PI_RUNE_URL: server.url.origin, PI_RUNE_SESSION_ID: "ses_ext", ...connections.agentEnv("ses_ext") });
+  Object.assign(process.env, { DAISY_BLOOM_URL: server.url.origin, DAISY_BLOOM_SESSION_ID: "ses_ext", ...connections.agentEnv("ses_ext") });
   cleanups.push(() => rm(root, { recursive: true, force: true }), () => server.stop(true), () => {
-    for (const key of ["PI_RUNE_URL", "PI_RUNE_SESSION_ID", "PI_RUNE_CONNECTIONS_TOKEN"]) {
+    for (const key of ["DAISY_BLOOM_URL", "DAISY_BLOOM_SESSION_ID", "DAISY_BLOOM_CONNECTIONS_TOKEN"]) {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
@@ -45,7 +45,7 @@ test("platform_push waits for the bridge to ask the person and reports the outco
   const tools = new Map<string, Tool>();
   let active: string[] = ["read"];
   let beforeStart: ((event: unknown, ctx: unknown) => Promise<void>) | undefined;
-  piRuneConnections({
+  daisyBloomConnections({
     registerTool: (tool: Tool) => tools.set(tool.name, tool),
     on: (name: string, handler: typeof beforeStart) => {
       if (name === "before_agent_start") beforeStart = handler;
@@ -54,7 +54,7 @@ test("platform_push waits for the bridge to ask the person and reports the outco
     setActiveTools: (next: string[]) => { active = next; },
   } as unknown as ExtensionAPI);
   expect([...tools.keys()]).toEqual(["connections_list", "platform_inspect", "platform_pull", "platform_push"]);
-  expect(process.env.PI_RUNE_CONNECTIONS_TOKEN).toBeUndefined();
+  expect(process.env.DAISY_BLOOM_CONNECTIONS_TOKEN).toBeUndefined();
 
   await beforeStart!({}, { cwd: root });
   expect(active).toEqual(["read", "connections_list", "platform_inspect", "platform_pull", "platform_push"]);
@@ -70,8 +70,8 @@ test("platform_push waits for the bridge to ask the person and reports the outco
 });
 
 test("createBridgeSpawnOptions passes the connections extension and token", () => {
-  const spawn = createBridgeSpawnOptions({ endpoint: {}, connectionsEnv: (sessionID) => ({ PI_RUNE_CONNECTIONS_TOKEN: `token-${sessionID}` }) });
+  const spawn = createBridgeSpawnOptions({ endpoint: {}, connectionsEnv: (sessionID) => ({ DAISY_BLOOM_CONNECTIONS_TOKEN: `token-${sessionID}` }) });
   const options = spawn!("ses_1", process.cwd());
   expect(options?.args).toContain(resolveConnectionsExtension()!);
-  expect(options?.env?.PI_RUNE_CONNECTIONS_TOKEN).toBe("token-ses_1");
+  expect(options?.env?.DAISY_BLOOM_CONNECTIONS_TOKEN).toBe("token-ses_1");
 });

@@ -1,9 +1,10 @@
 // The bridge's own MCP credential file, kept apart from Pi's `auth.json`:
-// `<config>/pi-rune/mcp-credentials.json`, mode 0600 (docs/mcp-catalog.md).
+// `<config>/daisy-bloom/mcp-credentials.json`, mode 0600 (docs/mcp-catalog.md).
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { daisyBloomDirectory } from "../daisy-bloom-directory";
 
 /** OAuth tokens and where to refresh them. */
 export type McpTokens = {
@@ -32,7 +33,7 @@ export type McpCredential = {
 
 export type McpCredentials = Record<string, McpCredential>;
 
-/** The platform's per-user config directory, as Pi Rune's other config uses it. */
+/** The platform's per-user config directory, as Daisy Bloom's other config uses it. */
 export function configDirectory(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string {
   if (env.XDG_CONFIG_HOME) return env.XDG_CONFIG_HOME;
   if (platform === "win32") return env.APPDATA ?? join(homedir(), "AppData", "Roaming");
@@ -41,7 +42,7 @@ export function configDirectory(env: NodeJS.ProcessEnv = process.env, platform =
 }
 
 export function credentialFile(env: NodeJS.ProcessEnv = process.env): string {
-  return join(configDirectory(env), "pi-rune", "mcp-credentials.json");
+  return join(daisyBloomDirectory(configDirectory(env)), "mcp-credentials.json");
 }
 
 /** Read the file; a missing or unreadable file holds nothing. */

@@ -27,7 +27,7 @@ describe("runGit", () => {
 
 describe("gitWorktreeDirs", () => {
   test("lists working folders only, leaving out the bare repository of a `.bare` layout", async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), "pi-rune-bare-")));
+    const root = await realpath(await mkdtemp(join(tmpdir(), "daisy-bloom-bare-")));
     try {
       const bare = join(root, ".bare");
       const main = join(root, "main");

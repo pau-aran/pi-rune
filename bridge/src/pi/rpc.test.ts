@@ -11,7 +11,7 @@ function captureRejection(promise: Promise<unknown>): Promise<unknown> {
 }
 
 test("real Pi correlates out-of-order responses and exchanges extension UI records using LF framing", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-rpc-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-rpc-"));
   const extension = join(cwd, "dialog.ts");
   await writeFile(extension, `import { writeFile } from "node:fs/promises";
   export default (pi) => {
@@ -51,7 +51,7 @@ test("real Pi correlates out-of-order responses and exchanges extension UI recor
 }, 15_000);
 
 test("real Pi startup failure includes the CLI's stderr", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-rpc-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-rpc-"));
   const client = PiRpc.spawn({ cwd, args: ["--offline", "--agent-dir", join(cwd, "agent"), "--session-dir", cwd, "--session-id", "invalid/id"] });
   try {
     expect(await captureRejection(client.ready)).toBeInstanceOf(PiProcessError);
@@ -63,7 +63,7 @@ test("real Pi startup failure includes the CLI's stderr", async () => {
 }, 15_000);
 
 test("unexpected exit of real Pi rejects outstanding requests with captured stderr", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-rpc-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-rpc-"));
   const extension = join(cwd, "exit.ts");
   await writeFile(extension, `export default (pi) => {
     pi.registerCommand("exit-now", { handler: () => {

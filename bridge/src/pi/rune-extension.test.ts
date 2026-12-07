@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createBridgeSpawnOptions, resolveHostExtension } from "./rune-env";
-import piRuneHost from "./rune-extension";
+import daisyBloomHost from "./rune-extension";
 import { PiProcessPool } from "./index";
 
-describe("pi-rune host extension", () => {
-  test("populates the pi_rune prompt section without overriding systemPrompt", () => {
+describe("daisy-bloom host extension", () => {
+  test("populates the daisy_bloom prompt section without overriding systemPrompt", () => {
     let handler: ((event: Record<string, unknown>) => unknown) | undefined;
     const fakePi = {
       on(event: string, fn: (event: Record<string, unknown>) => unknown) {
@@ -16,7 +16,7 @@ describe("pi-rune host extension", () => {
       },
     } as unknown as ExtensionAPI;
 
-    piRuneHost(fakePi);
+    daisyBloomHost(fakePi);
     expect(handler).toBeDefined();
 
     const sections: Record<string, string> = {};
@@ -27,11 +27,11 @@ describe("pi-rune host extension", () => {
     });
 
     expect(result).toBeUndefined();
-    expect(sections.pi_rune).toContain("```mermaid");
-    expect(sections.pi_rune).toContain("flowchart/graph");
+    expect(sections.daisy_bloom).toContain("```mermaid");
+    expect(sections.daisy_bloom).toContain("flowchart/graph");
   });
 
-  test("falls back to appending <pi_rune> once when systemPromptOptions is absent", () => {
+  test("falls back to appending <daisy_bloom> once when systemPromptOptions is absent", () => {
     let handler: ((event: Record<string, unknown>) => unknown) | undefined;
     const fakePi = {
       on(event: string, fn: (event: Record<string, unknown>) => unknown) {
@@ -39,10 +39,10 @@ describe("pi-rune host extension", () => {
       },
     } as unknown as ExtensionAPI;
 
-    piRuneHost(fakePi);
+    daisyBloomHost(fakePi);
 
     const first = handler!({ type: "before_agent_start", systemPrompt: "base prompt" }) as { systemPrompt?: string };
-    expect(first.systemPrompt).toContain("<pi_rune>");
+    expect(first.systemPrompt).toContain("<daisy_bloom>");
     expect(first.systemPrompt).toContain("```mermaid");
 
     const second = handler!({ type: "before_agent_start", systemPrompt: first.systemPrompt });
@@ -59,8 +59,8 @@ describe("pi-rune host extension", () => {
     expect(opts?.args?.[idx + 1]).toBe(hostExtension);
   });
 
-  test("real Pi loads pi-rune-extension and renders <pi_rune> alongside APPEND_SYSTEM.md", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "pi-rune-host-ext-"));
+  test("real Pi loads daisy-bloom-extension and renders <daisy_bloom> alongside APPEND_SYSTEM.md", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-host-ext-"));
     const agentDir = join(cwd, "agent");
     const capturePath = join(cwd, "captured-prompt.txt");
     const probeExt = join(cwd, "probe.ts");
@@ -99,7 +99,7 @@ describe("pi-rune host extension", () => {
       await settled.promise;
 
       const rendered = await readFile(capturePath, "utf8");
-      expect(rendered).toContain("<pi_rune>");
+      expect(rendered).toContain("<daisy_bloom>");
       expect(rendered).toContain("```mermaid");
       expect(rendered).toContain("USER_APPEND_MARKER");
     } finally {

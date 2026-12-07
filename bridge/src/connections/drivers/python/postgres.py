@@ -3,7 +3,7 @@
 #   metadata-ingestion/src/datahub/ingestion/source/sql/postgres/source.py (BasePostgresConfig)
 #   metadata-ingestion/src/datahub/ingestion/source/sql/postgres/query.py (list_databases)
 #   datahub-web-react/src/app/ingestV2/source/builder/RecipeForm/postgres.ts (fields)
-# Modified for Pi Rune: a connection registry driver on psycopg 3, without DataHub's ingestion,
+# Modified for Daisy Bloom: a connection registry driver on psycopg 3, without DataHub's ingestion,
 # lineage, RDS IAM auth or emitters.
 """Postgres: `SqlDriver` with read-only pull transactions and the server's databases in `inspect`.
 

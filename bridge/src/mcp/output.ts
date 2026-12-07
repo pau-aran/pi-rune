@@ -38,7 +38,7 @@ export function shapeText(text: string): string {
     text = text.slice(0, MAX_CHARS);
   }
   if (notes.length === 0) return text;
-  return `${text}\n\n[Result truncated by Pi Rune. ${notes.join(" ")} Add LIMIT, select fewer columns or aggregate to see the rest.]`;
+  return `${text}\n\n[Result truncated by Daisy Bloom. ${notes.join(" ")} Add LIMIT, select fewer columns or aggregate to see the rest.]`;
 }
 
 // The longest array over MAX_ROWS within four levels, cut in place; returns its original length.

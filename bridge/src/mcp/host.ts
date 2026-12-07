@@ -71,7 +71,7 @@ export function createMcpHost(events: Pick<EventBus, "publish">, file: string) {
     const credential = credentials[name];
     try {
       if (!credential) throw new AuthError("Not signed in.");
-      const client = new Client({ name: "pi-rune", version: "1" });
+      const client = new Client({ name: "daisy-bloom", version: "1" });
       const transport = new StreamableHTTPClientTransport(new URL(credential.url), { fetch: (input, init) => authorizedFetch(name, input, init) });
       clients.set(`${name}#${attempt}`, { attempt, client });
       await client.connect(transport);

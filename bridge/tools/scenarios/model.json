@@ -1,7 +1,7 @@
 [
   {"t": 3, "key": "project", "wait_s": 10},
   {"t": 4, "key": "psw-+add", "wait_s": 5},
-  {"t": 5, "type": "file-dialog", "path": "/tmp/pi-rune-oracle/scratch"},
+  {"t": 5, "type": "file-dialog", "path": "/tmp/daisy-bloom-oracle/scratch"},
   {"t": 8, "type": "mark", "name": "model"},
   {"t": 8, "key": "model", "wait_s": 10},
   {"t": 9, "key": "option-opencode:deepseek-v4.1-flash-free", "wait_s": 5},

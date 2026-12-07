@@ -22,7 +22,7 @@ afterEach(async () => {
 
 describe("local fs", () => {
   test("lists root and subdirectories with POSIX paths and trailing slashes on dirs", async () => {
-    const root = await makeTempDir("pi-rune-fs-list-");
+    const root = await makeTempDir("daisy-bloom-fs-list-");
     await mkdir(join(root, "src"));
     await mkdir(join(root, ".git"));
     await writeFile(join(root, "README.md"), "# hi\n");
@@ -48,8 +48,8 @@ describe("local fs", () => {
   });
 
   test("reads files inside root and rejects traversal and symlink escapes", async () => {
-    const root = await makeTempDir("pi-rune-fs-root-");
-    const outside = await makeTempDir("pi-rune-fs-outside-");
+    const root = await makeTempDir("daisy-bloom-fs-root-");
+    const outside = await makeTempDir("daisy-bloom-fs-outside-");
     await writeFile(join(root, "hello.txt"), "hello world");
     await writeFile(join(root, "..dots.txt"), "leading dots allowed");
     await writeFile(join(outside, "secret.txt"), "top secret");
@@ -94,7 +94,7 @@ describe("local fs", () => {
   });
 
   test("finds files matching query while skipping .git and respecting type and limit", async () => {
-    const root = await makeTempDir("pi-rune-fs-find-");
+    const root = await makeTempDir("daisy-bloom-fs-find-");
     await mkdir(join(root, ".git"));
     await mkdir(join(root, "src", "utils"), { recursive: true });
     await writeFile(join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
@@ -120,7 +120,7 @@ describe("local fs", () => {
   });
 
   test("FileWatcher emits filesystem.changed with location when a watched file changes", async () => {
-    const root = await makeTempDir("pi-rune-fs-watch-");
+    const root = await makeTempDir("daisy-bloom-fs-watch-");
     const file = join(root, "calc.py");
     await writeFile(file, "x = 1\n");
 

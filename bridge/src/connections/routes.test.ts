@@ -23,15 +23,15 @@ const catalog: Catalog = {
 };
 
 async function start(answer = false) {
-  const root = await mkdtemp(join(tmpdir(), "pi-rune-connections-test-"));
+  const root = await mkdtemp(join(tmpdir(), "daisy-bloom-connections-test-"));
   const state = join(root, "state");
   const cwd = join(root, "repo");
-  await mkdir(join(cwd, ".pi-rune"), { recursive: true });
+  await mkdir(join(cwd, ".daisy-bloom"), { recursive: true });
   await mkdir(state, { recursive: true });
   await writeFile(join(state, "connections.json"), JSON.stringify({ connections: [
     { id: "pg", platform: "postgres", env: "prod", config: { host: "db" } },
   ] }));
-  await writeFile(join(cwd, ".pi-rune", "connections.json"), JSON.stringify({ connections: [
+  await writeFile(join(cwd, ".daisy-bloom", "connections.json"), JSON.stringify({ connections: [
     { id: "ro", platform: "postgres", policy: "full" },
   ] }));
   const asked: Array<Parameters<Approval["ask"]>[0]> = [];
@@ -47,9 +47,9 @@ async function start(answer = false) {
   });
   cleanups.push(() => rm(root, { recursive: true, force: true }), () => server.stop(true), () => connections.close());
   const sessionID = "ses_connections_test";
-  const headers = { authorization: `Bearer ${connections.agentEnv(sessionID).PI_RUNE_CONNECTIONS_TOKEN}`, "x-pi-rune-session": sessionID };
+  const headers = { authorization: `Bearer ${connections.agentEnv(sessionID).DAISY_BLOOM_CONNECTIONS_TOKEN}`, "x-daisy-bloom-session": sessionID };
   const post = async <T>(path: string, body: unknown, as = headers) => {
-    const response = await fetch(`${server.url.origin}/pi-rune/connections/${path}`, { method: "POST", headers: as, body: JSON.stringify(body) });
+    const response = await fetch(`${server.url.origin}/daisy-bloom/connections/${path}`, { method: "POST", headers: as, body: JSON.stringify(body) });
     return { status: response.status, body: (await response.json()) as T };
   };
   return { state, cwd, post, connections, asked };
@@ -57,9 +57,9 @@ async function start(answer = false) {
 
 test("agent routes need the session's token", async () => {
   const { cwd, post, connections } = await start();
-  const forged = { authorization: `Bearer ${connections.agentEnv("ses_other").PI_RUNE_CONNECTIONS_TOKEN}`, "x-pi-rune-session": "ses_connections_test" };
+  const forged = { authorization: `Bearer ${connections.agentEnv("ses_other").DAISY_BLOOM_CONNECTIONS_TOKEN}`, "x-daisy-bloom-session": "ses_connections_test" };
   expect((await post("list", { cwd }, forged)).status).toBe(401);
-  expect(connections.isAgentRequest(new URL("http://x/pi-rune/connections/list"))).toBe(true);
+  expect(connections.isAgentRequest(new URL("http://x/daisy-bloom/connections/list"))).toBe(true);
 });
 
 test("list shows connections without their config; run reaches the driver", async () => {
@@ -83,7 +83,7 @@ test("a confirm-writes push asks the person, then runs what was shown once appro
   expect(asked[0]!.message).toContain("DELETE FROM t");
   expect(asked[0]!.message).toContain("plan");
   expect(await readFile(auditFile(state), "utf8")).toContain('"connection":"pg"');
-  expect(connections.routes.map(({ pattern }) => pattern.pathname)).not.toContain("/pi-rune/connections/confirm");
+  expect(connections.routes.map(({ pattern }) => pattern.pathname)).not.toContain("/daisy-bloom/connections/confirm");
 });
 
 test("a declined push writes nothing; read-only denies without asking", async () => {

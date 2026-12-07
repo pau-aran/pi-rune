@@ -39,7 +39,7 @@ export type RunContext = DriverContext & { stateDirectory?: string; catalog?: Ca
 
 export async function runDriver(connection: Connection, op: Operation, args: Record<string, unknown>, context: RunContext): Promise<DriverResult> {
   const spec = (context.catalog ?? CATALOG)[connection.platform];
-  if (!spec) return { ok: false, error: `Pi Rune has no ${connection.platform} driver yet.` };
+  if (!spec) return { ok: false, error: `Daisy Bloom has no ${connection.platform} driver yet.` };
   const expanded = expandConfig(connection.config, context.env);
   if (!expanded.ok) return { ok: false, error: `${connection.id}: environment variables not set: ${expanded.missing.join(", ")}` };
   const problems = validateConfig(spec, expanded.config);

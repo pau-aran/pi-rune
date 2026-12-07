@@ -1,6 +1,6 @@
 [
   {"t": 3, "key": "project", "wait_s": 10},
   {"t": 4, "key": "psw-+add", "wait_s": 5},
-  {"t": 5, "type": "file-dialog", "path": "/tmp/pi-rune-oracle/fresh"},
+  {"t": 5, "type": "file-dialog", "path": "/tmp/daisy-bloom-oracle/fresh"},
   {"t": 15, "type": "mark", "name": "end"}
 ]

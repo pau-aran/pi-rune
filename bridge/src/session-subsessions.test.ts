@@ -118,7 +118,7 @@ describe("session lifecycle state machine", () => {
 
 describe("child sessions, parentID persistence, and control routes", () => {
   test("creates children (including in another folder), persists parentID across bridge restarts, and filters lists", async () => {
-    const root = mkdtempSync(join(tmpdir(), "pi-rune-subsessions-"));
+    const root = mkdtempSync(join(tmpdir(), "daisy-bloom-subsessions-"));
     const stateDirectory = join(root, "state");
     const sessionDir = join(root, "pi-sessions");
     const parentDir = join(root, "proj-a");
@@ -127,9 +127,9 @@ describe("child sessions, parentID persistence, and control routes", () => {
     mkdirSync(parentDir, { recursive: true });
     mkdirSync(childDir, { recursive: true });
 
-    const prevBin = process.env.PI_RUNE_PI_BIN;
+    const prevBin = process.env.DAISY_BLOOM_PI_BIN;
     const prevSessionDir = process.env.PI_CODING_AGENT_SESSION_DIR;
-    process.env.PI_RUNE_PI_BIN = FAKE_PI_BIN;
+    process.env.DAISY_BLOOM_PI_BIN = FAKE_PI_BIN;
     process.env.PI_CODING_AGENT_SESSION_DIR = sessionDir;
 
     let server1 = startBridgeServer({ hostname: "127.0.0.1", port: 0, version: "test", stateDirectory });
@@ -258,8 +258,8 @@ describe("child sessions, parentID persistence, and control routes", () => {
       await sse.close().catch(() => {});
       await server1.close().catch(() => {});
       await server2?.close().catch(() => {});
-      if (prevBin === undefined) delete process.env.PI_RUNE_PI_BIN;
-      else process.env.PI_RUNE_PI_BIN = prevBin;
+      if (prevBin === undefined) delete process.env.DAISY_BLOOM_PI_BIN;
+      else process.env.DAISY_BLOOM_PI_BIN = prevBin;
       if (prevSessionDir === undefined) delete process.env.PI_CODING_AGENT_SESSION_DIR;
       else process.env.PI_CODING_AGENT_SESSION_DIR = prevSessionDir;
       rmSync(root, { recursive: true, force: true });
@@ -267,7 +267,7 @@ describe("child sessions, parentID persistence, and control routes", () => {
   });
 
   test("reports blocked status on pending extension UI forms and wakes wait on transitions", async () => {
-    const root = mkdtempSync(join(tmpdir(), "pi-rune-blocked-"));
+    const root = mkdtempSync(join(tmpdir(), "daisy-bloom-blocked-"));
     const sessionDir = join(root, "sessions");
     const workDir = join(root, "work");
     mkdirSync(sessionDir, { recursive: true });
@@ -313,9 +313,9 @@ rl.on("line", (line) => {
 `);
     chmodSync(formPi, 0o755);
 
-    const prevBin = process.env.PI_RUNE_PI_BIN;
+    const prevBin = process.env.DAISY_BLOOM_PI_BIN;
     const prevSessionDir = process.env.PI_CODING_AGENT_SESSION_DIR;
-    process.env.PI_RUNE_PI_BIN = formPi;
+    process.env.DAISY_BLOOM_PI_BIN = formPi;
     process.env.PI_CODING_AGENT_SESSION_DIR = sessionDir;
 
     const server = startBridgeServer({ hostname: "127.0.0.1", port: 0, version: "test" });
@@ -358,8 +358,8 @@ rl.on("line", (line) => {
       expect(waited).toMatchObject({ ok: true, status: "done", outcome: "succeeded" });
     } finally {
       await server.close();
-      if (prevBin === undefined) delete process.env.PI_RUNE_PI_BIN;
-      else process.env.PI_RUNE_PI_BIN = prevBin;
+      if (prevBin === undefined) delete process.env.DAISY_BLOOM_PI_BIN;
+      else process.env.DAISY_BLOOM_PI_BIN = prevBin;
       if (prevSessionDir === undefined) delete process.env.PI_CODING_AGENT_SESSION_DIR;
       else process.env.PI_CODING_AGENT_SESSION_DIR = prevSessionDir;
       rmSync(root, { recursive: true, force: true });

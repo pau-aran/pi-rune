@@ -32,7 +32,7 @@ async function call(op: string, args: Record<string, unknown>, cwd: string) {
 }
 
 test.skipIf(!python)("a Python driver answers in the envelope, with strict JSON and its errors as messages", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-python-driver-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-python-driver-"));
   try {
     expect(await call("test", {}, cwd)).toEqual({ ok: true, data: { connection: "fake-dev", nan: "nan", big: 10 ** 30 } });
     expect(await call("push", {}, cwd)).toEqual({ ok: false, error: "no writes here" });
@@ -44,7 +44,7 @@ test.skipIf(!python)("a Python driver answers in the envelope, with strict JSON 
 });
 
 test.skipIf(!python)("a small pull answers inline; a large one or an output_file spills to the workspace", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-python-driver-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-python-driver-"));
   try {
     expect(await call("pull", { rows: 2 }, cwd)).toEqual({
       ok: true,

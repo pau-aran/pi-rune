@@ -1,7 +1,7 @@
 [
   {"t": 3, "key": "project", "wait_s": 10},
   {"t": 4, "key": "psw-+add", "wait_s": 5},
-  {"t": 5, "type": "file-dialog", "path": "/tmp/pi-rune-oracle/scratch"},
+  {"t": 5, "type": "file-dialog", "path": "/tmp/daisy-bloom-oracle/scratch"},
   {"t": 8, "key": "side-toggle", "wait_s": 5},
   {"t": 10, "type": "mark", "name": "files"},
   {"t": 10, "key": "side-launch-file-open", "wait_s": 5},

@@ -31,12 +31,13 @@ const EVICTION_GRACE_MS = 1_000;
 
 function parsePositiveIntEnv(
   env: NodeJS.ProcessEnv,
-  name: "PI_RUNE_MAX_PROCESSES" | "PI_RUNE_IDLE_MS",
+  name: string,
+  legacyName: string,
   fallback: number,
   max: number,
   expected: string,
 ): number {
-  const raw = env[name];
+  const raw = env[name] ?? env[legacyName];
   if (raw === undefined) return fallback;
   const trimmed = raw.trim();
   const value = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
@@ -51,10 +52,10 @@ export class PiProcessPool {
   /** The session index using the same storage precedence as this pool. */
   readonly sessions: PiSessionIndex;
 
-  /** Effective live-process cap after constructor options and PI_RUNE_MAX_PROCESSES. */
+  /** Effective live-process cap after constructor options and DAISY_BLOOM_MAX_PROCESSES. */
   readonly maxProcesses: number;
 
-  /** Effective idle eviction delay (ms) after constructor options and PI_RUNE_IDLE_MS. */
+  /** Effective idle eviction delay (ms) after constructor options and DAISY_BLOOM_IDLE_MS. */
   readonly idleMs: number;
 
   #live = new Map<string, LiveSession>();
@@ -67,6 +68,7 @@ export class PiProcessPool {
     const env = options.env ?? process.env;
     this.maxProcesses = options.maxProcesses ?? parsePositiveIntEnv(
       env,
+      "DAISY_BLOOM_MAX_PROCESSES",
       "PI_RUNE_MAX_PROCESSES",
       DEFAULT_MAX_PROCESSES,
       Number.MAX_SAFE_INTEGER,
@@ -74,6 +76,7 @@ export class PiProcessPool {
     );
     this.idleMs = options.idleMs ?? parsePositiveIntEnv(
       env,
+      "DAISY_BLOOM_IDLE_MS",
       "PI_RUNE_IDLE_MS",
       DEFAULT_IDLE_MS,
       MAX_TIMER_MS,

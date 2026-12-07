@@ -54,9 +54,10 @@ export function stepPiDownload(state: PiDownloadState, event: PiDownloadEvent): 
 
 let state: PiDownloadState = { type: "off" };
 
-/** The `pi` to run: `PI_RUNE_PI_BIN`, the user's own Pi, else the copy the bridge downloaded. */
+/** The `pi` to run: `DAISY_BLOOM_PI_BIN`, the user's own Pi, else the copy the bridge downloaded. */
 export function piBin(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.PI_RUNE_PI_BIN) return env.PI_RUNE_PI_BIN;
+  const override = env.DAISY_BLOOM_PI_BIN ?? env.PI_RUNE_PI_BIN;
+  if (override) return override;
   const own = ownPi(env);
   if (own) return own;
   return state.type === "off" ? "pi" : state.copy?.bin ?? "pi";
@@ -71,7 +72,8 @@ export function piMissingMessage(): string | undefined {
 
 /** Without a Pi of the user's own, use the downloaded copy and bring it to Pi's latest release; `onAvailable` runs once a new copy is in place. */
 export function startPiDownload(stateDirectory: string, onAvailable: () => void): void {
-  if (process.env.PI_RUNE_PI_BIN || ownPi(process.env)) return;
+  const override = process.env.DAISY_BLOOM_PI_BIN ?? process.env.PI_RUNE_PI_BIN;
+  if (override || ownPi(process.env)) return;
   const root = join(stateDirectory, "pi");
 
   function dispatch(event: PiDownloadEvent) {

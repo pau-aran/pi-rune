@@ -27,7 +27,7 @@ function encodeFrame(cols: number, rows: number, input?: string): Uint8Array {
 
 describe("PersistentPtyManager", () => {
   test("creates a PTY, streams framed WebSocket input/output, resizes, renames, and deletes", async () => {
-    const cwd = await realpath(await mkdtemp(join(tmpdir(), "pi-rune-pty-")));
+    const cwd = await realpath(await mkdtemp(join(tmpdir(), "daisy-bloom-pty-")));
     cleanups.push(() => rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
     const bus = new EventBus();
@@ -116,11 +116,11 @@ describe("PersistentPtyManager", () => {
     ws.send(encodeFrame(100, 30));
     await waitUntil(() => jsonFrames.some((f) => f.type === "resized" && f.cols === 100 && f.rows === 30));
 
-    ws.send(encodeFrame(100, 30, "echo PI_RUNE_PTY_OK\n"));
-    await waitUntil(() => outputText.includes("PI_RUNE_PTY_OK"));
+    ws.send(encodeFrame(100, 30, "echo DAISY_BLOOM_PTY_OK\n"));
+    await waitUntil(() => outputText.includes("DAISY_BLOOM_PTY_OK"));
 
     const snap = manager.snapshot(info.id);
-    expect(snap?.text).toContain("PI_RUNE_PTY_OK");
+    expect(snap?.text).toContain("DAISY_BLOOM_PTY_OK");
     expect(snap?.info.output.tail).toBeGreaterThan(0);
 
     // Rename

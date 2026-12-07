@@ -69,7 +69,7 @@ describe("stepGate", () => {
 
 describe("gatedPush", () => {
   test("runs the dry run, asks with the exact payload, executes and writes a redacted audit record", async () => {
-    const state = await mkdtemp(join(tmpdir(), "pi-rune-policy-test-"));
+    const state = await mkdtemp(join(tmpdir(), "daisy-bloom-policy-test-"));
     try {
       const calls: DriverRequest[] = [];
       const catalog: Catalog = {

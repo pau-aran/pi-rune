@@ -3,7 +3,7 @@
 #   metadata-ingestion/src/datahub/ingestion/source/aws/aws_common.py (AwsConnectionConfig.get_session, assume_role)
 #   metadata-ingestion/src/datahub/ingestion/source/s3/s3_probe.py (bucket listing)
 #   metadata-ingestion/src/datahub/ingestion/source/s3/config.py (aws_config fields)
-# Modified for Pi Rune: a connection registry driver on boto3, without DataHub's path specs,
+# Modified for Daisy Bloom: a connection registry driver on boto3, without DataHub's path specs,
 # probe framework, profiling, environment detection, emitters or telemetry.
 """S3: buckets, prefixes and objects with the engineer's own AWS credentials.
 
@@ -20,7 +20,7 @@ An object is `s3://bucket/key`; without the scheme it is a key of `bucket`, or `
 - `inspect`: no target lists buckets (or the default bucket's top level); a bucket or prefix lists
   its prefixes and objects; an object describes it, with the schema of a Parquet object.
 - `pull`: `resource` an object. Parquet and CSV objects answer `limit` rows like a SQL pull; any
-  other object up to `max_download_bytes` downloads to `output_file` or `.pi-rune/data/`, with a
+  other object up to `max_download_bytes` downloads to `output_file` or `.daisy-bloom/data/`, with a
   text preview. Every read is a ranged GET pinned to the version (or ETag) `head_object` saw and
   counted against `max_download_bytes`; a failed download leaves no file.
 - `push`: `put_object` `{ key, file | content, content_type? }` (`file` a workspace path),
@@ -67,7 +67,7 @@ def assume_roles(session: boto3.Session, roles: Any, region: Optional[str]) -> b
         role_args = {"RoleArn": role} if isinstance(role, str) else dict(role)
         if not role_args.get("RoleArn"):
             raise DriverError("config.aws_role needs a role ARN or { RoleArn, ... }")
-        role_args.setdefault("RoleSessionName", "pi-rune")
+        role_args.setdefault("RoleSessionName", "daisy-bloom")
         credentials = session.client("sts", region_name=region).assume_role(**role_args)["Credentials"]
         session = boto3.Session(
             aws_access_key_id=credentials["AccessKeyId"],

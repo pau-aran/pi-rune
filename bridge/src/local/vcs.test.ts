@@ -15,7 +15,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 async function makeRepoWithChanges(): Promise<string> {
-  const dir = await makeTempDir("pi-rune-vcs-");
+  const dir = await makeTempDir("daisy-bloom-vcs-");
   await runGit(dir, ["init", "-b", "main"]);
   await writeFile(join(dir, "calc.py"), "def add(a, b):\n    return a + b\n");
   await writeFile(join(dir, "keep.txt"), "old\n");
@@ -40,7 +40,7 @@ afterEach(async () => {
 
 describe("local vcs and shell", () => {
   test("returns empty branch outside git and git info inside a repo", async () => {
-    const plain = await makeTempDir("pi-rune-vcs-plain-");
+    const plain = await makeTempDir("daisy-bloom-vcs-plain-");
     expect(await getVcsInfo(plain)).toEqual({ branch: {} });
     expect(await getVcsStatus(plain)).toEqual([]);
     expect(await getVcsBranches(plain)).toEqual([]);

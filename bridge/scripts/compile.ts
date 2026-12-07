@@ -15,7 +15,7 @@ function main() {
   }
 
   const isWindows = parsed.target ? parsed.target.includes("windows") : process.platform === "win32";
-  const defaultOutfile = join(bridgeDir, "dist", isWindows ? "pi-rune-bridge.exe" : "pi-rune-bridge");
+  const defaultOutfile = join(bridgeDir, "dist", isWindows ? "daisy-bloom-bridge.exe" : "daisy-bloom-bridge");
   const outfile = parsed.outfile ? resolve(parsed.outfile) : defaultOutfile;
   const entry = join(bridgeDir, "src", "index.ts");
   const version = resolveVersion();
@@ -29,7 +29,7 @@ function main() {
     "--no-compile-autoload-dotenv",
     "--no-compile-autoload-bunfig",
     "--define",
-    `__PI_RUNE_BRIDGE_VERSION__=${JSON.stringify(version)}`,
+    `__DAISY_BLOOM_BRIDGE_VERSION__=${JSON.stringify(version)}`,
   ];
   if (parsed.target) command.push("--target", parsed.target);
   command.push("--outfile", outfile, entry);
@@ -44,7 +44,7 @@ function main() {
   }
 
   const size = statSync(outfile).size;
-  console.error(`pi-rune-bridge: compiled ${outfile} (${version}, ${size} bytes)`);
+  console.error(`daisy-bloom-bridge: compiled ${outfile} (${version}, ${size} bytes)`);
 }
 
 function parseCliArgs(args: string[]): { target?: string; outfile?: string } | undefined {

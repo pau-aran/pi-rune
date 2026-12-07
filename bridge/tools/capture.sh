@@ -7,7 +7,7 @@ set -euo pipefail
 name="$1"; shift
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(dirname "$here")"
-root="${ORACLE_ROOT:-/tmp/pi-rune-oracle}"
+root="${ORACLE_ROOT:-/tmp/daisy-bloom-oracle}"
 rune="${RUNE_BIN:-$(dirname "$repo")/target/dev-fast/opencode-desktop}"
 out="$repo/contract/capture/$name.jsonl"
 mkdir -p "$root/logs" "$root/shots"

@@ -22,7 +22,7 @@ describe("declined routes", () => {
     const errorSpy = spyOn(console, "error");
     cleanups.push(() => errorSpy.mockRestore());
 
-    const dir = resolve("/tmp/pi-rune-declined-test");
+    const dir = resolve("/tmp/daisy-bloom-declined-test");
     const loc = `location%5Bdirectory%5D=${encodeURIComponent(dir)}`;
 
     const flag = await fetch(`${base}/api/experimental/flag?${loc}`);

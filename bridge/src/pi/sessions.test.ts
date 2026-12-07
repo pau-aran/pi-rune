@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { PiSessionIndex } from "./sessions";
 
 test("lists Pi JSONL metadata and only refreshes a file after its mtime or size changes", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-index-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-index-"));
   const file = join(cwd, "session.jsonl");
   const parentSession = join(cwd, "parent.jsonl");
   const mtime = new Date("2026-03-01T12:00:00Z");
@@ -45,7 +45,7 @@ test("lists Pi JSONL metadata and only refreshes a file after its mtime or size 
 });
 
 test("resolves Pi session storage from the CLI, environment, project settings, global settings, or default bucket", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-index-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-index-"));
   const agentDir = join(cwd, "agent");
   const projectSettings = join(cwd, ".pi", "settings.json");
   const globalSettings = join(agentDir, "settings.json");

@@ -20,7 +20,7 @@ const PNG = Buffer.from("89504e470d0a1a0a", "hex").toString("base64");
 /** The bridge's browser routes and event stream, served alone, with the agent's credentials. */
 async function startBrowser() {
   const events = new EventBus();
-  const state = await mkdtemp(join(tmpdir(), "pi-rune-browser-test-"));
+  const state = await mkdtemp(join(tmpdir(), "daisy-bloom-browser-test-"));
   const browser = createBrowser(events, state);
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -38,7 +38,7 @@ async function startBrowser() {
   cleanups.push(() => rm(state, { recursive: true, force: true }), () => server.stop(true), () => browser.close());
   const base = server.url.origin;
   const sessionID = "ses_browser_test";
-  const agentHeaders = { authorization: `Bearer ${browser.agentEnv(sessionID).PI_RUNE_BROWSER_TOKEN}`, "x-pi-rune-session": sessionID };
+  const agentHeaders = { authorization: `Bearer ${browser.agentEnv(sessionID).DAISY_BLOOM_BROWSER_TOKEN}`, "x-daisy-bloom-session": sessionID };
   return { base, sessionID, state, agentHeaders };
 }
 
@@ -103,7 +103,7 @@ async function attachDesktop(base: string, sessionID: string, connectionID = "co
 }
 
 function callTool(base: string, headers: Record<string, string>, tool: string, input: unknown) {
-  return fetch(`${base}/pi-rune/browser/call`, {
+  return fetch(`${base}/daisy-bloom/browser/call`, {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
     body: JSON.stringify({ tool, input, cwd: tmpdir() }),
@@ -132,7 +132,7 @@ describe("experimental.browser RPCs", () => {
   test("a tool call runs on the attached desktop and returns its result", async () => {
     const { base, sessionID, agentHeaders } = await startBrowser();
     const desktop = await attachDesktop(base, sessionID);
-    expect(await (await fetch(`${base}/pi-rune/browser/status`, { headers: agentHeaders })).json()).toEqual({ attached: true });
+    expect(await (await fetch(`${base}/daisy-bloom/browser/status`, { headers: agentHeaders })).json()).toEqual({ attached: true });
 
     const reply = callTool(base, agentHeaders, "browser_click", { tabID: TAB.id, ref: "@e2" });
     const announced = await desktop.stream.next("command");
@@ -189,10 +189,10 @@ describe("experimental.browser RPCs", () => {
     const answer = await reply;
     expect(answer.isError).toBe(true);
     expect(answer.content[0]!.text).toContain("[browser.disconnected] The desktop app disconnected while this action ran");
-    expect(await (await fetch(`${base}/pi-rune/browser/status`, { headers: agentHeaders })).json()).toEqual({ attached: false });
+    expect(await (await fetch(`${base}/daisy-bloom/browser/status`, { headers: agentHeaders })).json()).toEqual({ attached: false });
     const after = await callTool(base, agentHeaders, "browser_tabs_open", { url: "example.com" });
     expect(after.isError).toBe(true);
-    expect(after.content[0]!.text).toContain("Open a browser tab in this session in Pi Rune first");
+    expect(after.content[0]!.text).toContain("Open a browser tab in this session in Daisy Bloom first");
   });
 
   test("another window's attach answers the first one's held attach with replaced", async () => {
@@ -214,11 +214,11 @@ describe("experimental.browser RPCs", () => {
 
   test("the agent routes list the tools and refuse a wrong token", async () => {
     const { base, agentHeaders } = await startBrowser();
-    const { tools } = await (await fetch(`${base}/pi-rune/browser/tools`, { headers: agentHeaders })).json() as { tools: Array<{ name: string; description: string }> };
+    const { tools } = await (await fetch(`${base}/daisy-bloom/browser/tools`, { headers: agentHeaders })).json() as { tools: Array<{ name: string; description: string }> };
     expect(tools.length).toBe(44);
     expect(tools.map((tool) => tool.name)).toContain("browser_tabs_open");
     expect(tools.every((tool) => /^[a-z_]+$/.test(tool.name))).toBe(true);
-    const forged = await fetch(`${base}/pi-rune/browser/status`, { headers: { ...agentHeaders, "x-pi-rune-session": "ses_other" } });
+    const forged = await fetch(`${base}/daisy-bloom/browser/status`, { headers: { ...agentHeaders, "x-daisy-bloom-session": "ses_other" } });
     expect(forged.status).toBe(401);
   });
 });
@@ -252,7 +252,7 @@ describe("browser routes in the bridge", () => {
   test("the agent's calls skip the bridge password; the token decides", async () => {
     const server = startBridgeServer({ hostname: "127.0.0.1", port: 0, version: "test", password: "secret" });
     cleanups.push(() => server.stop(true));
-    const response = await fetch(`${server.url.origin}/pi-rune/browser/status`, { headers: { authorization: "Bearer 00", "x-pi-rune-session": "ses_1" } });
+    const response = await fetch(`${server.url.origin}/daisy-bloom/browser/status`, { headers: { authorization: "Bearer 00", "x-daisy-bloom-session": "ses_1" } });
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ message: "Invalid browser token" });
     expect(existsSync(join(import.meta.dir, "extension.ts"))).toBe(true);

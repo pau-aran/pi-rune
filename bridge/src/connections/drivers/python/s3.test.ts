@@ -6,13 +6,13 @@ import { gatedPush } from "../../policy";
 import { runDriver } from "../../runner";
 import type { Connection } from "../../types";
 
-// Runs against an S3-compatible server through uv when PI_RUNE_TEST_S3_ENDPOINT names one, e.g.
-// `uvx --from 'moto[server]' moto_server -p 59400` and PI_RUNE_TEST_S3_ENDPOINT=http://127.0.0.1:59400
-const endpoint = process.env.PI_RUNE_TEST_S3_ENDPOINT;
+// Runs against an S3-compatible server through uv when DAISY_BLOOM_TEST_S3_ENDPOINT names one, e.g.
+// `uvx --from 'moto[server]' moto_server -p 59400` and DAISY_BLOOM_TEST_S3_ENDPOINT=http://127.0.0.1:59400
+const endpoint = process.env.DAISY_BLOOM_TEST_S3_ENDPOINT ?? process.env.PI_RUNE_TEST_S3_ENDPOINT;
 
 test.skipIf(!endpoint || !Bun.which("uv"))("s3: inspect, pull a CSV sample and a download, and gated pushes", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-s3-"));
-  const bucket = `pi-rune-test-${process.pid}`;
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-s3-"));
+  const bucket = `daisy-bloom-test-${process.pid}`;
   const config = { aws_endpoint_url: endpoint, aws_region: "us-east-1", aws_access_key_id: "test", aws_secret_access_key: "test", bucket };
   const connection: Connection = { id: "lake", platform: "s3", env: "dev", policy: "confirm-writes", config };
   const context = { cwd, env: process.env, stateDirectory: join(cwd, "state") };
