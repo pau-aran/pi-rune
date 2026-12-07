@@ -661,7 +661,7 @@ fn followed(host: &dyn SubagentsHost) -> Vec<(String, String, bool)> {
         host_id, scope: scope.to_owned(), session: id.to_owned(), version,
         first_id: first_id.map(str::to_owned), len: t.messages.len(), calls: scan(0), last_used: tick,
     });
-    resolve(&cache.entries.last().map_or(&[][..], |e| e.calls.as_slice()))
+    resolve(cache.entries.last().map_or(&[][..], |e| e.calls.as_slice()))
 }
 
 /// Runs the reads and waits of the timeline consoles' followers.

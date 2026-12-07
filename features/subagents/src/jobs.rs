@@ -115,8 +115,11 @@ struct ScriptCallSession {
     last_used: u64,
 }
 
+// Window identity, server scope, and session ID.
+type ScriptCallCacheKey = ((u32, u32, u32), String, String);
+
 thread_local! {
-    static SCRIPT_CALLS: std::cell::RefCell<std::collections::HashMap<((u32, u32, u32), String, String), ScriptCallSession>> =
+    static SCRIPT_CALLS: std::cell::RefCell<std::collections::HashMap<ScriptCallCacheKey, ScriptCallSession>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
     static SCRIPT_LRU_TICK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
