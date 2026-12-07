@@ -1,6 +1,6 @@
-# Pi Rune
+# Daisy Bloom
 
-Pi Rune forks OpenCode (Rune) (`anomalyco/opencode-rune`) and drives Pi through `bridge/`. This repo houses the app (`apps/desktop`, `apps/web`, `apps/installer`) and the shared Rust crates (`crates/*`) that any Rune app can embed by git dependency.
+Daisy Bloom forks OpenCode (Rune) (`anomalyco/opencode-rune`) and drives Pi through `bridge/`. This repo houses the app (`apps/desktop`, `apps/web`, `apps/installer`) and the shared Rust crates (`crates/*`) that any Rune app can embed by git dependency.
 
 ## Layout (Progressive Disclosure)
 

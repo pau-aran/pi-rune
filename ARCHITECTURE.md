@@ -1,6 +1,6 @@
-# Pi Rune architecture
+# Daisy Bloom architecture
 
-Pi Rune uses **progressive disclosure** in its folder layout so contributors and agents can ship features without navigating core internals.
+Daisy Bloom uses **progressive disclosure** in its folder layout so contributors and agents can ship features without navigating core internals.
 
 ## 1. Progressive-Disclosure Layout
 
@@ -62,7 +62,7 @@ Shell kernel, UI foundation, headless runtime, platform utilities, and embeddabl
 | `crates/office-protocol` | `office-protocol` | Versioned binary-framed stdio protocol and metadata types shared by `opencode-feature-office` and `opencode-office-engine` |
 | `crates/office-preview` | `office-preview` | Read-only Word, Excel, and PowerPoint layout and Vello display-list engine over BetterOffice (standalone sidecar dependency of `apps/office-engine`, excluded from root workspace) |
 | `crates/opencode-code-view` | `opencode-code-view` | Virtualized syntax-highlighted code and diff viewers plus review, delimited table, and label-find data models (built on `opencode-ui`, zero `session-view` dependency) |
-| `crates/opencode-i18n` | `opencode-i18n` | Desktop message catalogs and Pi Rune strings with compile-time validated keys (`t!`, `plural!`, locale date/number formatting) |
+| `crates/opencode-i18n` | `opencode-i18n` | Desktop message catalogs and Daisy Bloom strings with compile-time validated keys (`t!`, `plural!`, locale date/number formatting) |
 | `crates/opencode-kernel` | `opencode-kernel` | Shell kernel registries (`StateSlots`/`Slot`, `OverlayStack`/`OverlayDispatcher`, `LifecycleScheduler`, `CommandRegistry`), shared host traits (`AppEnv`, `AppFeedback`, `AppOverlays`), and `Feature<S>` (`#![forbid(unsafe_code)]`) |
 | `crates/opencode-kit` | `opencode-kit` | Reusable OpenCode HTTP/SSE/WS client, local `service.json` discovery, general server primitives (`servers/{key,probe,fs,link,sync}`), and session/transcript model (free of app-specific concepts) |
 | `crates/opencode-platform` | `opencode-platform` | OS and WASM host utilities: `wall`, `telemetry`, `askpass`, `web_fetch`, `host` (`PlatformPaths`/`PlatformInfo`), and `storage` (`StoragePort`, zero `opencode-storage` dependency) (`#![forbid(unsafe_code)]`) |

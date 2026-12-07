@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Pi Rune incorporates the third-party software, fonts, dictionaries, and libraries listed below. Original copyright notices and license texts are reproduced verbatim for attribution and redistribution compliance.
+Daisy Bloom incorporates the third-party software, fonts, dictionaries, and libraries listed below. Original copyright notices and license texts are reproduced verbatim for attribution and redistribution compliance.
 
 ---
 
@@ -1529,7 +1529,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## 6. MPL-2.0 Rust Dependencies
 
-The following 14 crates in `Cargo.lock` are licensed under the **Mozilla Public License, Version 2.0** (`https://mozilla.org/MPL/2.0/`). Pi Rune uses these crates unmodified; their complete source code is publicly available at the upstream repositories below and on crates.io (`https://crates.io/crates/<name>/<version>`). In accordance with MPL-2.0 Section 3.2(a), any covered source code remains available under the terms of the MPL-2.0.
+The following 14 crates in `Cargo.lock` are licensed under the **Mozilla Public License, Version 2.0** (`https://mozilla.org/MPL/2.0/`). Daisy Bloom uses these crates unmodified; their complete source code is publicly available at the upstream repositories below and on crates.io (`https://crates.io/crates/<name>/<version>`). In accordance with MPL-2.0 Section 3.2(a), any covered source code remains available under the terms of the MPL-2.0.
 
 | Crate | Version | Source |
 | --- | --- | --- |
@@ -1568,7 +1568,7 @@ All remaining external Rust dependencies locked in `Cargo.lock` and `apps/browse
 ## 9. DataHub Connection Drivers (Apache License 2.0)
 
 - **DataHub** (`https://github.com/datahub-project/datahub`) — Apache License 2.0 (full text in section 3)
-  - Pi Rune adapts connection config fields, auth, connection and schema-query logic from DataHub's `metadata-ingestion/src/datahub/ingestion/source/` and `datahub-web-react/src/app/ingestV2/source/builder/RecipeForm/`. Each adapted file names its DataHub sources in its header and is marked "Modified for Pi Rune":
+  - Daisy Bloom adapts connection config fields, auth, connection and schema-query logic from DataHub's `metadata-ingestion/src/datahub/ingestion/source/` and `datahub-web-react/src/app/ingestV2/source/builder/RecipeForm/`. Each adapted file names its DataHub sources in its header and is marked "Modified for Daisy Bloom":
     - `bridge/src/connections/catalog.ts`
     - `bridge/src/connections/drivers/python/sql_base.py`
     - `bridge/src/connections/drivers/python/postgres.py`
