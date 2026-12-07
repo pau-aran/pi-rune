@@ -79,7 +79,7 @@ describe("CatalogStore", () => {
   });
 
   test("discovers custom Pi providers before login and matches `pi --list-models`", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "pi-rune-models-"));
+    const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-models-"));
     const env = { ...process.env, PI_CODING_AGENT_DIR: cwd };
     const provider = { api: "openai-completions", baseUrl: "http://127.0.0.1:1/v1" };
     try {
@@ -89,7 +89,7 @@ describe("CatalogStore", () => {
         "rune-account": { baseUrl: provider.baseUrl, oauth: "radius" },
       };
       await writeFile(join(cwd, "models.json"), `{\n// Pi accepts comments and trailing commas\n"providers": ${JSON.stringify(providers)},\n}`);
-      const resolved = resolvePiCommand(process.env.PI_RUNE_PI_BIN ?? "pi", cwd, env, ["--offline", "--list-models"]);
+      const resolved = resolvePiCommand(process.env.DAISY_BLOOM_PI_BIN ?? "pi", cwd, env, ["--offline", "--list-models"]);
       const cli = Bun.spawn([resolved.command, ...resolved.args], { cwd, env, stdout: "pipe", stderr: "ignore" });
       const [stdout, exitCode, snapshot] = await Promise.all([
         new Response(cli.stdout).text(),

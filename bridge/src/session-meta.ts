@@ -79,7 +79,7 @@ export class SessionMetadataStore {
       this.database.run(sql, params);
     } catch (error) {
       if (!(error instanceof SQLiteError && error.code?.startsWith("SQLITE_BUSY"))) throw error;
-      console.error(`Pi Rune sessions database is busy; ${label} not saved`);
+      console.error(`Daisy Bloom sessions database is busy; ${label} not saved`);
     }
   }
 }

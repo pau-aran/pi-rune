@@ -3,7 +3,7 @@
 #   metadata-ingestion/src/datahub/ingestion/source/dbt/dbt_core.py (DBTCoreConfig paths, DBTRunResult, load_run_results)
 #   metadata-ingestion/src/datahub/ingestion/source/dbt/dbt_common.py (node naming)
 #   metadata-ingestion/src/datahub/ingestion/source/dbt/dbt_artifacts.py (artifact loading)
-# Modified for Pi Rune: a connection registry driver on the engineer's local `dbt` CLI and its
+# Modified for Daisy Bloom: a connection registry driver on the engineer's local `dbt` CLI and its
 # `target/` artifacts, without DataHub's entity model, dbt Cloud, lineage, emitters or telemetry.
 """dbt: a local dbt Core project, through its `dbt` CLI and `target/` artifacts.
 

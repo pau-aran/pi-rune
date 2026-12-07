@@ -15,9 +15,9 @@ async function waitForRegistration(file: string, proc: Bun.Subprocess) {
 }
 
 test("compiled standalone bridge handles --version, managed serve, sqlite WAL, and PTY", async () => {
-  const work = await mkdtemp(join(tmpdir(), "pi-rune-compile-test-"));
+  const work = await mkdtemp(join(tmpdir(), "daisy-bloom-compile-test-"));
   const state = join(work, "state");
-  const binName = process.platform === "win32" ? "pi-rune-bridge.exe" : "pi-rune-bridge";
+  const binName = process.platform === "win32" ? "daisy-bloom-bridge.exe" : "daisy-bloom-bridge";
   const outfile = join(work, binName);
   const version = "1.2.3-compile-test";
   try {
@@ -72,7 +72,7 @@ test("compiled standalone bridge handles --version, managed serve, sqlite WAL, a
         { headers, signal: AbortSignal.timeout(2000) },
       );
       expect(locRes.status).toBe(200);
-      expect(await Bun.file(join(state, "pi-rune", "projects.sqlite")).exists()).toBe(true);
+      expect(await Bun.file(join(state, "daisy-bloom", "projects.sqlite")).exists()).toBe(true);
 
       // Exercise Bun.Terminal PTY creation and cleanup under --compile
       const ptyRes = await fetch(

@@ -49,7 +49,7 @@ const THINKING_LEVEL_SET = new Set<string>(THINKING_LEVELS);
 
 // Rune lists a model with no release date (0) by default, and hides one released over six months
 // ago until a search or Settings › Models shows it (crates/session-view/src/pickers/mod.rs
-// `shown_models`, after packages/app/src/providers/models.tsx `visible`). Pi Rune: models outside
+// `shown_models`, after packages/app/src/providers/models.tsx `visible`). Daisy Bloom: models outside
 // Pi's scope get this oldest date so Pi's scoped models are the picker's defaults; Rune's own
 // Manage models switches still win, as they do over the server's defaults.
 const OUT_OF_SCOPE_RELEASE = 1;

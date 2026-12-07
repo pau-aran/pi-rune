@@ -157,11 +157,11 @@ function parseUrl(input: unknown): URL | undefined {
 }
 
 /**
- * `PI_RUNE_MCP_DEV_ORIGIN` sends every catalog server (MCP and OAuth) to a local stand-in, keeping
+ * `DAISY_BLOOM_MCP_DEV_ORIGIN` sends every catalog server (MCP and OAuth) to a local stand-in, keeping
  * paths. Only a bridge run from source honours it; a compiled bridge ignores it.
  */
 export function devUrl(href: string): string {
-  const origin = process.env.PI_RUNE_MCP_DEV_ORIGIN;
+  const origin = process.env.DAISY_BLOOM_MCP_DEV_ORIGIN ?? process.env.PI_RUNE_MCP_DEV_ORIGIN;
   if (!origin || import.meta.dir.includes("$bunfs") || import.meta.dir.includes("~BUN")) return href;
   const url = new URL(href);
   const dev = new URL(origin);

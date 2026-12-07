@@ -6,14 +6,14 @@ import { gatedPush } from "../../policy";
 import { runDriver } from "../../runner";
 import type { Connection } from "../../types";
 
-// Runs against a real Postgres through uv when PI_RUNE_TEST_POSTGRES_URL names one, e.g.
+// Runs against a real Postgres through uv when DAISY_BLOOM_TEST_POSTGRES_URL names one, e.g.
 // `docker run -d -e POSTGRES_PASSWORD=pw -p 55432:5432 postgres:16-alpine` and
-// PI_RUNE_TEST_POSTGRES_URL=postgresql+psycopg://postgres:pw@127.0.0.1:55432/postgres
-const url = process.env.PI_RUNE_TEST_POSTGRES_URL;
+// DAISY_BLOOM_TEST_POSTGRES_URL=postgresql+psycopg://postgres:pw@127.0.0.1:55432/postgres
+const url = process.env.DAISY_BLOOM_TEST_POSTGRES_URL ?? process.env.PI_RUNE_TEST_POSTGRES_URL;
 
 test.skipIf(!url || !Bun.which("uv"))("postgres: test, inspect, pull with spill, and a gated push", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-postgres-"));
-  const table = `pi_rune_test_${process.pid}`;
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-postgres-"));
+  const table = `daisy_bloom_test_${process.pid}`;
   const connection: Connection = { id: "pg", platform: "postgres", env: "dev", policy: "confirm-writes", config: { sqlalchemy_uri: url } };
   const context = { cwd, env: process.env, stateDirectory: join(cwd, "state") };
   const push = (sql: string, approve: boolean, dryRun = false) =>
@@ -27,7 +27,7 @@ test.skipIf(!url || !Bun.which("uv"))("postgres: test, inspect, pull with spill,
     expect(await runDriver(connection, "pull", { query: `SELECT * FROM ${table} WHERE name LIKE 'n1%' ORDER BY id`, limit: 2 }, context))
       .toEqual({ ok: true, data: { columns: ["id", "name"], row_count: 2, truncated: true, rows: [[1, "n1"], [10, "n10"]] } });
     const spilled = await runDriver(connection, "pull", { resource: table }, context);
-    expect(spilled.ok && spilled.data).toMatchObject({ row_count: 200, file: expect.stringMatching(/^\.pi-rune[\\/]data[\\/]pg-.*\.parquet$/) });
+    expect(spilled.ok && spilled.data).toMatchObject({ row_count: 200, file: expect.stringMatching(/^\.daisy-bloom[\\/]data[\\/]pg-.*\.parquet$/) });
     expect(await runDriver(connection, "pull", { query: `DELETE FROM ${table}` }, context)).toMatchObject({ ok: false });
     const preview = await push(`UPDATE ${table} SET name = 'x'`, false, true);
     expect(preview).toMatchObject({ type: "done", result: { ok: true, data: { dry_run: true, statements: [{ plan: expect.stringContaining("Update") }] } } });

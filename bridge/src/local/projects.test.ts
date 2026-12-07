@@ -16,7 +16,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 async function makeGitRepo(): Promise<string> {
-  const dir = await makeTempDir("pi-rune-proj-git-");
+  const dir = await makeTempDir("daisy-bloom-proj-git-");
   await runGit(dir, ["init", "-b", "main"]);
   await writeFile(join(dir, "README.md"), "# test\n");
   await runGit(dir, ["add", "."]);
@@ -102,7 +102,7 @@ describe("ProjectRegistry", () => {
   });
 
   test("resolves a non-git directory without vcs and lists empty worktrees", async () => {
-    const dir = await makeTempDir("pi-rune-proj-plain-");
+    const dir = await makeTempDir("daisy-bloom-proj-plain-");
     const registry = new ProjectRegistry(new EventBus());
     const location = await registry.resolveLocation(dir);
 
@@ -114,7 +114,7 @@ describe("ProjectRegistry", () => {
 
   test("creates, lists, and removes git worktrees and updates project sandboxes", async () => {
     const repo = await makeGitRepo();
-    const wtBase = await makeTempDir("pi-rune-wt-base-");
+    const wtBase = await makeTempDir("daisy-bloom-wt-base-");
     const registry = new ProjectRegistry(new EventBus(), { worktreeBase: wtBase });
     const { project } = await registry.resolveLocation(repo);
 
@@ -135,8 +135,8 @@ describe("ProjectRegistry", () => {
   });
 
   test("resolves locations while another bridge holds the shared projects database", async () => {
-    const state = await makeTempDir("pi-rune-proj-state-");
-    const dir = await makeTempDir("pi-rune-proj-busy-");
+    const state = await makeTempDir("daisy-bloom-proj-state-");
+    const dir = await makeTempDir("daisy-bloom-proj-busy-");
     const first = new ProjectRegistry(new EventBus(), { stateDirectory: state });
     const { project } = await first.resolveLocation(dir);
     first.updateProject(project.id, { name: "kept" });
@@ -160,8 +160,8 @@ describe("ProjectRegistry", () => {
   });
 
   test("lists existing folders from Pi's session history, most recent first, ignoring deleted ones", async () => {
-    const older = await makeTempDir("pi-rune-proj-older-");
-    const newer = await makeTempDir("pi-rune-proj-newer-");
+    const older = await makeTempDir("daisy-bloom-proj-older-");
+    const newer = await makeTempDir("daisy-bloom-proj-newer-");
     const deleted = join(older, "deleted");
     const registry = new ProjectRegistry(new EventBus());
     try {

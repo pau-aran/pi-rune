@@ -257,7 +257,7 @@ describe("package routes", () => {
   });
 
   test("installs and removes a real local provider package in an isolated agent dir and refreshes catalog", async () => {
-    const root = await mkdtemp(join(tmpdir(), "pi-rune-pkg-e2e-"));
+    const root = await mkdtemp(join(tmpdir(), "daisy-bloom-pkg-e2e-"));
     const agentDir = join(root, "pi-agent");
     const pkgDir = join(root, "fixture-provider-pkg");
     await mkdir(join(pkgDir, "extensions"), { recursive: true });

@@ -9,7 +9,7 @@ import { startBridgeServer } from "./server";
 const FAKE_PI = resolve(import.meta.dir, "..", "tools", "parity", "fake-pi-rpc.js");
 
 async function withFakePi<T>(fn: (dirs: { root: string; repoA: string; repoB: string; stateDir: string }) => Promise<T>): Promise<T> {
-  const root = await mkdtemp(join(tmpdir(), "pi-rune-cli-test-"));
+  const root = await mkdtemp(join(tmpdir(), "daisy-bloom-cli-test-"));
   const repoA = join(root, "repo-a");
   const repoB = join(root, "repo-b");
   const stateDir = join(root, "state");
@@ -22,10 +22,10 @@ async function withFakePi<T>(fn: (dirs: { root: string; repoA: string; repoB: st
   ]);
 
   const saved = {
-    PI_RUNE_PI_BIN: process.env.PI_RUNE_PI_BIN,
+    DAISY_BLOOM_PI_BIN: process.env.DAISY_BLOOM_PI_BIN,
     PI_CODING_AGENT_SESSION_DIR: process.env.PI_CODING_AGENT_SESSION_DIR,
   };
-  process.env.PI_RUNE_PI_BIN = FAKE_PI;
+  process.env.DAISY_BLOOM_PI_BIN = FAKE_PI;
   process.env.PI_CODING_AGENT_SESSION_DIR = sessionDir;
 
   try {
@@ -61,9 +61,9 @@ async function execCli(
   };
 }
 
-describe("pi-rune session CLI", () => {
-  test("discovers authenticated service.json ahead of PI_RUNE_URL and respects channel", async () => {
-    const root = await mkdtemp(join(tmpdir(), "pi-rune-discover-"));
+describe("daisy-bloom session CLI", () => {
+  test("discovers authenticated service.json ahead of DAISY_BLOOM_URL and respects channel", async () => {
+    const root = await mkdtemp(join(tmpdir(), "daisy-bloom-discover-"));
     try {
       const state = join(root, "state");
       const serviceFile = join(state, "opencode", "service.json");
@@ -84,8 +84,8 @@ describe("pi-rune session CLI", () => {
       });
 
       const fromServiceEnv = discoverBridge({}, {
-        PI_RUNE_SERVICE_FILE: serviceFile,
-        PI_RUNE_URL: "http://127.0.0.1:9999",
+        DAISY_BLOOM_SERVICE_FILE: serviceFile,
+        DAISY_BLOOM_URL: "http://127.0.0.1:9999",
       });
       expect(fromServiceEnv.url).toBe("http://127.0.0.1:4341");
       expect(fromServiceEnv.authHeader).toBe(`Basic ${Buffer.from("opencode:secret-password").toString("base64")}`);
@@ -100,7 +100,7 @@ describe("pi-rune session CLI", () => {
       expect(fromLocalChannel.url).toBe("http://127.0.0.1:4342");
 
       const fromUrlFlag = discoverBridge({ url: "http://127.0.0.1:4399/" }, {
-        PI_RUNE_SERVICE_FILE: serviceFile,
+        DAISY_BLOOM_SERVICE_FILE: serviceFile,
       });
       expect(fromUrlFlag).toEqual({ url: "http://127.0.0.1:4399" });
     } finally {
@@ -157,7 +157,7 @@ describe("pi-rune session CLI", () => {
       })();
 
       try {
-        const baseEnv = { PI_RUNE_SERVICE_FILE: serviceFile, PI_RUNE_URL: server.url.origin };
+        const baseEnv = { DAISY_BLOOM_SERVICE_FILE: serviceFile, DAISY_BLOOM_URL: server.url.origin };
 
         // 1. Create parent root session (--no-open)
         const parentRes = await execCli(
@@ -170,9 +170,9 @@ describe("pi-rune session CLI", () => {
         expect(parentRes.json.session.parentID).toBeNull();
         const parentId: string = parentRes.json.session.id;
 
-        const callerEnv = { ...baseEnv, PI_RUNE_SESSION_ID: parentId };
+        const callerEnv = { ...baseEnv, DAISY_BLOOM_SESSION_ID: parentId };
 
-        // 2. Spawn child 1 in same folder with --prompt --wait (defaults --parent to PI_RUNE_SESSION_ID)
+        // 2. Spawn child 1 in same folder with --prompt --wait (defaults --parent to DAISY_BLOOM_SESSION_ID)
         const child1Res = await execCli(
           ["new", "--title", "Child A", "--prompt", "Say hello", "--wait", "--timeout", "10000"],
           { env: callerEnv, cwd: repoA },
@@ -231,7 +231,7 @@ describe("pi-rune session CLI", () => {
         expect(doneList.code).toBe(0);
         expect(doneList.json.sessions.map((s: { id: string }) => s.id).sort()).toEqual([child1Id, child2Id].sort());
 
-        // 6. `get` without ID inspects PI_RUNE_SESSION_ID and lists its children
+        // 6. `get` without ID inspects DAISY_BLOOM_SESSION_ID and lists its children
         const selfGet = await execCli(["get"], { env: callerEnv });
         expect(selfGet.code).toBe(0);
         expect(selfGet.json.session.id).toBe(parentId);
@@ -289,8 +289,8 @@ describe("pi-rune session CLI", () => {
     });
   });
 
-  test("injects PI_RUNE_* env, --skill, and runnable pi-rune shim into spawned Pi processes", async () => {
-    const root = await mkdtemp(join(tmpdir(), "pi-rune-spawn-env-"));
+  test("injects DAISY_BLOOM_* env, --skill, and runnable daisy-bloom shim into spawned Pi processes", async () => {
+    const root = await mkdtemp(join(tmpdir(), "daisy-bloom-spawn-env-"));
     const repo = join(root, "repo");
     const stateDir = join(root, "state");
     const sessionDir = join(root, "pi-sessions");
@@ -302,7 +302,7 @@ describe("pi-rune session CLI", () => {
       mkdir(sessionDir, { recursive: true }),
     ]);
 
-    // Tiny Pi RPC double that records argv/env, persists its reply, and runs `pi-rune session get` from PATH.
+    // Tiny Pi RPC double that records argv/env, persists its reply, and runs `daisy-bloom session get` from PATH.
     await writeFile(
       probeScript,
       `#!/usr/bin/env node
@@ -316,12 +316,12 @@ const flag = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]
 const sessionId = flag("--session-id") || "probe";
 const sessionFile = flag("--session") || path.join(flag("--session-dir") || process.env.PI_CODING_AGENT_SESSION_DIR, Date.now() + "_" + sessionId + ".jsonl");
 
-const cli = spawnSync("pi-rune", ["session", "get"], { encoding: "utf8" });
+const cli = spawnSync("daisy-bloom", ["session", "get"], { encoding: "utf8" });
 fs.writeFileSync(${JSON.stringify(probeFile)}, JSON.stringify({
   argv: args,
-  sessionId: process.env.PI_RUNE_SESSION_ID,
-  url: process.env.PI_RUNE_URL,
-  serviceFile: process.env.PI_RUNE_SERVICE_FILE,
+  sessionId: process.env.DAISY_BLOOM_SESSION_ID,
+  url: process.env.DAISY_BLOOM_URL,
+  serviceFile: process.env.DAISY_BLOOM_SERVICE_FILE,
   cliStatus: cli.status,
   cliStdout: cli.stdout,
   cliStderr: cli.stderr,
@@ -357,10 +357,10 @@ rl.on("line", line => {
     await chmod(probeScript, 0o755);
 
     const saved = {
-      PI_RUNE_PI_BIN: process.env.PI_RUNE_PI_BIN,
+      DAISY_BLOOM_PI_BIN: process.env.DAISY_BLOOM_PI_BIN,
       PI_CODING_AGENT_SESSION_DIR: process.env.PI_CODING_AGENT_SESSION_DIR,
     };
-    process.env.PI_RUNE_PI_BIN = probeScript;
+    process.env.DAISY_BLOOM_PI_BIN = probeScript;
     process.env.PI_CODING_AGENT_SESSION_DIR = sessionDir;
 
     const password = "spawn-env-password";
@@ -382,7 +382,7 @@ rl.on("line", line => {
     server.setServiceFile(serviceFile);
 
     try {
-      const env = { PI_RUNE_SERVICE_FILE: serviceFile };
+      const env = { DAISY_BLOOM_SERVICE_FILE: serviceFile };
       const created = await execCli(
         ["new", "--title", "Env Probe", "--cwd", repo, "--no-open", "--prompt", "ping", "--wait", "--timeout", "10000"],
         { env, cwd: repo },
@@ -424,12 +424,12 @@ rl.on("line", line => {
   });
 });
 
-describe("pi-rune connections", () => {
+describe("daisy-bloom connections", () => {
   test("list reads the workspace file and push stays unapproved without --yes", async () => {
-    const root = await mkdtemp(join(tmpdir(), "pi-rune-connections-cli-"));
+    const root = await mkdtemp(join(tmpdir(), "daisy-bloom-connections-cli-"));
     try {
-      await mkdir(join(root, ".pi-rune"), { recursive: true });
-      await writeFile(join(root, ".pi-rune", "connections.json"), JSON.stringify({ connections: [
+      await mkdir(join(root, ".daisy-bloom"), { recursive: true });
+      await writeFile(join(root, ".daisy-bloom", "connections.json"), JSON.stringify({ connections: [
         { id: "ro", platform: "postgres", policy: "read-only" },
         { id: "rw", platform: "airflow" },
       ] }));

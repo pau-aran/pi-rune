@@ -3,7 +3,7 @@
 Bridge + Rust settings page. Read `tasks/_wave7-common.md` first.
 
 ## Problem
-- Settings › Providers shows "Popular providers" from upstream's hard-coded list (`features/settings/src/pages/providers.rs` `POPULAR`: OpenCode Zen, OpenCode Go, ...). Pi Rune must not show OpenCode Zen/Go anywhere. Remove the Popular section.
+- Settings › Providers shows "Popular providers" from upstream's hard-coded list (`features/settings/src/pages/providers.rs` `POPULAR`: OpenCode Zen, OpenCode Go, ...). Daisy Bloom must not show OpenCode Zen/Go anywhere. Remove the Popular section.
 - In Pi many providers come from extensions (packages), e.g. the user's `pi list`: `git:github.com/dmmulroy/pi-claude-cli` (provider `pi-claude-cli`), `npm:pi-antigravity-acp-provider` (Gemini). Built-in providers may need only a key; others need a package first. The app does not explain or support that.
 - Pi packages: `pi install|remove|list|update` (`node_modules/@earendil-works/pi-coding-agent/docs/packages.md`), gallery `https://pi.dev/packages` (npm keyword `pi-package`).
 
@@ -17,7 +17,7 @@ Bridge + Rust settings page. Read `tasks/_wave7-common.md` first.
 `features/settings/src/pages/providers.rs` (Popular removal only), new page/plugin files, `bridge/src/routes/packages.ts` (new), `bridge/src/catalog/provider/**` and `bridge/src/routes/integration.ts` (shared with nobody else this wave), `bridge/docs/providers.md`.
 
 ## Ports
-Bridge `4343`. Installs only against `PI_CODING_AGENT_DIR=/tmp/pi-rune-pi-packages/pi-agent` (never the user's `~/.pi/agent`).
+Bridge `4343`. Installs only against `PI_CODING_AGENT_DIR=/tmp/daisy-bloom-pi-packages/pi-agent` (never the user's `~/.pi/agent`).
 
 ## Done when
 Snapshots you looked at: Providers page without Popular/Zen; the packages page listing packages; installing a small real package (e.g. one with a provider) into the isolated agent dir, after which its provider shows in Settings › Providers and its models in the picker; removing it. Tests for the bridge route. Commit each step and push.

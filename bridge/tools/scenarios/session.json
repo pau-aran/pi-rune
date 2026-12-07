@@ -1,7 +1,7 @@
 [
   {"t": 3, "key": "project", "wait_s": 10},
   {"t": 4, "key": "psw-+add", "wait_s": 5},
-  {"t": 5, "type": "file-dialog", "path": "/tmp/pi-rune-oracle/scratch"},
+  {"t": 5, "type": "file-dialog", "path": "/tmp/daisy-bloom-oracle/scratch"},
   {"t": 9, "type": "mark", "name": "prompt"},
   {"t": 9, "key": "prompt", "wait_s": 10},
   {"t": 10, "type": "type", "text": "Read calc.py and list its functions.", "every": 0.01},

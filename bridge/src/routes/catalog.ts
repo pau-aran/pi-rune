@@ -115,7 +115,7 @@ export function createCatalogRoutes(options: CatalogRouteOptions): CatalogRoute[
       },
     },
     {
-      // Pi Rune switches the agent before each prompt it sends now (`Server::apply_choice`). Pi has
+      // Daisy Bloom switches the agent before each prompt it sends now (`Server::apply_choice`). Pi has
       // one agent, `pi`, so there is nothing to switch.
       method: "POST",
       pattern: new URLPattern({ pathname: "/api/session/:sessionID/agent" }),

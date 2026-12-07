@@ -1,6 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
-import skillMarkdown from "../../../skills/pi-rune/SKILL.md" with { type: "text" };
 import browserExtensionSource from "../browser/extension.ts" with { type: "text" };
 import connectionsExtensionSource from "../connections/extension.ts" with { type: "text" };
 import mcpExtensionSource from "../mcp/extension.ts" with { type: "text" };
@@ -8,8 +7,14 @@ import hostExtensionSource from "./rune-extension.ts" with { type: "text" };
 import type { PiPoolOptions } from "./index";
 import { openCodeSessionId } from "../translate/session/history";
 
-/** Bundled `skills/pi-rune/SKILL.md` text for `--skill` output and compiled bridge binaries. */
-export const PI_RUNE_SKILL_MARKDOWN: string = skillMarkdown;
+// Handle both imports so Bun can compile before or after the separate skill rename lands.
+const skillModule = await import("../../../skills/daisy-bloom/SKILL.md", { with: { type: "text" } })
+  .catch(() => import("../../../skills/pi-rune/SKILL.md", { with: { type: "text" } }).catch((cause) => {
+    throw new Error("Daisy Bloom bridge could not load its bundled skill", { cause });
+  }));
+
+/** Bundled `skills/daisy-bloom/SKILL.md` text for `--skill` output and compiled bridge binaries. */
+export const DAISY_BLOOM_SKILL_MARKDOWN = skillModule.default;
 
 /** Mutable bridge endpoint coordinates populated as the HTTP server binds and registers. */
 export type BridgeEndpointRef = {
@@ -17,21 +22,21 @@ export type BridgeEndpointRef = {
   serviceFile?: string;
 };
 
-/** Resolve or materialize the `skills/pi-rune` directory passed to Pi via `--skill`. */
-export function resolvePiRuneSkillDirectory(stateDirectory?: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  const override = env.PI_RUNE_SKILL_DIR;
+/** Resolve or materialize the `skills/daisy-bloom` directory passed to Pi via `--skill`. */
+export function resolveDaisyBloomSkillDirectory(stateDirectory?: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const override = env.DAISY_BLOOM_SKILL_DIR ?? env.PI_RUNE_SKILL_DIR;
   if (override !== undefined) {
     const trimmed = override.trim();
     return !trimmed || trimmed === "none" ? undefined : resolve(trimmed);
   }
   if (!isVirtualBunfsPath(import.meta.dir)) {
-    const repoSkillDir = resolve(import.meta.dir, "..", "..", "..", "skills", "pi-rune");
+    const repoSkillDir = resolve(import.meta.dir, "..", "..", "..", "skills", "daisy-bloom");
     if (existsSync(join(repoSkillDir, "SKILL.md"))) return repoSkillDir;
   }
   if (!stateDirectory) return undefined;
-  const targetDir = join(stateDirectory, "skills", "pi-rune");
+  const targetDir = join(stateDirectory, "skills", "daisy-bloom");
   const targetFile = join(targetDir, "SKILL.md");
-  writeFileIfChanged(targetDir, targetFile, PI_RUNE_SKILL_MARKDOWN, 0o644);
+  writeFileIfChanged(targetDir, targetFile, DAISY_BLOOM_SKILL_MARKDOWN, 0o644);
   return targetDir;
 }
 
@@ -40,7 +45,7 @@ export function resolveHostExtension(stateDirectory?: string): string | undefine
   if (!isVirtualBunfsPath(import.meta.dir)) return resolve(import.meta.dir, "rune-extension.ts");
   if (!stateDirectory) return undefined;
   const targetDir = join(stateDirectory, "extensions");
-  const targetFile = join(targetDir, "pi-rune-host.ts");
+  const targetFile = join(targetDir, "daisy-bloom-host.ts");
   // SAFETY: Bun's text import returns source, but TypeScript checks the module's normal export.
   writeFileIfChanged(targetDir, targetFile, hostExtensionSource as unknown as string, 0o644);
   return targetFile;
@@ -51,7 +56,7 @@ export function resolveBrowserExtension(stateDirectory?: string): string | undef
   if (!isVirtualBunfsPath(import.meta.dir)) return resolve(import.meta.dir, "..", "browser", "extension.ts");
   if (!stateDirectory) return undefined;
   const targetDir = join(stateDirectory, "extensions");
-  const targetFile = join(targetDir, "pi-rune-browser.ts");
+  const targetFile = join(targetDir, "daisy-bloom-browser.ts");
   // SAFETY: Bun's text import returns source, but TypeScript checks the module's normal export.
   writeFileIfChanged(targetDir, targetFile, browserExtensionSource as unknown as string, 0o644);
   return targetFile;
@@ -62,7 +67,7 @@ export function resolveConnectionsExtension(stateDirectory?: string): string | u
   if (!isVirtualBunfsPath(import.meta.dir)) return resolve(import.meta.dir, "..", "connections", "extension.ts");
   if (!stateDirectory) return undefined;
   const targetDir = join(stateDirectory, "extensions");
-  const targetFile = join(targetDir, "pi-rune-connections.ts");
+  const targetFile = join(targetDir, "daisy-bloom-connections.ts");
   // SAFETY: Bun's text import returns source, but TypeScript checks the module's normal export.
   writeFileIfChanged(targetDir, targetFile, connectionsExtensionSource as unknown as string, 0o644);
   return targetFile;
@@ -73,27 +78,27 @@ export function resolveMcpExtension(stateDirectory?: string): string | undefined
   if (!isVirtualBunfsPath(import.meta.dir)) return resolve(import.meta.dir, "..", "mcp", "extension.ts");
   if (!stateDirectory) return undefined;
   const targetDir = join(stateDirectory, "extensions");
-  const targetFile = join(targetDir, "pi-rune-mcp.ts");
+  const targetFile = join(targetDir, "daisy-bloom-mcp.ts");
   // SAFETY: Bun's text import returns source, but TypeScript checks the module's normal export.
   writeFileIfChanged(targetDir, targetFile, mcpExtensionSource as unknown as string, 0o644);
   return targetFile;
 }
 
-/** Materialize a `pi-rune` CLI shim in `<stateDirectory>/bin` pointing at the running bridge entrypoint. */
-export function ensurePiRuneCliShim(stateDirectory?: string): string | undefined {
+/** Materialize a `daisy-bloom` CLI shim in `<stateDirectory>/bin` pointing at the running bridge entrypoint. */
+export function ensureDaisyBloomCliShim(stateDirectory?: string): string | undefined {
   if (!stateDirectory) return undefined;
   const binDir = join(stateDirectory, "bin");
   const isCompiled = isVirtualBunfsPath(import.meta.dir);
   const entryScript = resolve(import.meta.dir, "..", "index.ts");
   if (process.platform === "win32") {
-    const target = join(binDir, "pi-rune.cmd");
+    const target = join(binDir, "daisy-bloom.cmd");
     const body = isCompiled
       ? `@echo off\r\n"${process.execPath}" %*\r\n`
       : `@echo off\r\n"${process.execPath}" run "${entryScript}" %*\r\n`;
     writeFileIfChanged(binDir, target, body, 0o755);
     return binDir;
   }
-  const target = join(binDir, "pi-rune");
+  const target = join(binDir, "daisy-bloom");
   const execLine = isCompiled
     ? `exec ${shellQuotePosix(process.execPath)} "$@"`
     : `exec ${shellQuotePosix(process.execPath)} run ${shellQuotePosix(entryScript)} "$@"`;
@@ -113,24 +118,24 @@ export function createBridgeSpawnOptions(options: {
   mcpEnv?: (sessionID: string) => Record<string, string>;
   custom?: PiPoolOptions["spawnOptions"];
 }): PiPoolOptions["spawnOptions"] {
-  const skillDir = resolvePiRuneSkillDirectory(options.stateDirectory);
+  const skillDir = resolveDaisyBloomSkillDirectory(options.stateDirectory);
   const hostExtension = resolveHostExtension(options.stateDirectory);
   const browserExtension = options.browserEnv ? resolveBrowserExtension(options.stateDirectory) : undefined;
   const connectionsExtension = options.connectionsEnv ? resolveConnectionsExtension(options.stateDirectory) : undefined;
   const mcpExtension = options.mcpEnv ? resolveMcpExtension(options.stateDirectory) : undefined;
-  const binDir = ensurePiRuneCliShim(options.stateDirectory);
+  const binDir = ensureDaisyBloomCliShim(options.stateDirectory);
 
   return (piId, cwd) => {
     const extra = options.custom?.(piId, cwd);
     const basePathKey = process.platform === "win32" && !("PATH" in process.env) && "Path" in process.env ? "Path" : "PATH";
     const inheritedPath = extra?.env?.[basePathKey] ?? process.env[basePathKey] ?? "";
     const env: NodeJS.ProcessEnv = {
-      PI_RUNE_SESSION_ID: openCodeSessionId(piId),
+      DAISY_BLOOM_SESSION_ID: openCodeSessionId(piId),
       ...(browserExtension ? options.browserEnv?.(openCodeSessionId(piId)) : {}),
       ...(connectionsExtension ? options.connectionsEnv?.(openCodeSessionId(piId)) : {}),
       ...(mcpExtension ? options.mcpEnv?.(openCodeSessionId(piId)) : {}),
-      ...(options.endpoint.url ? { PI_RUNE_URL: options.endpoint.url } : {}),
-      ...(options.endpoint.serviceFile ? { PI_RUNE_SERVICE_FILE: options.endpoint.serviceFile } : {}),
+      ...(options.endpoint.url ? { DAISY_BLOOM_URL: options.endpoint.url } : {}),
+      ...(options.endpoint.serviceFile ? { DAISY_BLOOM_SERVICE_FILE: options.endpoint.serviceFile } : {}),
       ...extra?.env,
       ...(binDir ? { [basePathKey]: prependPath(binDir, inheritedPath) } : {}),
     };
@@ -170,6 +175,6 @@ export function writeFileIfChanged(dir: string, target: string, content: string,
     if (process.platform !== "win32") chmodSync(temp, mode);
     renameSync(temp, target);
   } catch (error) {
-    console.error(`Pi Rune could not prepare ${target}:`, error instanceof Error ? error.message : "unknown error");
+    console.error(`Daisy Bloom could not prepare ${target}:`, error instanceof Error ? error.message : "unknown error");
   }
 }

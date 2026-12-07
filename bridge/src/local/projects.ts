@@ -36,7 +36,7 @@ export class ProjectRegistry {
   private worktreeBase: string;
 
   constructor(private events: EventBus, options: { worktreeBase?: string; stateDirectory?: string } = {}) {
-    this.worktreeBase = options.worktreeBase ?? join(tmpdir(), "pi-rune-worktrees");
+    this.worktreeBase = options.worktreeBase ?? join(tmpdir(), "daisy-bloom-worktrees");
     const { stateDirectory } = options;
     if (stateDirectory) mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
     // packages/core/src/project/sql.ts stores projects by ID in SQLite. Use a bridge-owned
@@ -71,7 +71,7 @@ export class ProjectRegistry {
 
   /**
    * Resolve a directory to its project, registering it and publishing events on first sight.
-   * `activeAt` is a Pi session's last activity in the folder. Pi Rune: a plain location read does
+   * `activeAt` is a Pi session's last activity in the folder. Daisy Bloom: a plain location read does
    * not move an existing project to the top: Rune reads every listed project's location when it
    * adds them, so the order follows session activity instead (packages/core/src/location-lifecycle.ts
    * also activates on session events).
@@ -98,7 +98,7 @@ export class ProjectRegistry {
     } catch (error) {
       // Rune resolves locations at boot: another bridge's write must not fail it, only skip saving activity.
       if (!(error instanceof SQLiteError && error.code?.startsWith("SQLITE_BUSY"))) throw error;
-      console.error(`Pi Rune projects database is busy; activity for project ${id} not saved`);
+      console.error(`Daisy Bloom projects database is busy; activity for project ${id} not saved`);
       project = touch(this.readProject(id));
     }
 

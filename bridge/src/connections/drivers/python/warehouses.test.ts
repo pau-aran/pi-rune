@@ -4,9 +4,9 @@ import { runDriver } from "../../runner";
 import type { Connection } from "../../types";
 
 // The cloud warehouse drivers load through uv and refuse bad config and requests before they
-// reach the network (no credentials needed). Set PI_RUNE_TEST_WAREHOUSE_DRIVERS=1 to run: the first
+// reach the network (no credentials needed). Set DAISY_BLOOM_TEST_WAREHOUSE_DRIVERS=1 to run: the first
 // run downloads each platform's libraries.
-const enabled = process.env.PI_RUNE_TEST_WAREHOUSE_DRIVERS === "1" && Bun.which("uv");
+const enabled = (process.env.DAISY_BLOOM_TEST_WAREHOUSE_DRIVERS ?? process.env.PI_RUNE_TEST_WAREHOUSE_DRIVERS) === "1" && Bun.which("uv");
 
 const context = { cwd: tmpdir(), env: process.env };
 const connection = (platform: Connection["platform"], config: Record<string, unknown>): Connection => ({ id: platform, platform, env: "dev", policy: "full", config });

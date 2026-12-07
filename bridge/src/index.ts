@@ -3,15 +3,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { runConnectionsCli, runSessionCli } from "./cli";
-import { PI_RUNE_SKILL_MARKDOWN } from "./pi/rune-env";
+import { daisyBloomDirectory } from "./daisy-bloom-directory";
+import { DAISY_BLOOM_SKILL_MARKDOWN } from "./pi/rune-env";
 import { startBridgeServer } from "./server";
 import { registerBridgeService } from "./service-registration";
 
-declare const __PI_RUNE_BRIDGE_VERSION__: string | undefined;
+declare const __DAISY_BLOOM_BRIDGE_VERSION__: string | undefined;
 
 const BRIDGE_VERSION =
-  typeof __PI_RUNE_BRIDGE_VERSION__ === "string" && __PI_RUNE_BRIDGE_VERSION__.length > 0
-    ? __PI_RUNE_BRIDGE_VERSION__
+  typeof __DAISY_BLOOM_BRIDGE_VERSION__ === "string" && __DAISY_BLOOM_BRIDGE_VERSION__.length > 0
+    ? __DAISY_BLOOM_BRIDGE_VERSION__
     : "local";
 
 async function main() {
@@ -22,7 +23,7 @@ async function main() {
     return;
   }
   if (command === "--skill" && args.length === 0) {
-    process.stdout.write(PI_RUNE_SKILL_MARKDOWN);
+    process.stdout.write(DAISY_BLOOM_SKILL_MARKDOWN);
     return;
   }
   if (command === "--help" || command === "-h" || command === "help") {
@@ -47,7 +48,7 @@ async function serveBridge(args: string[], version: string) {
   const { service, hostname, port, serviceFile: serviceFileFlag } = values;
   const password = service ? randomBytes(32).toString("base64url") : undefined;
   const state = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
-  const stateDirectory = join(process.env.RUNE_DIRS_ROOT || state, "pi-rune");
+  const stateDirectory = daisyBloomDirectory(process.env.RUNE_DIRS_ROOT || state);
   const server = startBridgeServer({ hostname, port, version, password, stateDirectory });
   let unregister: (() => Promise<void>) | undefined;
   const stop = async () => {
@@ -57,7 +58,7 @@ async function serveBridge(args: string[], version: string) {
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   if (password === undefined) {
-    console.error(`pi-rune listening at ${server.url.origin}`);
+    console.error(`daisy-bloom listening at ${server.url.origin}`);
     return;
   }
 
@@ -72,7 +73,7 @@ async function serveBridge(args: string[], version: string) {
   });
   if (result.type === "registration-failed") {
     await server.close();
-    console.error("pi-rune could not register the managed service:", result.cause);
+    console.error("daisy-bloom could not register the managed service:", result.cause);
     process.exitCode = 1;
     return;
   }
@@ -99,13 +100,13 @@ function parseServeArgs(args: string[]) {
 }
 
 const USAGE = [
-  "Usage: pi-rune <command>",
+  "Usage: daisy-bloom <command>",
   "",
   "Commands:",
   "  serve [--service [--service-file F]] [--hostname H] [--port P]",
   "  session <list|get|new|prompt|wait|read|stop|open> [options]",
   "  connections <list|test|inspect|pull|push> [options]",
-  "  --skill      Print the bundled Pi Rune agent skill",
+  "  --skill      Print the bundled Daisy Bloom agent skill",
   "  --version    Print the bridge version",
 ].join("\n");
 

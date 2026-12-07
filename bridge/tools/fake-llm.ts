@@ -9,18 +9,18 @@
 // - the last message is a tool result: a text answer streamed word by word. A prompt containing
 //   "slow" streams 300 words, 150 ms apart, so a client can interrupt it.
 //
-// Usage: bun tools/fake-llm.ts [--port 4322] [--log /tmp/pi-rune-oracle/logs/fake-llm.jsonl]
+// Usage: bun tools/fake-llm.ts [--port 4322] [--log /tmp/daisy-bloom-oracle/logs/fake-llm.jsonl]
 import { appendFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 
 const { values } = parseArgs({
   options: {
     port: { type: "string", default: "4322" },
-    log: { type: "string", default: "/tmp/pi-rune-oracle/logs/fake-llm.jsonl" },
+    log: { type: "string", default: "/tmp/daisy-bloom-oracle/logs/fake-llm.jsonl" },
   },
 })
 const MODEL = "scripted"
-const FILE = process.env.FAKE_LLM_FILE ?? "/tmp/pi-rune-oracle/scratch/calc.py"
+const FILE = process.env.FAKE_LLM_FILE ?? "/tmp/daisy-bloom-oracle/scratch/calc.py"
 
 type Message = { role: string; content?: unknown; tool_calls?: unknown[] }
 type Tool = { type: string; function: { name: string; parameters?: { properties?: Record<string, unknown>; required?: string[] } } }

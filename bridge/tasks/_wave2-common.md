@@ -6,4 +6,4 @@
 - **Stubs:** `src/routes/boot.ts` holds empty placeholder responses. Delete the placeholder for each endpoint you take over.
 - **Pi layer:** use `src/pi/index.ts` as documented in `docs/pi-layer.md`. Report gaps instead of editing `src/pi/**`.
 - **Commit and push as you go:** one commit per working step, `git push` after each. An unpushed branch is invisible to the orchestrator.
-- **Scripted Pi Rune runs:** `tools/capture.sh` and `tools/scenarios/*.json` drive Pi Rune without a visible window; `--script` needs `--realtime --harness-writes` to send writes.
+- **Scripted Daisy Bloom runs:** `tools/capture.sh` and `tools/scenarios/*.json` drive Daisy Bloom without a visible window; `--script` needs `--realtime --harness-writes` to send writes.

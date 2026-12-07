@@ -3,7 +3,7 @@
 #   metadata-ingestion/src/datahub/ingestion/source/unity/connection.py (workspace client, SQL warehouse connection params)
 #   metadata-ingestion/src/datahub/ingestion/source/unity/config.py
 #   datahub-web-react/src/app/ingestV2/source/builder/RecipeForm/unity_catalog.tsx (fields)
-# Modified for Pi Rune: a connection registry driver on databricks-sqlalchemy and databricks-sdk,
+# Modified for Daisy Bloom: a connection registry driver on databricks-sqlalchemy and databricks-sdk,
 # signing in like the Databricks CLI, plus job trigger and status, without DataHub's Unity Catalog
 # ingestion, lineage, usage or emitters.
 """Databricks: `SqlDriver` on a SQL warehouse, plus jobs.

@@ -1,7 +1,7 @@
 [
   {"t": 3, "key": "project", "wait_s": 10},
   {"t": 4, "key": "psw-+add", "wait_s": 5},
-  {"t": 5, "type": "file-dialog", "path": "/tmp/pi-rune-oracle/scratch"},
+  {"t": 5, "type": "file-dialog", "path": "/tmp/daisy-bloom-oracle/scratch"},
   {"t": 9, "key": "prompt", "wait_s": 10},
   {"t": 10, "type": "type", "text": "Count slowly to three hundred.", "every": 0.01},
   {"t": 12, "type": "key", "name": "Enter"},

@@ -1,6 +1,6 @@
 // A local stand-in for the catalog's MCP servers: Streamable HTTP MCP with OAuth (authorization code
 // + PKCE, auto-approved, refresh tokens) at Snowflake's and Databricks' paths, and a PAT. Point the
-// bridge at it with PI_RUNE_MCP_DEV_ORIGIN (a bridge run from source only).
+// bridge at it with DAISY_BLOOM_MCP_DEV_ORIGIN (a bridge run from source only).
 //
 //   bun run tools/mcp-stand-in.ts [port]     (default 4192)
 //

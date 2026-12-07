@@ -7,6 +7,7 @@ import { gatedPush } from "./connections/policy";
 import { runDriver } from "./connections/runner";
 import { loadConnections } from "./connections/store";
 import type { DriverResult } from "./connections/types";
+import { daisyBloomDirectory } from "./daisy-bloom-directory";
 import type { components } from "./opencode-api";
 import { parseSessionStatusFilter } from "./session-status";
 
@@ -49,7 +50,7 @@ const SHARED_OPTIONS = {
 };
 
 const SESSION_HELP = [
-  "Usage: pi-rune session <command> [options]",
+  "Usage: daisy-bloom session <command> [options]",
   "",
   "Commands:",
   "  list [--parent <id|current|root>] [--cwd <dir>] [--status <states>]",
@@ -63,11 +64,11 @@ const SESSION_HELP = [
   "  open <id> [--focus]",
   "",
   "Global options:",
-  "  --url <url>             Bridge base URL (or PI_RUNE_URL)",
-  "  --service-file <path>   Bridge service.json path (or PI_RUNE_SERVICE_FILE)",
+  "  --url <url>             Bridge base URL (or DAISY_BLOOM_URL)",
+  "  --service-file <path>   Bridge service.json path (or DAISY_BLOOM_SERVICE_FILE)",
 ].join("\n");
 
-/** Execute `pi-rune session ...` and return the process exit code (0 ok, 1 runtime error, 2 usage error). */
+/** Execute `daisy-bloom session ...` and return the process exit code (0 ok, 1 runtime error, 2 usage error). */
 export async function runSessionCli(args: string[], io: SessionCliIo = {}): Promise<number> {
   const env = io.env ?? process.env;
   const cwd = io.cwd ?? process.cwd();
@@ -135,8 +136,8 @@ async function runList(args: string[], ctx: { env: NodeJS.ProcessEnv; cwd: strin
   const query = new URLSearchParams();
   if (values.parent !== undefined) {
     if (values.parent === "current") {
-      const current = ctx.env.PI_RUNE_SESSION_ID?.trim();
-      if (!current) throw new CliUsageError("--parent current requires PI_RUNE_SESSION_ID to be set");
+      const current = callerSessionId(ctx.env);
+      if (!current) throw new CliUsageError("--parent current requires DAISY_BLOOM_SESSION_ID to be set");
       query.set("parentID", current);
     } else if (values.parent === "root" || values.parent === "none" || values.parent === "null") {
       query.set("parentID", "null");
@@ -158,9 +159,9 @@ async function runList(args: string[], ctx: { env: NodeJS.ProcessEnv; cwd: strin
 async function runGet(args: string[], ctx: { env: NodeJS.ProcessEnv }) {
   const { values, positionals } = parseOptions(args, SHARED_OPTIONS);
   if (values.help) return "help";
-  if (positionals.length > 1) throw new CliUsageError("Usage: pi-rune session get [<id>]");
-  const sessionID = positionals[0] ?? ctx.env.PI_RUNE_SESSION_ID?.trim();
-  if (!sessionID) throw new CliUsageError("Missing session ID (pass <id> or set PI_RUNE_SESSION_ID)");
+  if (positionals.length > 1) throw new CliUsageError("Usage: daisy-bloom session get [<id>]");
+  const sessionID = positionals[0] ?? callerSessionId(ctx.env);
+  if (!sessionID) throw new CliUsageError("Missing session ID (pass <id> or set DAISY_BLOOM_SESSION_ID)");
 
   const conn = discoverBridge(values, ctx.env);
   return requestJson(conn, "GET", `/api/pi/sessions/${encodeURIComponent(sessionID)}`);
@@ -257,7 +258,7 @@ async function runPrompt(args: string[], ctx: { env: NodeJS.ProcessEnv; readStdi
     until: { type: "string" },
   });
   if (values.help) return "help";
-  if (positionals.length < 2) throw new CliUsageError("Usage: pi-rune session prompt <id> <text|-> [--wait] [--timeout <ms>]");
+  if (positionals.length < 2) throw new CliUsageError("Usage: daisy-bloom session prompt <id> <text|-> [--wait] [--timeout <ms>]");
   const [sessionID, ...textParts] = positionals;
   const rawText = textParts.join(" ");
   const text = rawText === "-" ? await ctx.readStdin() : rawText;
@@ -281,7 +282,7 @@ async function runWait(args: string[], ctx: { env: NodeJS.ProcessEnv }) {
     timeout: { type: "string" },
   });
   if (values.help) return "help";
-  if (positionals.length !== 1) throw new CliUsageError("Usage: pi-rune session wait <id> [--until <states>] [--timeout <ms>]");
+  if (positionals.length !== 1) throw new CliUsageError("Usage: daisy-bloom session wait <id> [--until <states>] [--timeout <ms>]");
   const timeoutMs = parsePositiveIntFlag("--timeout", values.timeout);
   const until = parseUntilFlag(values.until);
 
@@ -299,7 +300,7 @@ async function runRead(args: string[], ctx: { env: NodeJS.ProcessEnv }) {
     all: { type: "boolean", default: false },
   });
   if (values.help) return "help";
-  if (positionals.length !== 1) throw new CliUsageError("Usage: pi-rune session read <id> [--lines <n>] [--all]");
+  if (positionals.length !== 1) throw new CliUsageError("Usage: daisy-bloom session read <id> [--lines <n>] [--all]");
   const lines = parsePositiveIntFlag("--lines", values.lines);
 
   const query = new URLSearchParams();
@@ -314,7 +315,7 @@ async function runRead(args: string[], ctx: { env: NodeJS.ProcessEnv }) {
 async function runStop(args: string[], ctx: { env: NodeJS.ProcessEnv }) {
   const { values, positionals } = parseOptions(args, SHARED_OPTIONS);
   if (values.help) return "help";
-  if (positionals.length !== 1) throw new CliUsageError("Usage: pi-rune session stop <id>");
+  if (positionals.length !== 1) throw new CliUsageError("Usage: daisy-bloom session stop <id>");
 
   const conn = discoverBridge(values, ctx.env);
   return requestJson(conn, "POST", `/api/pi/sessions/${encodeURIComponent(positionals[0]!)}/stop`, {});
@@ -326,7 +327,7 @@ async function runOpen(args: string[], ctx: { env: NodeJS.ProcessEnv }) {
     focus: { type: "boolean", default: false },
   });
   if (values.help) return "help";
-  if (positionals.length !== 1) throw new CliUsageError("Usage: pi-rune session open <id> [--focus]");
+  if (positionals.length !== 1) throw new CliUsageError("Usage: daisy-bloom session open <id> [--focus]");
 
   const conn = discoverBridge(values, ctx.env);
   return requestJson(conn, "POST", `/api/pi/sessions/${encodeURIComponent(positionals[0]!)}/open`, {
@@ -372,11 +373,14 @@ function resolveParentFlag(parentFlag: string | undefined, env: NodeJS.ProcessEn
     if (!parentFlag.trim()) throw new CliUsageError("--parent must not be empty");
     return parentFlag.trim();
   }
-  const inherited = env.PI_RUNE_SESSION_ID?.trim();
-  return inherited || undefined;
+  return callerSessionId(env);
 }
 
-/** Discover the running Pi Rune bridge endpoint from explicit flags, env vars, or service.json. */
+function callerSessionId(env: NodeJS.ProcessEnv): string | undefined {
+  return (env.DAISY_BLOOM_SESSION_ID ?? env.PI_RUNE_SESSION_ID)?.trim() || undefined;
+}
+
+/** Discover the running Daisy Bloom bridge endpoint from explicit flags, env vars, or service.json. */
 export function discoverBridge(
   flags: { url?: string; "service-file"?: string },
   env: NodeJS.ProcessEnv = process.env,
@@ -389,13 +393,13 @@ export function discoverBridge(
   if (flags.url) {
     return { url: stripTrailingSlash(flags.url) };
   }
-  if (env.PI_RUNE_SERVICE_FILE) {
-    const conn = readServiceFile(env.PI_RUNE_SERVICE_FILE, false);
+  const serviceFile = env.DAISY_BLOOM_SERVICE_FILE ?? env.PI_RUNE_SERVICE_FILE;
+  if (serviceFile) {
+    const conn = readServiceFile(serviceFile, false);
     if (conn) return conn;
   }
-  if (env.PI_RUNE_URL) {
-    return { url: stripTrailingSlash(env.PI_RUNE_URL) };
-  }
+  const url = env.DAISY_BLOOM_URL ?? env.PI_RUNE_URL;
+  if (url) return { url: stripTrailingSlash(url) };
 
   const state = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
   const candidates = env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
@@ -414,7 +418,7 @@ export function discoverBridge(
 
   throw new CliRuntimeError(
     "bridge_unavailable",
-    "Could not find a running Pi Rune bridge (set PI_RUNE_URL, PI_RUNE_SERVICE_FILE, or start the bridge with --service)",
+    "Could not find a running Daisy Bloom bridge (set DAISY_BLOOM_URL, DAISY_BLOOM_SERVICE_FILE, or start the bridge with --service)",
   );
 }
 
@@ -484,7 +488,7 @@ async function requestJson<T = unknown>(
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new CliRuntimeError("bridge_unreachable", `Failed to reach Pi Rune bridge at ${conn.url}: ${detail}`);
+    throw new CliRuntimeError("bridge_unreachable", `Failed to reach Daisy Bloom bridge at ${conn.url}: ${detail}`);
   }
 
   const text = await response.text();
@@ -516,7 +520,7 @@ async function requestJson<T = unknown>(
 }
 
 const CONNECTIONS_HELP = [
-  "Usage: pi-rune connections <command> [options]",
+  "Usage: daisy-bloom connections <command> [options]",
   "",
   "Commands:",
   "  list",
@@ -526,13 +530,13 @@ const CONNECTIONS_HELP = [
   "  push <id> --action <action> [--payload <text|json|->] [--dry-run] [--yes]",
   "",
   "Options:",
-  "  --cwd <dir>   Workspace whose .pi-rune/connections.json is merged on top of the global one",
+  "  --cwd <dir>   Workspace whose .daisy-bloom/connections.json is merged on top of the global one",
   "  --yes         Approve a push the connection's confirm-writes policy would ask about (needs a terminal; refused in a Pi session)",
   "",
-  "Connections live in <state>/pi-rune/connections.json (or PI_RUNE_CONNECTIONS) and <cwd>/.pi-rune/connections.json.",
+  "Connections live in <state>/daisy-bloom/connections.json (or DAISY_BLOOM_CONNECTIONS) and <cwd>/.daisy-bloom/connections.json.",
 ].join("\n");
 
-/** Execute `pi-rune connections ...` in this process and return the exit code (0 ok, 1 failed, 2 usage error). */
+/** Execute `daisy-bloom connections ...` in this process and return the exit code (0 ok, 1 failed, 2 usage error). */
 export async function runConnectionsCli(args: string[], io: SessionCliIo = {}): Promise<number> {
   const env = io.env ?? process.env;
   const stdout = io.stdout ?? (text => { process.stdout.write(text); });
@@ -563,15 +567,15 @@ export async function runConnectionsCli(args: string[], io: SessionCliIo = {}): 
     }
     const cwd = resolve(io.cwd ?? process.cwd(), values.cwd ?? ".");
     // As `index.ts` places the bridge's state directory.
-    const stateDirectory = join(env.RUNE_DIRS_ROOT || env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "pi-rune");
+    const stateDirectory = daisyBloomDirectory(env.RUNE_DIRS_ROOT || env.XDG_STATE_HOME || join(homedir(), ".local", "state"));
     const loaded = loadConnections(cwd, stateDirectory, env);
     if (subcommand === "list") {
-      if (positionals.length > 0) throw new CliUsageError("Usage: pi-rune connections list");
+      if (positionals.length > 0) throw new CliUsageError("Usage: daisy-bloom connections list");
       stdout(`${JSON.stringify({ connections: loaded.connections.map((entry) => summarize(entry)), errors: loaded.errors }, null, 2)}\n`);
       return 0;
     }
     if (!["test", "inspect", "pull", "push"].includes(subcommand)) throw new CliUsageError(`Unknown connections command: ${subcommand}`);
-    if (positionals.length !== 1) throw new CliUsageError(`Usage: pi-rune connections ${subcommand} <id>`);
+    if (positionals.length !== 1) throw new CliUsageError(`Usage: daisy-bloom connections ${subcommand} <id>`);
     if (loaded.errors.length) throw new CliRuntimeError("invalid_connections_config", "Connections configuration is invalid", { errors: loaded.errors });
     const connection = loaded.connections.find((entry) => entry.id === positionals[0]);
     if (!connection) throw new CliRuntimeError("unknown_connection", `No connection ${positionals[0]}`);
@@ -588,15 +592,15 @@ export async function runConnectionsCli(args: string[], io: SessionCliIo = {}): 
     if (!values.action) throw new CliUsageError("push needs --action");
     const raw = values.payload === "-" ? await readStdin() : values.payload;
     const payload = raw === undefined ? undefined : parseJsonOrText(raw);
-    // Inside a Pi session the person approves in Pi Rune (`platform_push`), not through the agent's --yes.
+    // Inside a Pi session the person approves in Daisy Bloom (`platform_push`), not through the agent's --yes.
     // Pi's bash tool runs commands detached, without a controlling terminal, so --yes also needs
     // one; it is checked apart from stdin so `--payload -` can still be piped. Windows has no
     // controlling terminal to open, so there stdin must be one. Both only stop mistakes: a shell
-    // command can unset PI_RUNE_SESSION_ID and fake a terminal.
-    const refused = Boolean(env.PI_RUNE_SESSION_ID?.trim()) || !hasControllingTerminal();
+    // command can unset DAISY_BLOOM_SESSION_ID and fake a terminal.
+    const refused = Boolean(callerSessionId(env)) || !hasControllingTerminal();
     const outcome = await gatedPush(connection, { action: values.action, payload, dryRun: values["dry-run"] }, {
       ...context,
-      sessionID: env.PI_RUNE_SESSION_ID?.trim() || "cli",
+      sessionID: callerSessionId(env) ?? "cli",
       confirm: async (prompt) => {
         stderr(`${prompt.title}\n${prompt.message}\n`);
         return values.yes && !refused;

@@ -14,7 +14,7 @@ function isolatedPoolOptions(cwd: string) {
 }
 
 test("real Pi pool reuses concurrent acquisitions, evicts for capacity, and resumes persisted history", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-pool-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-pool-"));
   const pool = new PiProcessPool(isolatedPoolOptions(cwd));
   try {
     const path = join(cwd, "session.jsonl");
@@ -40,7 +40,7 @@ test("real Pi pool reuses concurrent acquisitions, evicts for capacity, and resu
 }, 20_000);
 
 test("real Pi pool protects an active run through agent_settled, then closes it on idle timeout", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-pool-"));
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-pool-"));
   const extension = join(cwd, "run.ts");
   await writeFile(extension, `export default (pi) => {
     pi.registerProvider("pool-fixture", {
@@ -98,34 +98,34 @@ test("real Pi pool protects an active run through agent_settled, then closes it 
   }
 }, 20_000);
 
-test("PiProcessPool reads PI_RUNE_MAX_PROCESSES and PI_RUNE_IDLE_MS with strict validation and option overrides", () => {
+test("PiProcessPool reads DAISY_BLOOM_MAX_PROCESSES and DAISY_BLOOM_IDLE_MS with strict validation and option overrides", () => {
   const defaults = new PiProcessPool({ env: {} });
   expect(defaults.maxProcesses).toBe(4);
   expect(defaults.idleMs).toBe(5 * 60_000);
 
-  const fromEnv = new PiProcessPool({ env: { PI_RUNE_MAX_PROCESSES: " 2 ", PI_RUNE_IDLE_MS: " 2147483647 " } });
+  const fromEnv = new PiProcessPool({ env: { DAISY_BLOOM_MAX_PROCESSES: " 2 ", DAISY_BLOOM_IDLE_MS: " 2147483647 " } });
   expect(fromEnv.maxProcesses).toBe(2);
   expect(fromEnv.idleMs).toBe(2_147_483_647);
 
   const overridden = new PiProcessPool({
     maxProcesses: 6,
     idleMs: 1234,
-    env: { PI_RUNE_MAX_PROCESSES: "invalid", PI_RUNE_IDLE_MS: "invalid" },
+    env: { DAISY_BLOOM_MAX_PROCESSES: "invalid", DAISY_BLOOM_IDLE_MS: "invalid" },
   });
   expect(overridden.maxProcesses).toBe(6);
   expect(overridden.idleMs).toBe(1234);
 
   for (const bad of ["", "   ", "0", "-1", "1.5", "2e1", "abc", "9007199254740992"]) {
-    expect(() => new PiProcessPool({ env: { PI_RUNE_MAX_PROCESSES: bad } })).toThrow(/Invalid PI_RUNE_MAX_PROCESSES=/);
+    expect(() => new PiProcessPool({ env: { DAISY_BLOOM_MAX_PROCESSES: bad } })).toThrow(/Invalid DAISY_BLOOM_MAX_PROCESSES=/);
   }
   for (const bad of ["", "   ", "0", "-5", "1.5", "500ms", "abc", "2147483648"]) {
-    expect(() => new PiProcessPool({ env: { PI_RUNE_IDLE_MS: bad } })).toThrow(/Invalid PI_RUNE_IDLE_MS=/);
+    expect(() => new PiProcessPool({ env: { DAISY_BLOOM_IDLE_MS: bad } })).toThrow(/Invalid DAISY_BLOOM_IDLE_MS=/);
   }
 });
 
 test("bridge startup fails immediately with a clear error when pool env vars are invalid", async () => {
   const bridgeRoot = join(import.meta.dir, "..", "..");
-  for (const [name, value] of [["PI_RUNE_MAX_PROCESSES", "0"], ["PI_RUNE_IDLE_MS", "not-a-number"]] as const) {
+  for (const [name, value] of [["DAISY_BLOOM_MAX_PROCESSES", "0"], ["DAISY_BLOOM_IDLE_MS", "not-a-number"]] as const) {
     const proc = Bun.spawn([process.execPath, "run", "src/index.ts", "serve", "--port", "0"], {
       cwd: bridgeRoot,
       env: { ...process.env, [name]: value },
@@ -138,14 +138,14 @@ test("bridge startup fails immediately with a clear error when pool env vars are
   }
 }, 15_000);
 
-test("real Pi pool evicts LRU idle slot at PI_RUNE_MAX_PROCESSES and expires idle slots at PI_RUNE_IDLE_MS", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "pi-rune-pool-"));
+test("real Pi pool evicts LRU idle slot at DAISY_BLOOM_MAX_PROCESSES and expires idle slots at DAISY_BLOOM_IDLE_MS", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-pool-"));
   const pool = new PiProcessPool({
     env: {
       ...process.env,
       PI_CODING_AGENT_DIR: join(cwd, "agent"),
-      PI_RUNE_MAX_PROCESSES: "2",
-      PI_RUNE_IDLE_MS: "60000",
+      DAISY_BLOOM_MAX_PROCESSES: "2",
+      DAISY_BLOOM_IDLE_MS: "60000",
     },
     sessionDir: cwd,
     args: ["--offline", "--no-extensions"],
@@ -169,8 +169,8 @@ test("real Pi pool evicts LRU idle slot at PI_RUNE_MAX_PROCESSES and expires idl
     env: {
       ...process.env,
       PI_CODING_AGENT_DIR: join(cwd, "agent"),
-      PI_RUNE_MAX_PROCESSES: "2",
-      PI_RUNE_IDLE_MS: "150",
+      DAISY_BLOOM_MAX_PROCESSES: "2",
+      DAISY_BLOOM_IDLE_MS: "150",
     },
     sessionDir: cwd,
     args: ["--offline", "--no-extensions"],

@@ -1,6 +1,6 @@
 // Runs the same tool-calling prompt once via standalone `pi -p` and once through the bridge HTTP API,
 // then structurally compares the two resulting Pi session JSONL files.
-// Usage: bun tools/parity/session-parity.ts [--port 4314] [--root /tmp/pi-rune-parity]
+// Usage: bun tools/parity/session-parity.ts [--port 4314] [--root /tmp/daisy-bloom-parity]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -136,7 +136,7 @@ function parseSessionStructure(sessionDir: string): SessionStructure {
 }
 
 async function runDirectPi(repoDir: string, sessionDir: string): Promise<{ durationMs: number; stdout: string }> {
-  const piBin = process.env.PI_RUNE_PI_BIN || "pi";
+  const piBin = (process.env.DAISY_BLOOM_PI_BIN ?? process.env.PI_RUNE_PI_BIN) || "pi";
   const t0 = performance.now();
   const proc = Bun.spawn([piBin, "-p", "--session-dir", sessionDir, PROMPT], {
     cwd: repoDir,
@@ -259,7 +259,7 @@ async function runBridgeHttp(repoDir: string, sessionDir: string, port: number):
 
 async function main() {
   const port = Number(argValue("--port", "4314"));
-  const root = argValue("--root", "/tmp/pi-rune-parity");
+  const root = argValue("--root", "/tmp/daisy-bloom-parity");
   const directRepo = join(root, "repo-direct");
   const bridgeRepo = join(root, "repo-bridge");
   const directSessionDir = join(root, "pi-sessions-direct");

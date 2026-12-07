@@ -11,7 +11,7 @@ Conflicts: our own edits outside `bridge/` are only `apps/desktop/src/shell/view
 `scripts/clippy.sh` fails on lints that pre-date our work (Rust 1.99.1 turns workspace warn lints into errors). After the sync, run it again. If upstream already fixed them, you are done. Otherwise fix what is left with the smallest diff that upstream would take (each changed line is a future merge conflict): prefer the fix upstream used elsewhere for the same lint; do not blanket-`allow` lints. List every file you touched and why.
 
 ## Build
-Per `tasks/_wave4-common.md`; copy to `/tmp/pi-rune-upstream-clippy/`. Clippy shares the target dir and its lock, so expect waits. Launch once in direct mode against a bridge on port `4315` with `RUNE_DIRS_ROOT=/tmp/pi-rune-upstream-clippy` and look at a snapshot of the new-session page (pi mark, pickers filled).
+Per `tasks/_wave4-common.md`; copy to `/tmp/daisy-bloom-upstream-clippy/`. Clippy shares the target dir and its lock, so expect waits. Launch once in direct mode against a bridge on port `4315` with `RUNE_DIRS_ROOT=/tmp/daisy-bloom-upstream-clippy` and look at a snapshot of the new-session page (pi mark, pickers filled).
 
 ## Done when
 - The merge commit and any fixes are pushed; `scripts/guardrails.sh` and `scripts/clippy.sh` pass; bridge `typecheck` and `test` pass.

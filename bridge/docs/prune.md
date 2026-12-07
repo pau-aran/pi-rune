@@ -1,10 +1,10 @@
-# Prune: what Pi Rune could stop carrying
+# Prune: what Daisy Bloom could stop carrying
 
 Survey of 2026-12-01 (wave 5, branch `prune`, from `pi` at `65eaad59`). Nothing is deleted on `pi`. The prototype in section 3 is on branch `prune` only. Merging it needs the user's decision.
 
 ## 1. The main finding
 
-**Code we never edit costs no merge conflicts.** `git merge upstream/dev` applies upstream's changes to untouched files cleanly, however dead they are for Pi Rune. Removing code changes the files, and so creates merge cost:
+**Code we never edit costs no merge conflicts.** `git merge upstream/dev` applies upstream's changes to untouched files cleanly, however dead they are for Daisy Bloom. Removing code changes the files, and so creates merge cost:
 
 - **Deleting** a file turns every later upstream edit to it into a modify/delete conflict.
 - **Gating** with `cfg` puts lines that can conflict into the upstream files that hold the gate.
@@ -21,7 +21,7 @@ Pruning also has a new cost. A feature-off build is a configuration upstream CI 
 
 Verdicts:
 
-- **used**: Pi Rune shows it and it works on the bridge.
+- **used**: Daisy Bloom shows it and it works on the bridge.
 - **dead**: unreachable, or reachable but empty or failing, because of the bridge's answer or our own rebrand.
 - **unclear**: works without the server, or works in part. This needs the user's call.
 
@@ -68,7 +68,7 @@ Bridge answers are from `src/routes/declined.ts`, `src/routes/session.ts` and `s
 | `goal` | **dead** | The bridge answers `opencode.goal/get` with `null` to hide the pill. `/goal` commands use `POST …/command` → 501. | 425 | 8 |
 | `usage` | **dead** | `usage/limits` → `data: null` (signed out). The OpenCode Go and Console budgets don't exist for Pi. | 1,514 | 4 |
 | `pairing` | **dead** | Settings › Pairing is visible (snapshot) and pairs through OpenCode's background service | 1,250 | 13 |
-| `ssh` | **live** (back on) | "Add SSH server" starts the Pi Rune bridge on the host (`remote-ssh.md`) | 1,941 | 15 |
+| `ssh` | **live** (back on) | "Add SSH server" starts the Daisy Bloom bridge on the host (`remote-ssh.md`) | 1,941 | 15 |
 | `wsl` | **dead** (Windows only, `os = ["windows"]`) | Starts OpenCode servers in WSL distros | 2,594 | 10 |
 | `btw` | **dead** | `/btw` posts `…/generate` → 501 | 937 | 11 |
 | `sources` | **dead** | Draws OpenCode web-search tool parts, which Pi doesn't emit | 688 | 7 |
@@ -84,7 +84,7 @@ Bridge answers are from `src/routes/declined.ts`, `src/routes/session.ts` and `s
 |---|---|---|---|---:|---:|
 | `apps/web` (+ `ureq-web`) | dead for us | We ship no web build. `-p opencode-desktop` never compiles it. | **leave**: costs nothing | 270 (+541) | 61 (+11) |
 | `apps/browser-engine` | follows the browser verdict | Outside the workspace; built on demand by `scripts/browser-engine-feed.{sh,ps1}` for source installs | leave | 33,780 | 140 |
-| `apps/installer`, `apps/desktop-thin`, `apps/desktop-library`, `win-install` | unclear | The Windows package. The rebrand already edits `package.ps1` and `product.rs`. Needed if Pi Rune ships a Windows installer. | leave | 637, 162, 52, 997 | 19, 2, 3, 14 |
+| `apps/installer`, `apps/desktop-thin`, `apps/desktop-library`, `win-install` | unclear | The Windows package. The rebrand already edits `package.ps1` and `product.rs`. Needed if Daisy Bloom ships a Windows installer. | leave | 637, 162, 52, 997 | 19, 2, 3, 14 |
 | `rune-drive`, `otlp-lite`, `harness-log`, `net-trust` | used by tooling | Small; `--script`/drive and telemetry plumbing | leave | 1,037, 223, 173, 120 | 1, 8, 1, 1 |
 
 ## 3. Prototype: default-on Cargo features with stubs we own
@@ -92,7 +92,7 @@ Bridge answers are from `src/routes/declined.ts`, `src/routes/session.ts` and `s
 The mechanism copies upstream's own `office` and `stories` features: upstream added both as default-on Cargo features in the last 60 days.
 
 - **Default on.** Upstream's build and CI are unchanged.
-- **Pi Rune build.** The original pruned build used `--no-default-features --features knobs`. Pi Rune now uses `--no-default-features --features knobs,mcp`: MCPs are back on, while Automations and the Easter egg remain off.
+- **Daisy Bloom build.** The original pruned build used `--no-default-features --features knobs`. Daisy Bloom now uses `--no-default-features --features knobs,mcp`: MCPs are back on, while Automations and the Easter egg remain off.
 - **Stubs in our files.** When a feature is off, `#[path]` swaps the module for a stub in `apps/desktop/src/pruned/`, a folder we own. Each stub keeps only what the shell calls, inert.
 
 Commits `d39b2fa3` and `b7d39188` on `prune` do this for three items:
@@ -136,11 +136,11 @@ The gates in the two `mod.rs` files can also be offered upstream as plain option
 - **Estimate.** The removed units account for ≈14 s of 6,500 s compile-unit time: `opencode-feature-egg` 7.5 s, `opencode-feature-mcp` 4.2 s, and ≈2 s from `opencode-desktop` (≈3,000 of 135,000 lines). In wall time that is below what this machine can resolve. Two A/B rebuilds measured 35 s against 70 s and 449 s, because other units' builds triggered dependency rebuilds and lock waits. So no measured wall-time difference is claimed.
 - **Careful.** Changing `CARGO_INCREMENTAL` changes the fingerprints of every crate in the shared target, so every other unit rebuilds everything. Measure with the default environment.
 
-**The app still works.** Checked with the after binary, the bridge on `4322` and `RUNE_DIRS_ROOT=/tmp/pi-rune-prune`:
+**The app still works.** Checked with the after binary, the bridge on `4322` and `RUNE_DIRS_ROOT=/tmp/daisy-bloom-prune`:
 
 - **New-session page.** It renders with the pi mark and composer. In `--tree`, `titlebar-nav` holds `home` and `search` but no `automations`. The before binary also has `titlebar-nav/automations`, and tapping it shows the empty "No automations yet" page.
 - **Home.** Settings and Help remain, without Automations. A profile that last showed Automations opens on Home.
-- **Session.** In a fresh profile: open the project `/tmp/pi-rune-prune/scratch`, then prompt "Read calc.py and list its functions." Pi reads the file and answers (`add`, `sub`); the context ring shows 10k tokens · $0.01.
+- **Session.** In a fresh profile: open the project `/tmp/daisy-bloom-prune/scratch`, then prompt "Read calc.py and list its functions." Pi reads the file and answers (`add`, `sub`); the context ring shows 10k tokens · $0.01.
 - **Guardrails.** `scripts/guardrails.sh` passes 11/11.
 - **Warnings.** The build has the same warnings as the baseline: the stubs mark the order slots and `start_mcp_settled` as used.
 
@@ -153,7 +153,7 @@ The gates in the two `mod.rs` files can also be offered upstream as plain option
 | Don't register a `Feature` (`kernel.rs`) | no | partly: commands and polls go, buttons that call the module stay | 1 line each | low, but the overlay and system ordering against the missing ids panics at start (`egg.poll`, `dialog.mcp`) |
 | **Default-on Cargo feature + stub in `pruned/`** | yes | yes | a few `cfg` lines per item | **lowest for Rust.** Stubs can break at compile time when upstream adds a call; the fix stays in our file. |
 | Plugin drop list: filter `sources::builtins()` by a list in a file we own | no Rust; embedded bytecode only | yes | ≈2 lines in `apps/desktop/src/plugin_host/runtime/sources.rs` | **lowest overall.** One seam covers every plugin; disk and embedded built-ins both go through `builtins()`. |
-| Bridge answers | no | only where Pi Rune already hides a feature on 501 or empty | 0 | none; already done for everything it can hide (`contract/boot-requests.md`) |
+| Bridge answers | no | only where Daisy Bloom already hides a feature on 501 or empty | 0 | none; already done for everything it can hide (`contract/boot-requests.md`) |
 
 ## 5. Recommended plan, in order
 

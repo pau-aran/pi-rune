@@ -93,7 +93,7 @@ async function initialize(transport: McpTransport): Promise<InitializeResult> {
   const result = await transport.request<InitializeResult>("initialize", {
     protocolVersion: PROTOCOL_VERSION,
     capabilities: {},
-    clientInfo: { name: "pi-rune", version: "1.0.0" },
+    clientInfo: { name: "daisy-bloom", version: "1.0.0" },
   });
   if (typeof result?.protocolVersion === "string") {
     transport.setProtocolVersion?.(result.protocolVersion);

@@ -3,7 +3,7 @@ that keeps chat context small (`docs/connections-plan.md` §4).
 
 A pull's rows come back inline while they are few; past `INLINE_ROWS` rows or `INLINE_BYTES` of
 JSON, or when the caller names `output_file`, they spill to a Parquet (`pyarrow`) or CSV file in
-`<workspace>/.pi-rune/data/` and the answer carries `{ file, row_count, columns, preview_rows }`.
+`<workspace>/.daisy-bloom/data/` and the answer carries `{ file, row_count, columns, preview_rows }`.
 """
 
 import base64
@@ -126,11 +126,11 @@ def table_result(
 
 
 def data_file(connection: str, cwd: str, output_file: Optional[str]) -> str:
-    """The workspace file a pull spills to: `output_file`, or `.pi-rune/data/<connection>-<time>.parquet`."""
+    """The workspace file a pull spills to: `output_file`, or `.daisy-bloom/data/<connection>-<time>.parquet`."""
     if not output_file:
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         name = re.sub(r"[^A-Za-z0-9_.-]", "_", connection)
-        output_file = os.path.join(".pi-rune", "data", f"{name}-{stamp}.parquet")
+        output_file = os.path.join(".daisy-bloom", "data", f"{name}-{stamp}.parquet")
     if not output_file.endswith((".parquet", ".csv")):
         raise DriverError("output_file must end in .parquet or .csv")
     path = workspace_data_path(cwd, output_file)

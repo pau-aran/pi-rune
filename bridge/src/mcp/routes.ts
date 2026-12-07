@@ -5,7 +5,7 @@
 //   `DELETE /api/credential/mcp-*` disconnects. `/api/integration` lists them through `integrations()`.
 //   `metadata.source: "mcp"` keeps them out of the model provider list, as the app filters it
 //   (`features/connect/src/view.rs` `groups`, after `packages/app`).
-// - `/pi-rune/mcp/*`: the Pi extension, proving its session with a token the bridge derived for that
+// - `/daisy-bloom/mcp/*`: the Pi extension, proving its session with a token the bridge derived for that
 //   session (as `browser/routes.ts`) instead of the bridge's password. A call to a tool the server
 //   does not annotate `readOnlyHint: true` runs only once the person approves it in the session's
 //   form dock, as a connections push (`Approval`, `translate/extension-ui.ts`).
@@ -26,7 +26,7 @@ import type { McpCredential } from "./store";
 type Schemas = components["schemas"];
 type Json<O extends keyof operations> = operations[O]["responses"] extends { 200: { content: { "application/json": infer T } } } ? T : never;
 
-const AGENT_PREFIX = "/pi-rune/mcp/";
+const AGENT_PREFIX = "/daisy-bloom/mcp/";
 /** How long a write waits for the person's answer before it counts as declined. */
 const CONFIRM_TIMEOUT_MS = 10 * 60_000;
 const IDS = PROVIDERS.map((provider) => provider.integrationID).join("|");
@@ -189,7 +189,7 @@ export function createMcpRoutes(host: McpHost, events: Pick<EventBus, "publish">
       if (!provider) return Response.json(errorReply(`Unknown tool ${name}.`));
       const input = record(body.input);
       // Bound to the session's run when the call arrived; without one, a write is declined.
-      const approval = approvals(request.headers.get("x-pi-rune-session")!);
+      const approval = approvals(request.headers.get("x-daisy-bloom-session")!);
       const approve = async (tool: McpTool) => {
         if (tool.annotations?.readOnlyHint === true) return true;
         const prompt = { title: `Allow ${provider.title} ${tool.name}?`, message: `${provider.title} does not mark ${tool.name} read-only.\n${JSON.stringify(input, null, 2)}`, timeout: CONFIRM_TIMEOUT_MS };
@@ -208,7 +208,7 @@ export function createMcpRoutes(host: McpHost, events: Pick<EventBus, "publish">
       method,
       pattern: new URLPattern({ pathname: AGENT_PREFIX + path }),
       handle(request, server) {
-        const sessionID = request.headers.get("x-pi-rune-session") ?? "";
+        const sessionID = request.headers.get("x-daisy-bloom-session") ?? "";
         const provided = request.headers.get("authorization")?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
         if (!sessionID || !provided || !timingSafeEqual(Buffer.from(provided), Buffer.from(token(sessionID)))) {
           return Response.json({ message: "Invalid MCP token" }, { status: 401 });
@@ -234,7 +234,7 @@ export function createMcpRoutes(host: McpHost, events: Pick<EventBus, "publish">
     integrations: () => PROVIDERS.map(integration),
     isAgentRequest: (url: URL) => url.pathname.startsWith(AGENT_PREFIX),
     /** The variables a spawned Pi needs for `sessionID`'s MCP tools. */
-    agentEnv: (sessionID: string) => ({ PI_RUNE_MCP_TOKEN: token(sessionID) }),
+    agentEnv: (sessionID: string) => ({ DAISY_BLOOM_MCP_TOKEN: token(sessionID) }),
     close(): void {
       for (const { attempt } of attempts.values()) attempt.cancel();
       attempts.clear();

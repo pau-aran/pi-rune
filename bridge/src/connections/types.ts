@@ -34,7 +34,7 @@ export type DriverRequest = { op: Operation; connection: string; config: Record<
 /** Operation output, with any inspect policy note kept separate from driver data. */
 export type DriverResult = { ok: true; data: unknown; policy_note?: string } | { ok: false; error: string };
 
-/** Where a driver runs: the workspace (pulls spill to `<cwd>/.pi-rune/data/`) and the caller's environment. */
+/** Where a driver runs: the workspace (pulls spill to `<cwd>/.daisy-bloom/data/`) and the caller's environment. */
 export type DriverContext = { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal };
 
 /** A driver written in TypeScript (REST APIs, MCP). Python drivers speak the same envelope over stdio. */
@@ -57,7 +57,7 @@ export type PlatformSpec = {
 
 export type Catalog = Partial<Record<PlatformId, PlatformSpec>>;
 
-/** A connection as the agent and `pi-rune connections list` see it: no config, so no secrets. */
+/** A connection as the agent and `daisy-bloom connections list` see it: no config, so no secrets. */
 export type ConnectionSummary = Pick<Connection, "id" | "platform" | "stage" | "env" | "policy" | "policy_note"> & {
   capabilities: string[];
 };

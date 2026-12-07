@@ -20,7 +20,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 async function makeScratchRepo(): Promise<string> {
-  const dir = await makeTempDir("pi-rune-ws-repo-");
+  const dir = await makeTempDir("daisy-bloom-ws-repo-");
   await runGit(dir, ["init", "-b", "main"]);
   await mkdir(join(dir, "src"));
   await writeFile(join(dir, "calc.py"), "def add(a, b):\n    return a + b\n");
@@ -51,7 +51,7 @@ async function json<T = any>(res: Response): Promise<T> {
 // Keep the user's real Pi session history out of /api/project.
 const piAgentDir = process.env.PI_CODING_AGENT_DIR;
 beforeAll(async () => {
-  process.env.PI_CODING_AGENT_DIR = await realpath(await mkdtemp(join(tmpdir(), "pi-rune-ws-agent-")));
+  process.env.PI_CODING_AGENT_DIR = await realpath(await mkdtemp(join(tmpdir(), "daisy-bloom-ws-agent-")));
 });
 afterAll(async () => {
   await rm(process.env.PI_CODING_AGENT_DIR!, { recursive: true, force: true });
@@ -61,7 +61,7 @@ afterAll(async () => {
 
 describe("workspace HTTP and WebSocket endpoints", () => {
   test("lists folders that have Pi sessions as projects before Rune opens any", async () => {
-    const directory = await makeTempDir("pi-rune-pi-project-");
+    const directory = await makeTempDir("daisy-bloom-pi-project-");
     const bucket = join(process.env.PI_CODING_AGENT_DIR!, "sessions", "--pi-project--");
     await mkdir(bucket, { recursive: true });
     cleanups.push(() => rm(bucket, { recursive: true, force: true }));
@@ -77,8 +77,8 @@ describe("workspace HTTP and WebSocket endpoints", () => {
   });
 
   test("lists previously opened projects on restart before resolving any location", async () => {
-    const stateDirectory = await makeTempDir("pi-rune-project-state-");
-    const directory = await makeTempDir("pi-rune-project-");
+    const stateDirectory = await makeTempDir("daisy-bloom-project-state-");
+    const directory = await makeTempDir("daisy-bloom-project-");
     const options = { hostname: "127.0.0.1", port: 0, version: "test", stateDirectory };
     const first = startBridgeServer(options);
     let project;
@@ -107,8 +107,8 @@ describe("workspace HTTP and WebSocket endpoints", () => {
   });
 
   test("starts new terminals in the shell picked in Settings, kept across restarts", async () => {
-    const stateDirectory = await makeTempDir("pi-rune-shell-state-");
-    const directory = await makeTempDir("pi-rune-shell-");
+    const stateDirectory = await makeTempDir("daisy-bloom-shell-state-");
+    const directory = await makeTempDir("daisy-bloom-shell-");
     const options = { hostname: "127.0.0.1", port: 0, version: "test", stateDirectory };
     const picked = process.platform === "win32" ? (process.env.COMSPEC ?? "C:\\Windows\\System32\\cmd.exe") : "/bin/sh";
     const first = startBridgeServer(options);
@@ -143,7 +143,7 @@ describe("workspace HTTP and WebSocket endpoints", () => {
 
   test("serves location, project, fs, vcs, worktree, shell, and ticketed persistent-pty against a temp git repo", async () => {
     const repo = await makeScratchRepo();
-    const outside = await makeTempDir("pi-rune-ws-outside-");
+    const outside = await makeTempDir("daisy-bloom-ws-outside-");
     await writeFile(join(outside, "secret.txt"), "do not leak");
     let leakPath = "leak-link.txt";
     try {

@@ -26,7 +26,7 @@ describe("browser attachment machine", () => {
   test("a tool call without an attachment fails with the open-a-tab error", () => {
     const selected = selectConnection(DETACHED);
     expect(selected.ok).toBe(false);
-    if (!selected.ok) expect(selected.error.message).toContain("Open a browser tab in this session in Pi Rune first");
+    if (!selected.ok) expect(selected.error.message).toContain("Open a browser tab in this session in Daisy Bloom first");
     const { effects } = run([start("r1")]);
     expect(effects).toEqual([{ type: "settle-request", requestID: "r1", settlement: { ok: false, error: expect.objectContaining({ code: "disconnected" }) } }]);
   });

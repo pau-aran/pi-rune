@@ -1,10 +1,10 @@
-// Benchmarks pi-rune bridge overhead against Pi directly:
+// Benchmarks daisy-bloom bridge overhead against Pi directly:
 // 1. Time to first token (TTFT): interleaved A/B (direct Pi RPC vs bridge HTTP+SSE, 5 runs/side)
 // 2. Cold Pi startup latency: PATH `pi` vs resolved binary vs `--no-extensions` (5 runs/side, zero LLM calls)
 // 3. Memory per pooled Pi process: per-slot `pi` + extension subtree RSS/PSS via /proc for 1..8 slots (default & bare)
 // 4. SSE latency: Pi stdout event -> SSE frame on /api/event (5 runs x 100 paced events + 1 unpaced burst)
 //
-// Usage: bun tools/parity/perf.ts [--port 4314] [--root /tmp/pi-rune-parity/perf] [--runs 5] [--skip-llm] [--only-memory]
+// Usage: bun tools/parity/perf.ts [--port 4314] [--root /tmp/daisy-bloom-parity/perf] [--runs 5] [--skip-llm] [--only-memory]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { cpus, loadavg, platform, release } from "node:os";
@@ -455,9 +455,9 @@ async function measurePoolMemoryMode(workDir: string, sessionDir: string, extraA
 }
 
 async function measureSseLatency(workDir: string, sessionDir: string, port: number, runs: number) {
-  const prevBin = process.env.PI_RUNE_PI_BIN;
+  const prevBin = process.env.DAISY_BLOOM_PI_BIN;
   const prevDir = process.env.PI_CODING_AGENT_SESSION_DIR;
-  process.env.PI_RUNE_PI_BIN = FAKE_PI_BIN;
+  process.env.DAISY_BLOOM_PI_BIN = FAKE_PI_BIN;
   process.env.PI_CODING_AGENT_SESSION_DIR = sessionDir;
 
   const server = startBridgeServer({ hostname: "127.0.0.1", port, version: "local" });
@@ -533,8 +533,8 @@ async function measureSseLatency(workDir: string, sessionDir: string, port: numb
   } finally {
     await sse.close();
     await server.close();
-    if (prevBin === undefined) delete process.env.PI_RUNE_PI_BIN;
-    else process.env.PI_RUNE_PI_BIN = prevBin;
+    if (prevBin === undefined) delete process.env.DAISY_BLOOM_PI_BIN;
+    else process.env.DAISY_BLOOM_PI_BIN = prevBin;
     if (prevDir === undefined) delete process.env.PI_CODING_AGENT_SESSION_DIR;
     else process.env.PI_CODING_AGENT_SESSION_DIR = prevDir;
   }
@@ -557,7 +557,7 @@ async function measureSseLatency(workDir: string, sessionDir: string, port: numb
 
 async function main() {
   const port = Number(argValue("--port", "4314"));
-  const root = argValue("--root", "/tmp/pi-rune-parity/perf");
+  const root = argValue("--root", "/tmp/daisy-bloom-parity/perf");
   const runs = Number(argValue("--runs", "5"));
   const onlyMemory = process.argv.includes("--only-memory");
   const skipLlm = onlyMemory || process.argv.includes("--skip-llm");

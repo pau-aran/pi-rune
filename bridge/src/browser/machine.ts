@@ -140,7 +140,7 @@ export function selectConnection(state: Attachment): { ok: true; connectionID: s
       ok: false,
       error: {
         code: "not_attached",
-        message: "[browser.not_attached] No browser is attached to this session. Open a browser tab in this session in Pi Rune first. No action ran. Continue without the browser; retry only after it attaches.",
+        message: "[browser.not_attached] No browser is attached to this session. Open a browser tab in this session in Daisy Bloom first. No action ran. Continue without the browser; retry only after it attaches.",
       },
     };
   }

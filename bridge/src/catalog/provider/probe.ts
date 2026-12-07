@@ -3,14 +3,14 @@ import { join } from "node:path";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-// Pi Rune: never advertise OpenCode Zen or OpenCode Go in Pi Rune's provider catalog.
+// Daisy Bloom: never advertise OpenCode Zen or OpenCode Go in Daisy Bloom's provider catalog.
 const HIDDEN_PROVIDERS = new Set(["opencode", "opencode-go"]);
 
 /** Report provider capabilities from the running Pi, never resolved credentials or provider settings. */
 export default function reportPiProviders(pi: ExtensionAPI) {
   pi.on("session_start", async (_event, { modelRegistry, scopedModels, ui }) => {
-    // Pi Rune: Pi resolves `enabledModels` patterns itself; Rune shows these models by default.
-    ui.setWidget("pi-rune-scoped-models", scopedModels.map(({ model }) => `${model.provider}/${model.id}`));
+    // Daisy Bloom: Pi resolves `enabledModels` patterns itself; Rune shows these models by default.
+    ui.setWidget("daisy-bloom-scoped-models", scopedModels.map(({ model }) => `${model.provider}/${model.id}`));
     // RPC's model read uses a snapshot, whereas `pi --list-models` awaits availability.
     await modelRegistry.refresh({ allowNetwork: false, signal: AbortSignal.timeout(15_000) });
     const models = modelRegistry.getAll();
@@ -36,7 +36,7 @@ export default function reportPiProviders(pi: ExtensionAPI) {
       } : { type: "unmanaged" };
       return [{ id, name: provider.name, key, oauth, connection }];
     });
-    ui.setWidget("pi-rune-provider-catalog", [JSON.stringify(providers)]);
+    ui.setWidget("daisy-bloom-provider-catalog", [JSON.stringify(providers)]);
   });
 }
 

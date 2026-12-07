@@ -1,10 +1,10 @@
 // The Pi extension's side of the connection registry (`extension.ts`), as `browser/routes.ts`
 // serves the browser tools: a Pi the bridge spawned proves its session with a token the bridge
-// derived for that session, so the bridge's own Basic auth does not apply under `/pi-rune/connections/`.
+// derived for that session, so the bridge's own Basic auth does not apply under `/daisy-bloom/connections/`.
 //
 // A push that needs the person's approval is asked by the bridge itself, as a form in the session's
-// form dock (`Approval`, `translate/extension-ui.ts`). Only Pi Rune's form reply, behind the bridge's
-// password, answers it: nothing under `/pi-rune/connections/` can approve a push. The approval
+// form dock (`Approval`, `translate/extension-ui.ts`). Only Daisy Bloom's form reply, behind the bridge's
+// password, answers it: nothing under `/daisy-bloom/connections/` can approve a push. The approval
 // belongs to the session's run when the push arrived: once that run stops or finishes, the push
 // is aborted and no form opens.
 
@@ -17,7 +17,7 @@ import { runDriver } from "./runner";
 import { loadConnections } from "./store";
 import type { Catalog } from "./types";
 
-const AGENT_PREFIX = "/pi-rune/connections/";
+const AGENT_PREFIX = "/daisy-bloom/connections/";
 /** How long a push waits for the person's answer before it counts as declined. */
 const CONFIRM_TIMEOUT_MS = 10 * 60_000;
 
@@ -32,7 +32,7 @@ export function createConnections(stateDirectory: string | undefined, approvals:
   const shutdown = new AbortController();
 
   function agentSession(request: Request): string | undefined {
-    const sessionID = request.headers.get("x-pi-rune-session") ?? "";
+    const sessionID = request.headers.get("x-daisy-bloom-session") ?? "";
     const provided = request.headers.get("authorization")?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
     if (!sessionID || !provided) return undefined;
     return timingSafeEqual(Buffer.from(provided), Buffer.from(token(sessionID))) ? sessionID : undefined;
@@ -106,7 +106,7 @@ export function createConnections(stateDirectory: string | undefined, approvals:
     /** Whether a request is the Pi extension's, which carries a session token instead of the bridge's password. */
     isAgentRequest: (url: URL) => url.pathname.startsWith(AGENT_PREFIX),
     /** The variables a spawned Pi needs to use `sessionID`'s connections. */
-    agentEnv: (sessionID: string) => ({ PI_RUNE_CONNECTIONS_TOKEN: token(sessionID) }),
+    agentEnv: (sessionID: string) => ({ DAISY_BLOOM_CONNECTIONS_TOKEN: token(sessionID) }),
     close: () => shutdown.abort(),
   };
 }

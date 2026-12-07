@@ -3,7 +3,7 @@
 #   metadata-ingestion/src/datahub/ingestion/source/snowflake/snowflake_connection.py (auth types, account_id, connect args)
 #   metadata-ingestion/src/datahub/ingestion/source/snowflake/snowflake_config.py
 #   datahub-web-react/src/app/ingestV2/source/builder/RecipeForm/snowflake.ts (fields)
-# Modified for Pi Rune: a connection registry driver on snowflake-sqlalchemy, signing in with the
+# Modified for Daisy Bloom: a connection registry driver on snowflake-sqlalchemy, signing in with the
 # person's own SSO by default, without DataHub's OAuth token generator, ingestion or emitters.
 """Snowflake: `SqlDriver` on snowflake-sqlalchemy.
 

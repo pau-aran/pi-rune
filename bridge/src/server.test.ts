@@ -13,7 +13,7 @@ async function waitForRegistration(file: string, process: Bun.Subprocess) {
 }
 
 test("managed serve registers a private, authenticated HTTP service with an SSE handshake", async () => {
-  const state = await mkdtemp(join(tmpdir(), "pi-rune-test-"));
+  const state = await mkdtemp(join(tmpdir(), "daisy-bloom-test-"));
   const file = join(state, "opencode", "service-local.json");
   const service = Bun.spawn([process.execPath, "run", "src/index.ts", "serve", "--service", "--port", "0"], {
     cwd: join(import.meta.dir, ".."),

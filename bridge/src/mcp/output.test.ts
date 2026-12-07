@@ -14,7 +14,7 @@ describe("MCP tool output", () => {
     const [json, note] = shaped.split("\n\n");
     expect(JSON.parse(json!).result.data_typed_array).toHaveLength(MAX_ROWS);
     expect(JSON.parse(json!).columns).toEqual(["id", "name"]);
-    expect(note).toBe(`[Result truncated by Pi Rune. Showing ${MAX_ROWS} of 250 rows. Add LIMIT, select fewer columns or aggregate to see the rest.]`);
+    expect(note).toBe(`[Result truncated by Daisy Bloom. Showing ${MAX_ROWS} of 250 rows. Add LIMIT, select fewer columns or aggregate to see the rest.]`);
   });
 
   test("long text is cut by characters", () => {

@@ -249,7 +249,7 @@ describe("catalog routes", () => {
   });
 
   test("switches model and thinking level on a real pooled Pi session", async () => {
-    const sessionDir = await mkdtemp(join(tmpdir(), "pi-rune-catalog-test-"));
+    const sessionDir = await mkdtemp(join(tmpdir(), "daisy-bloom-catalog-test-"));
     const env = { ...process.env, PI_CODING_AGENT_DIR: sessionDir, ANTHROPIC_API_KEY: "fixture-key" };
     const rpcOptions = { env, args: ["--offline"] };
     const pool = new PiProcessPool({ sessionDir, ...rpcOptions });

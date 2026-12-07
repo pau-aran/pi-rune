@@ -4,7 +4,7 @@
 #   metadata-ingestion/src/datahub/ingestion/source/sql/sql_config.py (host_port / sqlalchemy_uri / options)
 #   metadata-ingestion/src/datahub/ingestion/source/sql/sqlalchemy_probe.py (schema introspection)
 #   metadata-ingestion/src/datahub/ingestion/source/sql/sqlalchemy_data_reader.py (table sample)
-# Modified for Pi Rune: one SQLAlchemy driver for the connection registry's test/inspect/pull/push,
+# Modified for Daisy Bloom: one SQLAlchemy driver for the connection registry's test/inspect/pull/push,
 # without DataHub's config models, probe framework, emitters or telemetry.
 """The shared SQLAlchemy driver. A SQL platform's driver subclasses `SqlDriver` and sets `scheme`;
 it overrides `url()` for its own config, `read_connection()` when the database can enforce

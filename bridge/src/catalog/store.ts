@@ -29,7 +29,7 @@ export async function probePiCatalog(
 ): Promise<CatalogSnapshot> {
   const cwd = await existingDirectory(directory);
   // Materialize the extension for Pi even when the bridge is a compiled Bun executable.
-  const scratch = await mkdtemp(join(tmpdir(), "pi-rune-catalog-"));
+  const scratch = await mkdtemp(join(tmpdir(), "daisy-bloom-catalog-"));
   const extension = join(scratch, "pi-provider-probe.ts");
   let rpc: PiRpc | undefined;
   let providers: PiProvider[] | undefined;
@@ -43,8 +43,8 @@ export async function probePiCatalog(
       args: [...(rpcOptions?.args ?? []), "--no-session", "--extension", extension],
       onEvent: (event) => {
         if (event.type !== "extension_ui_request" || event.method !== "setWidget") return;
-        if (event.widgetKey === "pi-rune-provider-catalog") providers = parsePiProviderCatalog(event.widgetLines?.[0]);
-        if (event.widgetKey === "pi-rune-scoped-models") scopedModels = event.widgetLines;
+        if (event.widgetKey === "daisy-bloom-provider-catalog") providers = parsePiProviderCatalog(event.widgetLines?.[0]);
+        if (event.widgetKey === "daisy-bloom-scoped-models") scopedModels = event.widgetLines;
       },
     });
     const state = await rpc.ready;
