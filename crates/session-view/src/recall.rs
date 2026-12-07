@@ -204,16 +204,16 @@ impl Marks {
     pub fn prepare_row(&self, key: &str, shape: Option<u64>) -> u64 {
         let at = self.touch();
         let mut rows = self.rows.borrow_mut();
-        if !rows.contains_key(key) {
-            rows.insert(key.to_owned(), RowMark {
+        let mark = match rows.get_mut(key) {
+            Some(mark) => mark,
+            None => rows.entry(key.to_owned()).or_insert_with(|| RowMark {
                 id: NEXT_MARK_ID.fetch_add(1, Ordering::Relaxed),
                 drawn: Live::new([0.0; 4]),
                 target: Live::new([0.0; 4]),
                 touched: at,
                 shape: None,
-            });
-        }
-        let mark = rows.get_mut(key).unwrap();
+            }),
+        };
         mark.touched = at;
         if mark.shape != shape {
             mark.target.set([0.0; 4]);
