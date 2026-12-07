@@ -1,6 +1,6 @@
 # Plugins in their own repository
 
-A Pi Rune plugin does not have to live in this repository. It is a folder of Psychoscript sources and a `plugin.toml`; the app loads it from disk, with no build step and no change to Pi Rune. This page covers developing one in a repository of its own and installing it. How to write the plugin itself is in [`writing-a-plugin.md`](../crates/opencode-plugin-spec/docs/writing-a-plugin.md); the API is in [`api.md`](../crates/opencode-plugin-spec/docs/api.md).
+A Daisy Bloom plugin does not have to live in this repository. It is a folder of Psychoscript sources and a `plugin.toml`; the app loads it from disk, with no build step and no change to Daisy Bloom. This page covers developing one in a repository of its own and installing it. How to write the plugin itself is in [`writing-a-plugin.md`](../crates/opencode-plugin-spec/docs/writing-a-plugin.md); the API is in [`api.md`](../crates/opencode-plugin-spec/docs/api.md).
 
 ## Plugin or Pi extension
 
@@ -42,7 +42,7 @@ Copy them again when you target a newer `contract`. They are generated from `con
 ## Run it while you develop
 
 ```sh
-pi-rune --plugin-dir ~/dev/my-plugin --plugin-hot
+daisy-bloom --plugin-dir ~/dev/my-plugin --plugin-hot
 ```
 
 - `--plugin-dir` takes one plugin folder or a folder of plugin folders, for this launch only. It runs without asking for trust.
@@ -50,7 +50,7 @@ pi-rune --plugin-dir ~/dev/my-plugin --plugin-hot
 - `--plugin-index` prints every plugin, where it ran from, its state and what it contributed.
 - `console.warn(...)` and errors go to the plugin console (the `debug` plugin shows it).
 
-The binary is `pi-rune` when installed with `scripts/install-local.sh`, and `target/<profile>/opencode-desktop` when built with Cargo ([`building.md`](building.md)).
+The binary is `daisy-bloom` when installed with `scripts/install-local.sh`, and `target/<profile>/opencode-desktop` when built with Cargo ([`building.md`](building.md)).
 
 ## Install it for every launch
 
@@ -60,19 +60,19 @@ You can also put the folder, or a symlink to it, in the app's data folder under 
 
 | Build | Linux | Windows | macOS |
 |---|---|---|---|
-| Release | `~/.local/share/pi-rune/plugins/` | `%APPDATA%\pi-rune\plugins\` | `~/Library/Application Support/pi-rune/plugins/` |
-| Debug | `~/.local/share/pi-rune.debug/plugins/` | `%APPDATA%\pi-rune.debug\plugins\` | `~/Library/Application Support/pi-rune.debug/plugins/` |
+| Release | `~/.local/share/daisy-bloom/plugins/` | `%APPDATA%\daisy-bloom\plugins\` | `~/Library/Application Support/daisy-bloom/plugins/` |
+| Debug | `~/.local/share/daisy-bloom.debug/plugins/` | `%APPDATA%\daisy-bloom.debug\plugins\` | `~/Library/Application Support/daisy-bloom.debug/plugins/` |
 
-Stable and beta builds use `pi-rune.stable` and `pi-rune.beta`; `RUNE_DIRS_ROOT=<root>` moves all of them under `<root>` (`apps/desktop/src/workspace/system/dirs.rs`). Linux follows `$XDG_DATA_HOME`.
+Stable and beta builds use `daisy-bloom.stable` and `daisy-bloom.beta`; `RUNE_DIRS_ROOT=<root>` moves all of them under `<root>` (`apps/desktop/src/workspace/system/dirs.rs`). Linux follows `$XDG_DATA_HOME`.
 
 ```sh
-mkdir -p ~/.local/share/pi-rune/plugins
-ln -s ~/dev/my-plugin ~/.local/share/pi-rune/plugins/my-plugin
+mkdir -p ~/.local/share/daisy-bloom/plugins
+ln -s ~/dev/my-plugin ~/.local/share/daisy-bloom/plugins/my-plugin
 ```
 
 - The first launch asks *Enable plugin "<name>"?*. The answer holds for the files as they are (SHA-256); any change asks again.
 - Settings › Extensions › Plugins has Reload and a switch to turn it off.
-- An installed plugin cannot take a built-in's `id`. To replace a built-in, use `plugins-override/<id>/` in the config folder (`~/.config/pi-rune/` on Linux, the data folder on Windows and macOS).
+- An installed plugin cannot take a built-in's `id`. To replace a built-in, use `plugins-override/<id>/` in the config folder (`~/.config/daisy-bloom/` on Linux, the data folder on Windows and macOS).
 - If you run the Windows build, use the Windows folder: a plugin under WSL's `~/.local/share` is not seen by it.
 
 ## Share it

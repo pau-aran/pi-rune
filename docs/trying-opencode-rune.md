@@ -1,6 +1,6 @@
-# Trying Pi Rune
+# Trying Daisy Bloom
 
-For Pi Rune builds, see the fork's [GitHub releases](https://github.com/pau-aran/pi-rune/releases). The `dev` and pull-request builds below are for upstream OpenCode (Rune), not Pi Rune.
+For Daisy Bloom builds, see the fork's [GitHub releases](https://github.com/pau-aran/pi-rune/releases). The `dev` and pull-request builds below are for upstream OpenCode (Rune), not Daisy Bloom.
 
 **OpenCode (Rune)** is the native desktop client for macOS, Windows, and Linux (`apps/desktop`) built on Rune. You can keep the `dev` build installed for daily work and install pull-request builds side by side whenever you want to test a change.
 
