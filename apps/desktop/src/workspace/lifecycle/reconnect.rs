@@ -141,6 +141,8 @@ pub enum CatchUp {
     AwaitingActive,
 }
 
+type ProbeStamp = (u64, u64, u64, u64, u64);
+
 /// Every server's link (`opencode_kit::servers::link`), many at once, and the catch-up after a
 /// reconnect.
 #[derive(Default)]
@@ -153,7 +155,7 @@ pub struct Links {
     /// Subagents whose pages were asked for again after a reconnect, by server.
     refreshing: HashMap<ServerId, HashSet<String>>,
     /// Cached `(health_ver, runtime_ver, checkout_ver, launch_ver, links_ver)` for `probed()`.
-    probe_stamp: Cell<Option<(u64, u64, u64, u64, u64)>>,
+    probe_stamp: Cell<Option<ProbeStamp>>,
 }
 
 impl Links {
