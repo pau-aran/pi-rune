@@ -261,8 +261,8 @@ fn render_selected_panel(
 /// A pane that shows nothing (`side-region.tsx`'s empty state): OpenCode's mark, 56 wide at 10%,
 /// over "Select a file to open" in `text-weak`, raised a little off centre.
 fn empty_pane_view(p: &Pal) -> El {
-    // Pi Rune: the pi mark in `icon-strong-base` in place of OpenCode's `Mark`.
-    let mark = opencode_ui::pi_mark::pi_mark(56.0, [p.v1_icon_strong; 3]).key("side-empty-mark").opacity(0.1);
+    // Pi Rune: the daisy mark in `icon-strong-base` in place of OpenCode's `Mark`.
+    let mark = opencode_ui::daisy_mark::daisy_mark(56.0, [p.v1_icon_strong; 3]).key("side-empty-mark").opacity(0.1);
     col()
         .key("side-empty")
         .w_full()
