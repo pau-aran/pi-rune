@@ -26,7 +26,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, width: f32) -> El {
         .key("draft-content")
         .w_full()
         .max_w(880.0)
-        .child(super::pi_mark::pi_mark(width))
+        .child(super::daisy_mark::daisy_mark(width))
         .child(crate::egg::view::composer_wrap(s, wrap))
         .children((!after.is_empty()).then(|| col().key("plugin-draft-composer-after").w_full().mt(12.0).gap(8.0).children(after)));
     let above = match above_h {

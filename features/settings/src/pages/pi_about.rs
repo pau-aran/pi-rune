@@ -99,7 +99,7 @@ pub fn view<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .dir(rune::Direction::Ltr)
         .center_y()
         .gap(12.0)
-        .child(opencode_ui::pi_mark::pi_mark(32.0, opencode_ui::pi_mark::brand()))
+        .child(opencode_ui::daisy_mark::daisy_mark(32.0, opencode_ui::daisy_mark::brand()))
         .child(text("Daisy Bloom").font(NAME).color(p.text));
     let credits = CREDITS.iter().fold(col().key("settings-about-credits").w_full().items_center().gap(16.0), |c, &(key, words, entries)| {
         c.child(linked::<H>(p, key, words, entries))

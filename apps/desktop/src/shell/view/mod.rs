@@ -30,7 +30,7 @@ pub(crate) mod inbox;
 mod narrow;
 mod narrow_story;
 mod peek_story;
-mod pi_mark;
+mod daisy_mark;
 mod rhythm_stories;
 mod session;
 mod settings_window;
