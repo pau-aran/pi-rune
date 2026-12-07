@@ -19,7 +19,7 @@ pub const DEFAULT: &str = "daisy";
 // OpenCode stays at index 0 for the palette's OpenCode-specific rendering. Selection follows
 // the saved id when present, as in packages/ui/src/theme/context.tsx.
 static DEFAULT_INDEX: LazyLock<usize> = LazyLock::new(|| {
-    desktop().iter().position(|t| t.id == DEFAULT).expect("themes.json: missing default theme")
+    desktop().iter().position(|t| t.id == DEFAULT).unwrap_or(0)
 });
 
 pub struct Info {

@@ -59,8 +59,10 @@ fn adopt_old_folders(dirs: &AppDirs) {
     let old = dirs.sibling(&dirs.id().replacen(APP_ID, OLD_APP_ID, 1));
     for (from, to) in [(old.data(), dirs.data()), (old.config(), dirs.config()), (old.cache(), dirs.cache()), (old.state(), dirs.state()), (old.logs(), dirs.logs())] {
         if from.exists() && !to.exists() {
-            let _ = to.parent().map(std::fs::create_dir_all);
-            let _ = std::fs::rename(from, to);
+            let moved = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::rename(from, to));
+            if let Err(e) = moved {
+                eprintln!("dirs: could not move {} to {}: {e}", from.display(), to.display());
+            }
         }
     }
 }
