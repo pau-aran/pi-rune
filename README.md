@@ -5,11 +5,11 @@
   </picture>
 </h1>
 
-**Daisy Bloom** *(formerly Pi Rune)* is a fast, native desktop app for the [Pi](https://github.com/earendil-works/pi) coding agent, built in Rust on [Rune](https://github.com/anomalyco/rune).
+**Daisy Bloom** is a fast, native desktop app for the [Pi](https://github.com/earendil-works/pi) coding agent, built in Rust on [Rune](https://github.com/anomalyco/rune).
 
 Daisy Bloom gives Pi a GPU-accelerated desktop workspace — multi-session tabs, nested subsessions, side-by-side git diffs, an integrated terminal, and in-app provider and package management — while running your unmodified `pi` CLI underneath.
 
-**Website:** [pau-aran.github.io/pi-rune](https://pau-aran.github.io/pi-rune/) · **Download:** [GitHub Releases](https://github.com/pau-aran/pi-rune/releases)
+[GitLab project](https://gitlabdes.hiberus.com/paran/daisy-bloom) · **Download:** [GitLab Releases](https://gitlabdes.hiberus.com/paran/daisy-bloom/-/releases)
 
 <p align="center">
   <picture>
@@ -92,7 +92,7 @@ Pi's TUI-specific settings (such as terminal keybindings and terminal layout opt
 
 ### Download a release
 
-Prebuilt installers are published on [GitHub Releases](https://github.com/pau-aran/pi-rune/releases) and bundle `daisy-bloom-bridge`, so you do not need Rust or Bun installed.
+Prebuilt installers are published on [GitLab Releases](https://gitlabdes.hiberus.com/paran/daisy-bloom/-/releases) and bundle `daisy-bloom-bridge`, so you do not need Rust or Bun installed.
 
 | Platform | Download | Notes |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Prebuilt installers are published on [GitHub Releases](https://github.com/pau-ar
 | **Linux** (x64) | `.AppImage`, `.deb`, `.rpm` | Set `chmod +x` before launching the AppImage. `.deb` and `.rpm` install the `daisy-bloom` command and desktop entry. |
 | **Windows** (x64) | `-setup.exe` | Builds are unsigned; if SmartScreen prompts, select **More info → Run anyway**. |
 
-Daisy Bloom releases do not auto-update — download the latest release from GitHub Releases to upgrade.
+Daisy Bloom releases do not auto-update — download the latest release from GitLab Releases to upgrade.
 
 ### Build from source
 
