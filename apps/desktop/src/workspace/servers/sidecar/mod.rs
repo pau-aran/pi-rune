@@ -97,6 +97,11 @@ pub fn cached_cli_command() -> Option<Vec<String>> {
     cli::resolve_fast(&env, isolated).filter(|c| !c.is_empty())
 }
 
+/// `App:SshBridge()`: the gzipped bridge to upload to an SSH host of platform `target`.
+pub fn ssh_bridge(target: &str) -> Option<std::path::PathBuf> {
+    cli::ssh_bridge(target)
+}
+
 /// Non-blocking CLI version lookup for `Server.Version()` when the local sidecar's `/api/info`
 /// probe has not settled yet: uses the cached resolved CLI version or a cached read of the
 /// bundled `opencode-cli.version` without spawning `--version` on the UI thread.

@@ -354,6 +354,19 @@ fn find_bundled_cli(isolated: bool) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
+/// The gzipped bridge for an SSH host's platform `target` (`linux-x64-baseline`, ...): one the user
+/// put in `<data>/ssh-bridges/`, else the one shipped in `ssh-bridges/` beside the bundled bridge
+/// (bridge/docs/remote-ssh.md).
+pub(super) fn ssh_bridge(target: &str) -> Option<PathBuf> {
+    if target.is_empty() || !target.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
+        return None;
+    }
+    let name = format!("daisy-bloom-bridge-{target}.gz");
+    let own = crate::dirs::data().map(|d| d.join("ssh-bridges").join(&name));
+    let shipped = find_bundled_cli(false).and_then(|cli| Some(cli.parent()?.join("ssh-bridges").join(&name)));
+    [own, shipped].into_iter().flatten().find(|p| p.is_file())
+}
+
 fn read_bundled_version_file(bundled: &Path) -> Option<String> {
     let version_file = if bundled.file_name().is_some_and(|n| n == bridge_executable_name()) {
         "daisy-bloom-bridge.version"

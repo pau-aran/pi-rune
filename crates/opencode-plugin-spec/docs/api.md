@@ -382,6 +382,7 @@ The running app. Halves: window, app.
 | `.LocaleChanged` | `Signal<[string]>` | Fires with the new interface language. |
 | `.ReducedMotionChanged` | `Signal<[boolean]>` | Fires when the effective reduced-motion preference changes. Since 1.14. |
 | `.CliCommand` | `() => CliCommand \| null` | Returns the OpenCode CLI command and prefix arguments resolved by the host, or `null \| undefined` when unavailable. Since 1.15. |
+| `.SshBridge` | `(target: string) => string \| null` | The local gzipped Daisy Bloom bridge for an SSH host's platform, such as `"linux-x64-baseline"`, when this build ships one or the user put one in `<data>/ssh-bridges/`. Since 1.19. |
 | `.HostWindowCount` | `() => number` | Number of currently open main host windows. Since 1.15. |
 | `.PluginOptions` | `() => Record<string, any>` | This plugin's user-configured options object from Pi's `settings.json`, or an empty object when unset. Since 1.15. |
 | `.PluginDataDir` | `() => string` | Per-plugin persistent data directory (`<data>/plugin-data/<id>`), strictly scoped to this plugin. Since 1.15. |

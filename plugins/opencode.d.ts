@@ -10169,6 +10169,11 @@ interface AppService {
      */
     CliCommand(): CliCommand | null;
     /**
+     * The local gzipped Daisy Bloom bridge for an SSH host's platform, such as `"linux-x64-baseline"`, when this build ships one or the user put one in `<data>/ssh-bridges/`.
+     * @since 1.19
+     */
+    SshBridge(target: string): string | null;
+    /**
      * Number of currently open main host windows.
      * @since 1.15
      */
