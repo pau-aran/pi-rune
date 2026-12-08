@@ -18,7 +18,7 @@ Daisy Bloom's releases are private, so the host can't download anything from the
 ssh-bridges/daisy-bloom-bridge-<target>.gz
 ```
 
-The installers ship `linux-x64-baseline` and `linux-arm64`. For another platform, or a development build, put the file in `<data>/ssh-bridges/` (the app's data folder), which the app checks first (`App.SshBridge`).
+The installers ship `linux-x64-baseline` and `linux-arm64` (`bridge/scripts/ssh-bridges.ts`). For another platform, or a development build, put the file in `<data>/ssh-bridges/` (the app's data folder), which the app checks first (`App.SshBridge`).
 
 `<target>` is what upstream's probe prints: `linux-x64-baseline`, `linux-arm64`, `linux-x64-baseline-musl`, `linux-arm64-musl`, `darwin-x64-baseline`, `darwin-arm64` (Bun's `bun-<target>`).
 

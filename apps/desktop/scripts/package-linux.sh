@@ -62,7 +62,9 @@ if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
   bun install --cwd "$repo_root/bridge" --frozen-lockfile
   bun run --cwd "$repo_root/bridge" compile -- \
     --target "bun-linux-$arch" --outfile "$root/usr/share/opencode-rune/daisy-bloom-bridge"
-  cli_rpm_files='/usr/share/opencode-rune/daisy-bloom-bridge'
+  # The bridges the ssh plugin uploads to SSH hosts (bridge/docs/remote-ssh.md).
+  bun run --cwd "$repo_root/bridge" ssh-bridges -- "$root/usr/share/opencode-rune/ssh-bridges"
+  cli_rpm_files=$'/usr/share/opencode-rune/daisy-bloom-bridge\n/usr/share/opencode-rune/ssh-bridges'
 fi
 icon_assets="$(dirname "$0")/../assets/icon"
 icon_rpm_files=""
