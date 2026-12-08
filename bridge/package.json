@@ -13,6 +13,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "compile": "bun run scripts/compile.ts",
+    "ssh-bridges": "bun run scripts/ssh-bridges.ts",
     "gen:api": "openapi-typescript contract/opencode-openapi.json --empty-objects-unknown -o src/opencode-api.d.ts"
   },
   "type": "module"

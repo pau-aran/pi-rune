@@ -382,6 +382,7 @@ The running app. Halves: window, app.
 | `.LocaleChanged` | `Signal<[string]>` | Fires with the new interface language. |
 | `.ReducedMotionChanged` | `Signal<[boolean]>` | Fires when the effective reduced-motion preference changes. Since 1.14. |
 | `.CliCommand` | `() => CliCommand \| null` | Returns the OpenCode CLI command and prefix arguments resolved by the host, or `null \| undefined` when unavailable. Since 1.15. |
+| `.SshBridge` | `(target: string) => string \| null` | The local gzipped Daisy Bloom bridge for an SSH host's platform, such as `"linux-x64-baseline"`, when this build ships one or the user put one in `<data>/ssh-bridges/`. Since 1.19. |
 | `.HostWindowCount` | `() => number` | Number of currently open main host windows. Since 1.15. |
 | `.PluginOptions` | `() => Record<string, any>` | This plugin's user-configured options object from Pi's `settings.json`, or an empty object when unset. Since 1.15. |
 | `.PluginDataDir` | `() => string` | Per-plugin persistent data directory (`<data>/plugin-data/<id>`), strictly scoped to this plugin. Since 1.15. |
@@ -3207,6 +3208,7 @@ A process to start.
 | `cwd` | `string \| undefined` | Its working folder. |
 | `stdin` | `string \| undefined` | Written to its stdin first. Stdin then closes unless `keepStdin` is set. |
 | `keepStdin` | `boolean \| undefined` | Keeps stdin open for `Write`. |
+| `stdinFile` | `string \| undefined` | A local file streamed to its stdin, after `stdin`, as raw bytes. Stdin then closes; not with `keepStdin`. Since 1.19. |
 | `timeout` | `number \| undefined` | Seconds before the host kills it. |
 | `encoding` | `TextEncoding \| undefined` | How it encodes its output. Defaults to UTF-8, or UTF-16LE when its first output reads as that. |
 | `stderrFile` | `boolean \| undefined` | Sends stderr to a file rather than a pipe, read back as one `stderr` chunk as it exits: for programs that never exit after writing to a stderr pipe, as Windows' OpenSSH does after a failure. |

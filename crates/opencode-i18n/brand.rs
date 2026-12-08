@@ -37,7 +37,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ("session.error.incompatible.", "OpenCode", "OpenCode"),
     ("settings.about.trademark", "OpenCode", "OpenCode"),
     // About's link to the website, which `about.rs` points at Daisy Bloom's repository.
-    ("settings.about.website", "www.opencode.ai", "github.com/pau-aran/pi-rune"),
+    ("settings.about.website", "www.opencode.ai", "gitlabdes.hiberus.com/paran/daisy-bloom"),
     // Daisy Bloom's ssh plugin starts the bridge on the host (bridge/docs/remote-ssh.md).
     ("plugin.ssh.error.install", "disk space, and that tar is installed", "and disk space"),
     (

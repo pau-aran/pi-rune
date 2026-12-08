@@ -13,7 +13,7 @@ pub const LEGACY_EXE: &str = "opencode-desktop.exe";
 /// maintainer. A display name only; the signature the updater trusts is the certificate's
 /// (`updater::windows::EXPECTED_PUBLISHER` in the app).
 pub const PUBLISHER: &str = "pau-aran";
-pub const HOMEPAGE: &str = "https://github.com/pau-aran/pi-rune";
+pub const HOMEPAGE: &str = "https://gitlabdes.hiberus.com/paran/daisy-bloom";
 /// The scheme OpenCode Desktop registers. The install takes it too, so `opencode://open?project=…`
 /// opens the project here; OpenCode Desktop takes it back each time it starts.
 pub const OPENCODE_SCHEME: &str = "opencode";

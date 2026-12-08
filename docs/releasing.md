@@ -1,6 +1,8 @@
 # Releasing Daisy Bloom
 
-The fork's [Daisy Bloom Release workflow](../.github/workflows/pi-release.yml) publishes GitHub releases when a `v<major>.<minor>.<patch>` tag is pushed: unsigned Linux (AppImage, DEB, RPM) and Windows (setup, update `.tar.zst` and `.zip`) builds for x64 and arm64, and each platform's browser engine as a CEF runtime and a wrapper, listed in the release's `browser-engine.json`, which the app downloads with SHA-256 pins; the Office engine likewise, from the release's `office-engine.json`. There is no macOS build: it needs an Apple Developer ID. The rest of this page describes upstream OpenCode (Rune)'s release workflows and download channels.
+[GitLab Releases](https://gitlabdes.hiberus.com/paran/daisy-bloom/-/releases) is the canonical download page. The GitHub workflow below is retained for compatibility with the signed update feed used by existing builds; GitLab does not run it.
+
+The legacy [Daisy Bloom Release workflow](../.github/workflows/pi-release.yml) publishes GitHub releases when a `v<major>.<minor>.<patch>` tag is pushed: unsigned Linux (AppImage, DEB, RPM) and Windows (setup, update `.tar.zst` and `.zip`) builds for x64 and arm64, and each platform's browser engine as a CEF runtime and a wrapper, listed in the release's `browser-engine.json`, which the app downloads with SHA-256 pins; the Office engine likewise, from the release's `office-engine.json`. There is no macOS build: it needs an Apple Developer ID. The rest of this page describes upstream OpenCode (Rune)'s release workflows and download channels.
 
 ## Upstream release workflow
 

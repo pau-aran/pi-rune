@@ -331,7 +331,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
 /// `ExternalLink` adds `underline` which wins over `no-underline` in Tailwind v4 cascade, so the
 /// link rests underlined in `text-muted` and shifts to `text-base` on hover/focus.
 fn help_feedback_link<H: SettingsHost + 'static>(p: &Pal) -> El {
-    const URL: &str = "https://github.com/pau-aran/pi-rune/issues/new";
+    const URL: &str = "https://gitlabdes.hiberus.com/paran/daisy-bloom/-/issues/new";
     let words = t!("settings.helpFeedback");
     row()
         .key("settings-help-feedback")

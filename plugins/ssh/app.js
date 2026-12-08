@@ -137,7 +137,7 @@ module.exports = plugin.defineApp((ctx) => {
     // Runs `ssh args` (with `stdin`) for `attempt`: its stdout, or why it failed. The attempt's
     // sign-in listener answers its prompts. Its stderr goes to a file: Windows' OpenSSH never
     // exits after logging to a stderr pipe.
-    async function ssh(attempt, args, stdin, timeout) {
+    async function ssh(attempt, args, stdin, timeout, stdinFile) {
         const conn = conns[attempt];
         if (!conn) {
             return null;
@@ -146,6 +146,7 @@ module.exports = plugin.defineApp((ctx) => {
             program,
             args,
             stdin,
+            stdinFile,
             timeout,
             stderrFile: true,
         };
@@ -314,19 +315,23 @@ module.exports = plugin.defineApp((ctx) => {
                     }
                 }
             }
-            const url = platform !== null ? command.archiveUrl(platform, version) : null;
-            if (!url) {
+            if (!command.supported(platform)) {
                 fail(attempt, command.failure("platform", platform));
                 return;
             }
-            const installed = await ssh(attempt, args, command.installScript(version, url), 600);
+            const bridge = App.SshBridge(platform);
+            if (!bridge) {
+                fail(attempt, command.failure("unpublished", platform));
+                return;
+            }
+            const upload = command.sshArgs(target);
+            upload.push(target.host, command.installCommand(version));
+            const installed = await ssh(attempt, upload, "", 600, bridge);
             if (!installed) {
                 return;
             }
             if (!installed.ok) {
-                // The host couldn't fetch it: a version never published reads as such.
-                const head = await Http.FetchAsync({ url, method: "HEAD", timeout: 30 });
-                fail(attempt, command.failure(head.status === 404 ? "unpublished" : "install", installed.failure.detail));
+                fail(attempt, command.failure("install", installed.failure.detail));
                 return;
             }
         }

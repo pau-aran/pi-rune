@@ -1,8 +1,8 @@
 // `ssh` itself (Desktop's `command.ts`, `remote-cli.ts`, `bootstrap.ts`): the target a user
 // types, the options every connection takes, the tunnel's, and the scripts run on the host to
 // find, install and start its OpenCode service and read its registration.
-// Daisy Bloom: the host runs the Daisy Bloom bridge instead (bridge/docs/remote-ssh.md): a release's
-// compiled `daisy-bloom-bridge` in `~/.daisy-bloom/ssh/<version>/`, registered in `~/.daisy-bloom/ssh/service.json`.
+// Daisy Bloom: the host runs the Daisy Bloom bridge instead (bridge/docs/remote-ssh.md): the app's
+// compiled `daisy-bloom-bridge`, uploaded to `~/.daisy-bloom/ssh/<version>/`, registered in `~/.daisy-bloom/ssh/service.json`.
 
 const decode = require("./decode");
 
@@ -240,7 +240,7 @@ command.versionScript = function versionScript(cmd) {
 command.PROBE_SCRIPT =
     'set -eu\nos=$(uname -s | tr \'[:upper:]\' \'[:lower:]\')\narch=$(uname -m)\ncase "$os" in linux|darwin) ;; *) exit 2 ;; esac\ncase "$arch" in x86_64|amd64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) exit 2 ;; esac\ntarget="$os-$arch"\nif [ "$arch" = x64 ]; then target="$target-baseline"; fi\nif [ "$os" = linux ]; then\n  if [ -f /etc/alpine-release ] || (ldd --version 2>&1 | grep -qi musl); then target="$target-musl"; fi\nfi\nprintf \'OPENCODE_REMOTE_TARGET=%s\\n\' "$target"\n';
 
-const ARCHIVES = Object.freeze({
+const PLATFORMS = Object.freeze({
     "linux-x64-baseline": true,
     "linux-arm64": true,
     "darwin-x64-baseline": true,
@@ -249,25 +249,20 @@ const ARCHIVES = Object.freeze({
     "linux-arm64-musl": true,
 });
 
-command.archiveUrl = function archiveUrl(target, version) {
-    if (!hasOwn(ARCHIVES, target)) {
-        return null;
-    }
-    // Daisy Bloom: the release's bridge for the host (.github/workflows/pi-release.yml).
-    return `https://github.com/pau-aran/pi-rune/releases/download/v${version}/daisy-bloom-bridge-${target}`;
+command.supported = function supported(target) {
+    return target !== null && hasOwn(PLATFORMS, target);
 };
 
-// Installs the CLI from `url` into this app's own folder on the host, checking that it runs.
-// Daisy Bloom: the bridge is one executable, not an archive.
-command.installScript = function installScript(version, url) {
-    const destination = command.quote(`.daisy-bloom/ssh/${version}/daisy-bloom-bridge`);
-    return (
-        'set -eu\numask 077\ndestination="$HOME"/' +
-        destination +
-        '\nmkdir -p "$(dirname "$destination")"\nstage=$(mktemp -d "$(dirname "$destination")/.install-XXXXXX")\ntrap \'rm -rf "$stage"\' EXIT\nurl=' +
-        command.quote(url) +
-        '\nif command -v curl >/dev/null 2>&1; then\n  curl -fsSL --connect-timeout 15 --max-time 600 "$url" -o "$stage/daisy-bloom-bridge"\nelse\n  wget -T 600 -O "$stage/daisy-bloom-bridge" "$url"\nfi\nchmod 755 "$stage/daisy-bloom-bridge"\n"$stage/daisy-bloom-bridge" --version >/dev/null\nmv "$stage/daisy-bloom-bridge" "$destination"\n'
-    );
+// Daisy Bloom: the app uploads its gzipped bridge on stdin (`App.SshBridge`), so the host
+// downloads nothing: Daisy Bloom's releases are private (bridge/docs/remote-ssh.md). One line,
+// run by the host's login shell, whatever it is.
+command.installCommand = function installCommand(version) {
+    const script =
+        'set -eu; umask 077; d="$HOME/.daisy-bloom/ssh/' +
+        version +
+        '"; mkdir -p "$d"; s=$(mktemp "$d/.install-XXXXXX"); trap \'rm -f "$s"\' EXIT; ' +
+        'gzip -dc > "$s"; chmod 755 "$s"; "$s" --version >/dev/null; mv "$s" "$d/daisy-bloom-bridge"';
+    return "sh -c " + command.quote(script);
 };
 
 command.parseVersion = function parseVersion(output) {

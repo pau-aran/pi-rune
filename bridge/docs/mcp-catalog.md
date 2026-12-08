@@ -64,4 +64,4 @@ The Pi extension calls a server's tools through `/daisy-bloom/mcp/`, with a toke
 
 ## Not verified
 
-No real Snowflake, BigQuery or Databricks account was available. Everything above is from the docs. The bridge was verified end to end against a local stand-in Streamable HTTP MCP server with OAuth (see `HANDOFF.md`).
+No real Snowflake, BigQuery or Databricks account was available. Everything above is from the docs. The bridge was verified end to end against a local stand-in Streamable HTTP MCP server with OAuth.

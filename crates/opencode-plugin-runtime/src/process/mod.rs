@@ -29,6 +29,8 @@ pub struct Spec {
     pub cwd: String,
     pub stdin: Vec<u8>,
     pub keep_stdin: bool,
+    /// A local file streamed to stdin after `stdin`, then stdin closes; empty for none.
+    pub stdin_file: String,
     pub timeout: Option<Duration>,
     /// How its output is encoded; `None` reads its first chunk to tell.
     pub encoding: Option<Encoding>,
@@ -304,7 +306,7 @@ fn start(job: Job) {
         None => (spec.program.clone(), Vec::new(), None),
     };
     let mut cmd = Command::new(&program);
-    let need_stdin = spec.keep_stdin || !spec.stdin.is_empty();
+    let need_stdin = spec.keep_stdin || !spec.stdin.is_empty() || !spec.stdin_file.is_empty();
     let stdio_out = if spec.capture_output { Stdio::piped } else { Stdio::null };
     cmd.args(&prefix_args)
         .args(&spec.args)
@@ -349,6 +351,19 @@ fn start(job: Job) {
         if let Ok(mut slot) = job.ctl.stdin.lock() {
             *slot = stdin;
         }
+    } else if !spec.stdin_file.is_empty()
+        && let Some(mut s) = stdin
+    {
+        // A thread of its own: a large file must not hold up reading the output.
+        let path = spec.stdin_file.clone();
+        std::thread::Builder::new()
+            .name("plugin-process-stdin".into())
+            .spawn(move || {
+                if let Ok(mut file) = std::fs::File::open(&path) {
+                    std::io::copy(&mut file, &mut s).ok();
+                }
+            })
+            .ok();
     } else {
         drop(stdin);
     }
