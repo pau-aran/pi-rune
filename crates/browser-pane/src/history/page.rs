@@ -3,6 +3,9 @@
 
 /// Maximum pages kept in `history.sqlite` and imported in one pass.
 pub const MAX_PAGES: usize = 50_000;
+/// Maximum hot pages kept in the in-memory omnibox `PageIndex` (~2 MiB vs ~10-15 MiB at 50k).
+/// Older rows stay persisted in `history.sqlite` and are streamed on search when present.
+pub const MAX_INDEX_PAGES: usize = 10_000;
 /// Longer URLs are skipped from history & autocomplete.
 pub const MAX_URL_LENGTH: usize = 2_048;
 /// Stored titles are trimmed and capped at 200 UTF-8 characters.
