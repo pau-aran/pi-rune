@@ -582,6 +582,8 @@ pub struct ProcessSpec {
     pub stdin: Option<String>,
     /// Keeps stdin open for `Write`.
     pub keep_stdin: Option<bool>,
+    /// A local file streamed to its stdin, after `stdin`, as raw bytes. Stdin then closes; not with `keepStdin`.
+    pub stdin_file: Option<String>,
     /// Seconds before the host kills it.
     pub timeout: Option<f64>,
     /// How it encodes its output. Defaults to UTF-8, or UTF-16LE when its first output reads as that.
@@ -591,7 +593,7 @@ pub struct ProcessSpec {
     /// When true, the child process is detached and is not killed when the plugin disposes or the app quits.
     pub detached: Option<bool>,
 }
-impl_record!(ProcessSpec, ["program", "args", "env", "cwd", "stdin", "keepStdin", "timeout", "encoding", "stderrFile", "detached"], [], []);
+impl_record!(ProcessSpec, ["program", "args", "env", "cwd", "stdin", "keepStdin", "stdinFile", "timeout", "encoding", "stderrFile", "detached"], [], []);
 
 /// How a process ended.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

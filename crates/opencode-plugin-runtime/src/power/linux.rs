@@ -275,6 +275,7 @@ fn spawn_systemd_inhibit(reason: &str) -> crate::process::Control {
         cwd: String::new(),
         stdin: Vec::new(),
         keep_stdin: false,
+        stdin_file: String::new(),
         timeout: None,
         encoding: None,
         stderr_file: false,

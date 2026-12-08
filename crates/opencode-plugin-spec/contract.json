@@ -1379,6 +1379,7 @@
       { "name": "cwd", "type": "string?", "doc": "Its working folder." },
       { "name": "stdin", "type": "string?", "doc": "Written to its stdin first. Stdin then closes unless `keepStdin` is set." },
       { "name": "keepStdin", "type": "boolean?", "doc": "Keeps stdin open for `Write`." },
+      { "name": "stdinFile", "type": "string?", "since": "1.19", "doc": "A local file streamed to its stdin, after `stdin`, as raw bytes. Stdin then closes; not with `keepStdin`." },
       { "name": "timeout", "type": "number?", "doc": "Seconds before the host kills it." },
       { "name": "encoding", "type": "TextEncoding?", "doc": "How it encodes its output. Defaults to UTF-8, or UTF-16LE when its first output reads as that." },
       { "name": "stderrFile", "type": "boolean?", "doc": "Sends stderr to a file rather than a pipe, read back as one `stderr` chunk as it exits: for programs that never exit after writing to a stderr pipe, as Windows' OpenSSH does after a failure." },

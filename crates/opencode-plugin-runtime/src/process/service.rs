@@ -199,6 +199,7 @@ fn decode(ctx: &HostCtx<'_>, spec_val: Val, for_run: bool) -> JsResult<Spec> {
         cwd: s.cwd.unwrap_or_default(),
         stdin: s.stdin.unwrap_or_default().into_bytes(),
         keep_stdin: s.keep_stdin.unwrap_or(false),
+        stdin_file: s.stdin_file.unwrap_or_default(),
         timeout: s.timeout.filter(|t| *t > 0.0).map(Duration::from_secs_f64),
         encoding: s.encoding.map(|e| match e {
             spec::TextEncoding::Utf16le => Encoding::Utf16Le,

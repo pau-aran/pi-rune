@@ -3207,6 +3207,7 @@ A process to start.
 | `cwd` | `string \| undefined` | Its working folder. |
 | `stdin` | `string \| undefined` | Written to its stdin first. Stdin then closes unless `keepStdin` is set. |
 | `keepStdin` | `boolean \| undefined` | Keeps stdin open for `Write`. |
+| `stdinFile` | `string \| undefined` | A local file streamed to its stdin, after `stdin`, as raw bytes. Stdin then closes; not with `keepStdin`. Since 1.19. |
 | `timeout` | `number \| undefined` | Seconds before the host kills it. |
 | `encoding` | `TextEncoding \| undefined` | How it encodes its output. Defaults to UTF-8, or UTF-16LE when its first output reads as that. |
 | `stderrFile` | `boolean \| undefined` | Sends stderr to a file rather than a pipe, read back as one `stderr` chunk as it exits: for programs that never exit after writing to a stderr pipe, as Windows' OpenSSH does after a failure. |

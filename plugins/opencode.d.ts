@@ -6358,6 +6358,11 @@ interface ProcessSpec {
     stdin?: string;
     /** Keeps stdin open for `Write`. */
     keepStdin?: boolean;
+    /**
+     * A local file streamed to its stdin, after `stdin`, as raw bytes. Stdin then closes; not with `keepStdin`.
+     * @since 1.19
+     */
+    stdinFile?: string;
     /** Seconds before the host kills it. */
     timeout?: number;
     /** How it encodes its output. Defaults to UTF-8, or UTF-16LE when its first output reads as that. */
