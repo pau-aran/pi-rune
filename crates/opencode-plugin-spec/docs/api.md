@@ -383,7 +383,7 @@ The running app. Halves: window, app.
 | `.ReducedMotionChanged` | `Signal<[boolean]>` | Fires when the effective reduced-motion preference changes. Since 1.14. |
 | `.CliCommand` | `() => CliCommand \| null` | Returns the OpenCode CLI command and prefix arguments resolved by the host, or `null \| undefined` when unavailable. Since 1.15. |
 | `.HostWindowCount` | `() => number` | Number of currently open main host windows. Since 1.15. |
-| `.PluginOptions` | `() => Record<string, any>` | This plugin's user-configured options object from `opencode.json`, or an empty object when unset. Since 1.15. |
+| `.PluginOptions` | `() => Record<string, any>` | This plugin's user-configured options object from Pi's `settings.json`, or an empty object when unset. Since 1.15. |
 | `.PluginDataDir` | `() => string` | Per-plugin persistent data directory (`<data>/plugin-data/<id>`), strictly scoped to this plugin. Since 1.15. |
 | `.TempDir` | `() => string` | Per-plugin scratch temporary directory, strictly scoped to this plugin and cleaned up on app exit. Since 1.15. |
 | `.SetBadge` | `(count?: number) => void` | Sets the app's dock/taskbar badge count, or clears this plugin's badge when `null \| undefined` or <= 0. Safe no-op on unsupported platforms. Since 1.15. |

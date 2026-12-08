@@ -2794,7 +2794,7 @@
       { "name": "ReducedMotionChanged", "kind": "signal", "payload": "boolean", "since": "1.14", "doc": "Fires when the effective reduced-motion preference changes." },
       { "name": "CliCommand", "kind": "method", "sig": "() -> CliCommand?", "since": "1.15", "doc": "Returns the OpenCode CLI command and prefix arguments resolved by the host, or `null | undefined` when unavailable." },
       { "name": "HostWindowCount", "kind": "method", "sig": "() -> integer", "since": "1.15", "doc": "Number of currently open main host windows." },
-      { "name": "PluginOptions", "kind": "method", "sig": "() -> { [string]: any }", "since": "1.15", "doc": "This plugin's user-configured options object from `opencode.json`, or an empty object when unset." },
+      { "name": "PluginOptions", "kind": "method", "sig": "() -> { [string]: any }", "since": "1.15", "doc": "This plugin's user-configured options object from Pi's `settings.json`, or an empty object when unset." },
       { "name": "PluginDataDir", "kind": "method", "sig": "() -> string", "since": "1.15", "doc": "Per-plugin persistent data directory (`<data>/plugin-data/<id>`), strictly scoped to this plugin." },
       { "name": "TempDir", "kind": "method", "sig": "() -> string", "since": "1.15", "doc": "Per-plugin scratch temporary directory, strictly scoped to this plugin and cleaned up on app exit." },
       { "name": "SetBadge", "kind": "method", "sig": "(count: integer?) -> ()", "since": "1.15", "doc": "Sets the app's dock/taskbar badge count, or clears this plugin's badge when `null | undefined` or <= 0. Safe no-op on unsupported platforms." },

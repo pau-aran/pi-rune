@@ -10169,7 +10169,7 @@ interface AppService {
      */
     HostWindowCount(): number;
     /**
-     * This plugin's user-configured options object from `opencode.json`, or an empty object when unset.
+     * This plugin's user-configured options object from Pi's `settings.json`, or an empty object when unset.
      * @since 1.15
      */
     PluginOptions(): Record<string, any>;

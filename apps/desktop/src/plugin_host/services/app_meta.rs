@@ -1,7 +1,7 @@
 //! Host-level metadata and state for Contract 1.15 `App` & `Workspace` features:
 //! - Window visibility state machine (`App.VisibilityChanged`) stored in an `opencode_kernel::Slot`
 //! - Memoized per-plugin `PluginDataDir` (`<data>/plugin-data/<id>`) and random-suffixed `0700` `TempDir`
-//! - Cached `App:PluginOptions()` from `/api/config` + local `opencode.json` / `opencode.jsonc`
+//! - Cached `App:PluginOptions()` from `/api/config` + Pi's `settings.json`
 //! - `App:SetBadge(count?)` keyed per `(half_token, vm)` feeding `windows::taskbar`
 //! - Process-wide `App.HostWindowClosed` and `Workspace.Removed` event rings
 
@@ -342,7 +342,7 @@ pub fn workspace_removed_since(after_seq: u64) -> (u64, Vec<(String, String)>) {
     })
 }
 
-// ── Plugin options from opencode.json / /api/config ──────────────────────────────────────────────
+// ── Plugin options from Pi settings.json / /api/config ───────────────────────────────────────────
 
 static SERVER_OPTIONS: OnceLock<Mutex<BTreeMap<String, Value>>> = OnceLock::new();
 #[cfg(not(target_arch = "wasm32"))]
@@ -360,7 +360,7 @@ pub fn update_from_config(config: &Value) {
     *store.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = merged;
 }
 
-/// Returns the user-configured options object for `plugin_id` from cached `opencode.json` +
+/// Returns the user-configured options object for `plugin_id` from cached Pi `settings.json` +
 /// `/api/config`, or an empty JSON object `{}` when none are configured (zero disk I/O after
 /// first read).
 pub fn plugin_options(plugin_id: &str) -> Value {
@@ -432,28 +432,23 @@ fn merge_into(out: &mut BTreeMap<String, Value>, id: &str, val: &Value) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+/// Reads plugin options from Pi's global `settings.json`, in the agent folder the bridge uses
+/// (`$PI_CODING_AGENT_DIR`, else `~/.pi/agent`; `bridge/src/pi/sessions.ts`).
 fn load_all_local_options() -> BTreeMap<String, Value> {
-    let mut dirs = Vec::new();
-    if let Some(cfg_dir) = std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
-        dirs.push(PathBuf::from(cfg_dir));
-    }
-    let home = crate::dirs::home();
-    if !home.is_empty() {
-        dirs.push(PathBuf::from(&home).join(".config").join("opencode"));
-    }
-    if let Some(cfg) = crate::dirs::config() {
-        dirs.push(cfg);
-    }
     let mut merged: BTreeMap<String, Value> = BTreeMap::new();
-    for dir in dirs {
-        for name in ["opencode.json", "opencode.jsonc"] {
-            let path = dir.join(name);
-            let Ok(raw) = std::fs::read_to_string(&path) else { continue };
-            let stripped = strip_jsonc(&raw);
-            if let Ok(doc) = serde_json::from_str::<Value>(&stripped) {
-                extract_plugin_options(&doc, &mut merged);
+    let agent_dir = match std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            let home = crate::dirs::home();
+            if home.is_empty() {
+                return merged;
             }
+            PathBuf::from(&home).join(".pi").join("agent")
         }
+    };
+    let Ok(raw) = std::fs::read_to_string(agent_dir.join("settings.json")) else { return merged };
+    if let Ok(doc) = serde_json::from_str::<Value>(&strip_jsonc(&raw)) {
+        extract_plugin_options(&doc, &mut merged);
     }
     merged
 }
