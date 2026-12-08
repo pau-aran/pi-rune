@@ -26,7 +26,14 @@ trap 'rm -rf "$tools"' EXIT
 # LLVM's MSVC-compatible tools, under the names cc-rs, winresource and rustc look for.
 llvm=$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1)
 export PATH=$llvm:$PATH
-command -v clang-cl lld-link llvm-lib llvm-rc > /dev/null
+# Ubuntu's clang package may ship clang without the clang-cl driver name.
+if ! command -v clang-cl > /dev/null; then
+  ln -s "$(command -v clang)" "$tools/clang-cl"
+  export PATH=$tools:$PATH
+fi
+for tool in clang-cl lld-link llvm-lib llvm-rc; do
+  command -v "$tool" > /dev/null || { echo "Missing Windows cross-build tool: $tool" >&2; exit 1; }
+done
 
 # Microsoft's CRT and SDK headers and libraries (with lower-case links for case-sensitive file systems).
 xwin=$tools/xwin
