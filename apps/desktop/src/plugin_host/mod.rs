@@ -149,7 +149,7 @@ fn surfaces_version_for(app: &App, scope: SurfaceScope, include_titlebar_hover: 
         crate::files::view::tree_width_generation().hash(&mut h);
     }
     if include_titlebar_hover {
-        (&plugins.titlebar_hover, &plugins.titlebar_drops, &plugins.titlebar_focus).hash(&mut h);
+        (&plugins.titlebar_hover, &plugins.titlebar_drops, &plugins.titlebar_focus, &plugins.titlebar_popovers, ui::titlebar_pill::overlay_owner(plugins)).hash(&mut h);
     }
     let active_sid = app.active_session_id();
     let shown_sid = active_sid.and_then(|id| app.displayed_session(id));
@@ -168,7 +168,7 @@ fn surfaces_version_for(app: &App, scope: SurfaceScope, include_titlebar_hover: 
             continue;
         }
         has_titlebar |= !c.titlebar_items.is_empty();
-        (p.half.id.as_ref(), p.life.listed(), p.half.surface_version(p.script())).hash(&mut h);
+        (p.half.id.as_ref(), p.life.listed(), p.half.adopted_vm.get(), p.half.surface_version(p.script())).hash(&mut h);
         for (key, deps) in p.half.reads.borrow().iter() {
             if !surface_key_in_scope(key, scope) {
                 continue;
@@ -189,6 +189,18 @@ fn surfaces_version_for(app: &App, scope: SurfaceScope, include_titlebar_hover: 
     }
     if scope == SurfaceScope::Panels {
         panels::hash_cached_deps(app, plugins, &mut dedup, &mut h);
+    }
+    if scope == SurfaceScope::Composer {
+        let open_pill = match &plugins.overlay {
+            Overlay::PillMenu { plugin, id, .. } => Some((plugin.as_ref(), id.as_str())),
+            _ => None,
+        };
+        open_pill.hash(&mut h);
+        for ((_, sid), entry) in plugins.pill_answers.borrow().iter() {
+            if active_sid.is_none_or(|a| sid == a || Some(sid.as_str()) == shown_sid) {
+                for dep in &entry.deps { dedup.hash_dep(app, plugins, dep, &mut h); }
+            }
+        }
     }
     if matches!(scope, SurfaceScope::Titlebar | SurfaceScope::Sidebar) && has_titlebar {
         let answers = plugins.titlebar_answers.borrow();
@@ -355,8 +367,10 @@ pub struct PluginHost {
     pub titlebar_hover: Option<&'static str>,
     /// How many times each titlebar item's arrow has dropped in, which keys the arrow it shows.
     pub titlebar_drops: BTreeMap<&'static str, u32>,
-    /// The titlebar item holding keyboard focus, whose pill opens to show its label (`focus-within`).
+    /// The titlebar item holding keyboard focus; non-popover pills open to show their label.
     pub titlebar_focus: Option<String>,
+    /// Titlebar item keys known to back a plugin popover (expanded by popover state, not focus).
+    pub(crate) titlebar_popovers: BTreeSet<&'static str>,
     /// The window lost the system's focus (`ctx.FocusChanged`); a new window has it.
     pub window_blurred: Cell<bool>,
     pub editors: editors::Editors,
@@ -602,17 +616,7 @@ fn notify_picker_inner(app: &mut App, kind: crate::pickers::Kind, only_new: bool
 
 /// Queues a server event for the plugins listening for its type, delivered on the next poll.
 pub fn server_event(app: &mut App, ty: &str, data: &serde_json::Value) {
-    // These Pi bridge events are the use itself, even before a window has drawn a plugin surface.
-    // Wake before looking for listeners so the first event isn't dropped or left buffered.
-    let pi_listener = match ty {
-        "pi.session.open" => Some("pi-sessions"),
-        "tui.toast.show" => Some("pi-toast"),
-        "pi.widget" => Some("pi-widget"),
-        _ => None,
-    };
-    if let Some(id) = pi_listener {
-        runtime::boot::ensure_plugin_running(app, id);
-    }
+    dormant::wake_pi_listener(app, ty);
     let dormant_hit = dormant::listens(app, ty);
     let has_prefix_listener = app.plugins.running().any(|(_, p)| {
         p.half.events.borrow().iter().any(|(_, prefix, _, _)| ty.starts_with(prefix.as_str()))

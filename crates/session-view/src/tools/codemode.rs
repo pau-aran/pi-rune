@@ -218,16 +218,16 @@ fn script_summary(metadata: &Value, status: &ToolStatus) -> Option<String> {
     }
 }
 
-/// Whether `mcp_tool` has args that warrant an expandable parameter card (`codemode-tools.tsx:130-143`):
-/// true when args exceed 3 entries, contain multiline/long/nested values, OR when the inline
-/// preview overflows `available_w` horizontally.
-pub fn mcp_expandable_in(input: &Value, tool_name: &str, repeat: Option<u64>, available_w: f32) -> bool {
-    let Some(obj) = input.as_object() else { return false };
+/// Minimum column width needed to keep `mcp_tool`'s inline preview on one line without expanding.
+/// Returns `None` when there are no args (never expands), `Some(INFINITY)` when args always
+/// expand (> 3 entries or long/multiline/nested values), or the exact overflow threshold.
+fn mcp_min_width(input: &Value, tool_name: &str, repeat: Option<u64>) -> Option<f32> {
+    let obj = input.as_object()?;
     if obj.is_empty() {
-        return false;
+        return None;
     }
     if obj.len() > 3 || obj.values().any(|v| inline_value_preview(v).1) {
-        return true;
+        return Some(f32::INFINITY);
     }
     let called_w = rune::text::measure(opencode_i18n::t!("ui.timeline.codemode.called"), &[], UI, None).0;
     let pad = 2.0 * BADGE_PX;
@@ -252,7 +252,24 @@ pub fn mcp_expandable_in(input: &Value, tool_name: &str, repeat: Option<u64>, av
     inline.push(')');
     let args_w = rune::text::measure(&inline, &[], CHIP_FONT, None).0;
     // Account for 6 pt gaps, group rail indent (14 pt), and 16 pt chevron + 6 pt gap room.
-    called_w + chip_w + 6.0 + args_w + badge_w + 42.0 > available_w
+    Some(called_w + chip_w + 6.0 + args_w + badge_w + 42.0)
+}
+
+/// Whether `mcp_tool` has args that warrant an expandable parameter card (`codemode-tools.tsx:130-143`):
+/// true when args exceed 3 entries, contain multiline/long/nested values, OR when the inline
+/// preview overflows `available_w` horizontally.
+pub fn mcp_expandable_in(input: &Value, tool_name: &str, repeat: Option<u64>, available_w: f32) -> bool {
+    mcp_min_width(input, tool_name, repeat).is_some_and(|need| need > available_w)
+}
+
+/// Like [`mcp_expandable_in`], comparing against session `session`'s timeline column via a boolean
+/// `layout_with` predicate so MCP tool rows skip 1 px drag invalidations.
+pub fn mcp_expandable<S: TimelineHost>(s: &S, session: &str, input: &Value, tool_name: &str, repeat: Option<u64>) -> bool {
+    match mcp_min_width(input, tool_name, repeat) {
+        None => false,
+        Some(need) if !need.is_finite() => true,
+        Some(need) => super::lists::column_below(s, session, need),
+    }
 }
 
 fn is_short_primitive(v: &Value) -> bool {
@@ -320,12 +337,12 @@ fn is_primitive_array(v: &Value) -> Option<&[Value]> {
 pub fn mcp_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
     let entries: Vec<(&String, &Value)> = c.input.as_object().map(|m| m.iter().collect()).unwrap_or_default();
     let repeat = repeat_count_of(c.metadata);
-    let expandable = mcp_expandable_in(c.input, c.name, repeat, super::lists::column(s, cx.session));
+    let expandable = mcp_expandable(s, cx.session, c.input, c.name, repeat);
     let d = Display::of(s, cx, c, expandable);
     let id = format!("tool-{}", c.id);
     let called = opencode_i18n::t!("ui.timeline.codemode.called");
     let title = super::title(s, p, called, UI, d.phase);
-    let mut words = row().key("words").gap(6.0).center_y().shrink().min_w(0.0).child(title);
+    let mut words = row().key("words").gap(6.0).center_y().shrink().min_w(0.0).child_exit(rune::Transition::none()).child(title);
     if split_tool_namespace(c.name).is_some() {
         words = words.child(called_chip(p, c.name));
     }
@@ -378,10 +395,10 @@ pub fn mcp_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
     if let Some(badge) = repeat_badge(p, repeat) {
         words = words.child(badge);
     }
-    let mut button = row().key(id.clone()).h(28.0).gap(6.0).center_y().shrink().min_w(0.0).child(words);
+    let mut button = row().key(id.clone()).h(28.0).gap(6.0).center_y().shrink().min_w(0.0).frame_motion(INSTANT).child(words);
     if expandable {
         let k = super::key(c.id);
-        let a = el().key("arrow").w(16.0).h(24.0).center().child(arrow(p, d.open()));
+        let a = el().key("arrow").w(16.0).h(24.0).center().frame_motion(INSTANT).child(arrow(p, d.open()));
         button = button
             .child(if d.open() || crate::style::hover_none() { a } else { a.group_opacity(0.0, 1.0) })
             .role("button")
@@ -398,9 +415,9 @@ pub fn mcp_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
         .chain(s.tool_row_action(p, cx.session, c))
         .collect();
     let line = if actions.is_empty() {
-        row().key("line").w_full().h(28.0).gap(2.0).center_y().animate_layout().child(button.grow(1.0))
+        row().key("line").w_full().h(28.0).gap(2.0).center_y().child(button.grow(1.0))
     } else {
-        row().key("line").w_full().h(28.0).gap(2.0).center_y().justify_between().animate_layout().child(button).child(row().key("actions").gap(2.0).center_y().children(actions))
+        row().key("line").w_full().h(28.0).gap(2.0).center_y().justify_between().child(button).child(row().key("actions").gap(2.0).center_y().children(actions))
     };
     if !expandable {
         return still(line);

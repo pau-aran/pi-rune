@@ -4,7 +4,6 @@
 use rune::Tracked;
 use rune::time::Instant;
 
-use super::reconcile::session_busy_on;
 use super::workers::connected_bases_version;
 use super::{BROWSER_RPC, BrowserRpcState};
 use crate::App;
@@ -68,7 +67,7 @@ pub(super) fn step4_pre(app: &App) -> Step4Pre {
     Step4Pre {
         rpc_ver: app.kernel.slots.version(&BROWSER_RPC),
         browser_ver: Tracked::version(&app.workspace_panes.browser),
-        side_ver: app.kernel.slots.version(&crate::panels::SIDE),
+        side_ver: crate::panels::structural_version(app).1,
     }
 }
 
@@ -78,7 +77,7 @@ pub(super) fn step4_pre(app: &App) -> Step4Pre {
 pub(super) fn finish_step4(app: &App, pre: Step4Pre, mutated_state: bool, had_tick_effects: bool) {
     let post_rpc_ver = app.kernel.slots.version(&BROWSER_RPC);
     let settled = pre.browser_ver == Tracked::version(&app.workspace_panes.browser)
-        && pre.side_ver == app.kernel.slots.version(&crate::panels::SIDE);
+        && pre.side_ver == crate::panels::structural_version(app).1;
     let st = app.kernel.slots.untracked(&BROWSER_RPC);
     if !mutated_state
         && !had_tick_effects
@@ -123,7 +122,7 @@ pub(super) fn tabs_sync_stamp(app: &App, rpc_ver: u64) -> TabsSyncStamp {
     TabsSyncStamp {
         rpc_ver,
         browser: cell(&app.workspace_panes.browser),
-        side_ver: app.kernel.slots.version(&crate::panels::SIDE),
+        side_ver: crate::panels::structural_version(app).1,
         checkout: cell(app.checkout.tracked()),
         tabs: cell(&app.tabs),
         route: cell(&app.route),
@@ -136,9 +135,6 @@ pub(super) fn tabs_sync_stamp(app: &App, rpc_ver: u64) -> TabsSyncStamp {
 /// Returns `Some(earliest_wake)` when step 4 of `poll` has zero pending work and can skip taking
 /// `get_mut(&BROWSER_RPC)`; returns `None` when step 4 must run.
 pub(super) fn step4_quiet(app: &App, st: &BrowserRpcState, now: Instant, tabs_stamp: TabsSyncStamp) -> Option<Option<Instant>> {
-    if !st.holds.is_idle() {
-        return None;
-    }
     let tabs_synced = st.tabs_sync_stamp.get() == Some(tabs_stamp);
     let mut earliest_wake: Option<Instant> = None;
     let mut capture_bytes: usize = 0;
@@ -152,7 +148,6 @@ pub(super) fn step4_quiet(app: &App, st: &BrowserRpcState, now: Instant, tabs_st
             || att.trace_recording.as_ref().is_some_and(|r| r.auto_stopped.is_none())
             || att.cpu_started.values().any(|r| r.auto_stopped.is_none())
             || (att.attach.is_attached() && !tabs_synced)
-            || (att.agent_tab_id.is_some() && session_busy_on(app, &att.server_key, &att.session_id))
         {
             return None;
         }
@@ -170,6 +165,9 @@ pub(super) fn step4_quiet(app: &App, st: &BrowserRpcState, now: Instant, tabs_st
                 }
             }
         }
+    }
+    if let Some(hold_wake) = st.holds.quiet_wake(app, &st.sessions, now)? {
+        earliest_wake = Some(earliest_wake.map_or(hold_wake, |cur| cur.min(hold_wake)));
     }
     Some(earliest_wake)
 }

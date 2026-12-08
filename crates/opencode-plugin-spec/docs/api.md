@@ -421,7 +421,7 @@ Files in the workspace and the apps that open them. Halves: window, app.
 
 | Member | Type | Description |
 |---|---|---|
-| `.ReadFileAsync` | `(path: string) => Promise<ReadResult>` | Reads a text file through the server. Async (`Promise`). |
+| `.ReadFileAsync` | `(path: string) => Promise<ReadResult>` | Reads a UTF-8 text file strictly confined within the active local workspace (bounded to 32 MiB). Async (`Promise`). |
 | `.SaveDownloadAsync` | `(name: string, content: string) => Promise<SaveResult>` | Saves content as a file in the downloads folder. Async (`Promise`). |
 | `.OpenDocument` | `(path: string) => CodeDocument` | Opens a file for `ui.codeView`. |
 | `.OpenTree` | `(directory: string) => FileTreeModel` | Opens a folder for `ui.fileTree`. |
@@ -5232,6 +5232,8 @@ A process reading stamped at acquisition. Missing counters are omitted; zero is 
 | `footprintBytes` | `number \| undefined` | macOS physical footprint. |
 | `footprintPeakBytes` | `number \| undefined` | macOS peak physical footprint. |
 | `heapLiveBytes` | `number \| undefined` | Counted allocator's signed live bytes, if installed. |
+| `allocatorCommittedBytes` | `number \| undefined` | Live mimalloc arena committed bytes (Windows native only; omitted on Unix release, web, and seeded scenes). Since 1.19. |
+| `allocatorReservedBytes` | `number \| undefined` | Live mimalloc arena reserved bytes (native mimalloc builds only; omitted on web and seeded scenes). Since 1.19. |
 
 ### PerfProcess
 

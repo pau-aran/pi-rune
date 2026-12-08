@@ -298,9 +298,7 @@ fn stop(app: &mut App, i: usize, script: Script) {
     services::notifications::reap_window(app, &half.id, None);
     crate::plugin_host::icons::clear_plugin(&half.id);
     app.plugins.overlay.close_for(&half.id);
-    crate::plugin_host::ui::tooltip::clear_plugin(app, &half.id);
-    crate::plugin_host::ui::dnd::clear_plugin(app, &half.id);
-    crate::plugin_host::ui::split_pane::clear_plugin(app, &half.id);
+    crate::plugin_host::ui::clear_plugin(app, &half.id);
     services::ui::clear_plugin_scroll(app, &half.id);
     opencode_ui::themes::unregister_plugin(&half.id);
     if app.settings.theme.starts_with(&format!("{}:", half.id)) {

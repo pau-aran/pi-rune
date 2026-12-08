@@ -61,16 +61,53 @@ pub fn mention_style(p: &Pal, kind: MentionKind) -> PillStyle {
     let neutral = |fg: Color| PillStyle::new().bg(p.text.alpha(mention_neutral(p.dark))).fg(fg);
     match kind {
         MentionKind::Agent => tinted(k.agent),
-        MentionKind::File => tinted(k.file),
+        MentionKind::File | MentionKind::Image => tinted(k.file),
         MentionKind::Directory => neutral(p.muted),
         MentionKind::Skill | MentionKind::Session => neutral(p.text),
     }
 }
 
-/// The composer's pill look by id. Pills that aren't mentions keep Rune's default.
-pub fn mention_pill_style(p: &Pal) -> impl Fn(&str) -> PillStyle + 'static {
+/// Live composer pill look, resolving `attachment:<key>` pills against attached media and pill
+/// labels so pasted screenshots and image attachments show the photo glyph while typing.
+pub fn composer_pill_style(
+    p: &Pal,
+    edit: &rune::TextEdit,
+    inline: &[opencode_kit::model::Attachment],
+    paths: &[opencode_kit::prompt::PathAttachment],
+) -> impl Fn(&str) -> PillStyle + 'static {
+    use opencode_kit::mention::has_image_ext;
+    use opencode_kit::prompt::{inline_attachment_key, path_attachment_key};
+    let mut dirs = std::collections::HashSet::new();
+    let mut images = std::collections::HashSet::new();
+    for f in inline {
+        if f.mime.starts_with("image/") || has_image_ext(&f.name) {
+            images.insert(inline_attachment_key(f));
+        }
+    }
+    for f in paths {
+        if f.mime == opencode_kit::prompt::DIRECTORY_MIME {
+            dirs.insert(path_attachment_key(&f.path));
+        } else if f.mime.starts_with("image/") || has_image_ext(&f.name) || has_image_ext(&f.path) {
+            images.insert(path_attachment_key(&f.path));
+        }
+    }
+    for (r, id) in edit.pills() {
+        if let Some(key) = id.strip_prefix("attachment:")
+            && !dirs.contains(key)
+            && edit.text.get(r).is_some_and(has_image_ext)
+        {
+            images.insert(key.to_owned());
+        }
+    }
     let p = *p;
-    move |id: &str| mention_kind_of(id).map_or_else(PillStyle::new, |k| mention_style(&p, k))
+    move |id: &str| {
+        let kind = match id.strip_prefix("attachment:") {
+            Some(k) if dirs.contains(k) => Some(MentionKind::Directory),
+            Some(k) if images.contains(k) => Some(MentionKind::Image),
+            _ => mention_kind_of(id),
+        };
+        kind.map_or_else(PillStyle::new, |k| mention_style(&p, k))
+    }
 }
 
 /// What resting on a session badge says.
@@ -123,13 +160,14 @@ pub fn bubble_badges<S: TimelineHost>(s: &S, p: &Pal, id: &str, body: &str, ink:
     }
     links.sort_by_key(|(start, _)| *start);
     let links = links.into_iter().map(|(_, link)| link).collect();
-    let paths = marks.iter().filter(|m| matches!(m.kind, MentionKind::File | MentionKind::Directory)).map(|m| m.range.clone()).collect();
+    let paths = marks
+        .iter()
+        .filter(|m| matches!(m.kind, MentionKind::File | MentionKind::Image | MentionKind::Directory))
+        .map(|m| m.range.clone())
+        .collect();
     let pills = marks
         .into_iter()
-        .map(|m| {
-            let style = mention_style(p, m.kind);
-            (m.range, if m.session.is_some() { style.icon(&SESSION) } else { style })
-        })
+        .map(|m| (m.range, mention_style(p, m.kind).fg(ink)))
         .collect();
     (text, pills, spans, links, paths)
 }
@@ -317,9 +355,9 @@ pub fn quote_card(p: &Pal, q: &Quote, hint: bool, active: bool, wide: bool) -> E
 
 /// A sent prompt's comment cards (`UserMessageComments`), when it has any; under its words. Where
 /// the host shows quotes inline (`TimelineHost::inline_quotes`), those instead.
-pub fn quotes_on_message<S: TimelineHost>(s: &S, p: &Pal, id: &str, body: &str, pending: bool) -> Option<El> {
+pub fn quotes_on_message<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, body: &str, pending: bool) -> Option<El> {
     if s.inline_quotes() {
-        return crate::user_quotes::view(s, p, id, pending);
+        return crate::user_quotes::view(s, p, session, id, pending);
     }
     let quotes = opencode_kit::model::user_comments(id);
     if quotes.is_empty() {

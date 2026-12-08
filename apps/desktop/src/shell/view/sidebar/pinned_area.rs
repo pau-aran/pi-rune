@@ -47,7 +47,7 @@ fn group_colors(c: PinColor, dark: bool) -> (Color, Color, Color) {
 }
 
 /// 10×10 rounded-2 colored square (`[data-slot="pinned-group-rect"]`).
-fn group_square(c: PinColor, dark: bool) -> El {
+pub(crate) fn group_square(c: PinColor, dark: bool) -> El {
     let (bg, border, _) = group_colors(c, dark);
     el().key("group-square")
         .size(10.0, 10.0)
@@ -214,7 +214,9 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_hin
         _ => None,
     };
     let ink = if d.active || d.status.is_some() { p.text } else { p.muted };
-    let title_el = match crate::session_menu_view::field(s, p, &target, UI_MED) {
+    let editing_field = crate::session_menu_view::field(s, p, &target, UI_MED);
+    let editing = editing_field.is_some();
+    let title_el = match editing_field {
         Some(field) => field,
         None => text(d.title.clone()).font(UI).color(ink).grow(1.0).shrink().min_w(0.0).truncate_fade().dir(rune::Direction::Auto),
     };
@@ -249,6 +251,11 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_hin
     if let Some(m) = mark {
         // Matches `TabNavItem` (`pinned-area.tsx:545-565`, `tab-nav.css:1-8`): 20×20 slot 4 pt from end.
         item = item.child(el().key("status").size(20.0, 20.0).center().child(m));
+    }
+    let renaming = editing || crate::view::tab_strip::is_renaming_tab(s, &r.server, &r.session_id, false);
+    let dragging = crate::view::tab_strip::is_dragging_tab(s, &r.server, &r.session_id, false);
+    if show_hints && d.shortcut.is_none() && !renaming && !dragging {
+        item = item.layer_opacity(0.38);
     }
     item
 }
@@ -299,16 +306,10 @@ fn horizontal_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_h
     slot
 }
 
-/// A fold header's chevron and its turn (`transition-[transform,opacity]`: 150 ms, Tailwind's
-/// default ease).
-const CHEVRON: Curve = Curve::tween(0.15, Easing::cubic(0.4, 0.0, 0.2, 1.0));
-
-/// A header's chevron that shows with the pointer over the header's row or with the keyboard's
-/// focus on its toggle (the ancestor keyed `toggle`), fading over 150 ms, and always where the
-/// pointer cannot hover (`pinned-area.tsx:376`, `recent-sessions.tsx:1222-1225`: `opacity-0
-/// transition-[transform,opacity] group-hover/row:opacity-100
-/// group-focus-visible/toggle:opacity-100 [@media(hover:none)]:opacity-100`, opencode#66265).
-/// It turns over the same 150 ms.
+/// A header's chevron that shows immediately with the pointer over the header's row or with the
+/// keyboard's focus on its toggle (the ancestor keyed `toggle`), and always where the pointer
+/// cannot hover (`pinned-area.tsx:376`, `recent-sessions.tsx:1222-1225`, opencode#66265).
+/// It rotates over 150 ms when toggled.
 pub(super) fn group_chevron(p: &Pal, open: bool, toggle: &str) -> El {
     let chevron = icon(&ic::FILL_TRIANGLE_DOWN, 14.0)
         .color(p.icon_muted)
@@ -318,7 +319,7 @@ pub(super) fn group_chevron(p: &Pal, open: bool, toggle: &str) -> El {
     if session_view::style::hover_none() {
         return chevron;
     }
-    chevron.group_opacity(0.0, 1.0).group_focus_within(toggle.to_owned()).group_motion(CHEVRON, CHEVRON)
+    chevron.group_opacity(0.0, 1.0).group_focus_within(toggle.to_owned()).group_motion(INSTANT, INSTANT)
 }
 
 fn vertical_group(s: &App, p: &Pal, g: &PinGroup, nav_order: &[String], show_hints: bool) -> El {

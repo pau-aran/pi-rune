@@ -208,6 +208,17 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     } else {
         (words, quotes)
     };
+    // A `0.0` sentinel requests exact boolean threshold evaluation against badge-expanded `shown`.
+    let fold = if fold.viewport == 0.0 {
+        let vp = if s.fold_user_messages() && crate::fold::needs_viewport(&shown) {
+            crate::fold::viewport_for(s, session, &shown)
+        } else {
+            crate::fold::default_viewport()
+        };
+        crate::fold::Fold { viewport: vp, past: fold.past }
+    } else {
+        fold
+    };
     let words = crate::fold::view(s, p, id, &shown, words, fold, quotes.is_some() && has_body);
     let mut face = match quotes {
         Some(quotes) if inline => bubble.child(quotes),
@@ -634,19 +645,22 @@ pub fn markdown_view_find<S: TimelineHost>(s: &S, p: &Pal, row_key: &str, src: &
     let media = crate::images::markdown::MdMedia { message: message.map(std::rc::Rc::from), scope: Some(std::rc::Rc::from(row_key)), ..crate::images::md_media(s) };
     let render = |body: &str, section_hits, highlights| {
         crate::genui::reply(s, p, row_key, body, fade, streaming, section_hits, &tips, links.clone()).unwrap_or_else(|| {
+            let (width, bool_code_ov) = super::group_hash::markdown_width(s, body);
+            let wrap = crate::style::CodeWrap::of(s, row_key)
+                .with_overflow_frame(bool_code_ov.then(|| crate::genui::column_frame_key(s)).flatten());
             crate::style::markdown_styled_wrap::<S, _>(
                 p,
                 body,
                 fade,
                 streaming,
-                reply_style(p, crate::genui::width(s)),
+                reply_style(p, width),
                 highlights,
                 crate::copied::current(s),
                 Some(media.clone()),
                 &tips,
                 prompt,
                 links.clone(),
-                crate::style::CodeWrap::of(s, row_key),
+                wrap,
             )
         })
     };
@@ -667,19 +681,22 @@ pub fn markdown_view_find<S: TimelineHost>(s: &S, p: &Pal, row_key: &str, src: &
         if let Some(view) = crate::genui::reply(s, p, &seg_scope, segment, fade, streaming, hits.map(|_| (ranges.as_slice(), active)), &tips, links.clone()) {
             return view;
         }
+        let (width, bool_code_ov) = super::group_hash::markdown_width(s, segment);
+        let wrap = crate::style::CodeWrap::of(s, &seg_scope)
+            .with_overflow_frame(bool_code_ov.then(|| crate::genui::column_frame_key(s)).flatten());
         crate::style::markdown_styled_wrap::<S, _>(
             p,
             segment,
             fade,
             streaming,
-            reply_style(p, crate::genui::width(s)),
+            reply_style(p, width),
             highlights,
             crate::copied::current(s),
             Some(media.clone()),
             &tips,
             prompt,
             links.clone(),
-            crate::style::CodeWrap::of(s, &seg_scope),
+            wrap,
         )
     }).unwrap_or_else(|| render(src, hits, s.find_markdown_highlights(p, row_key)));
     match message {
