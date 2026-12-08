@@ -125,12 +125,12 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
     ]),
     // Daisy Bloom: help, feedback and bugs go to Daisy Bloom's repository, not OpenCode's.
     ("Help", opencode_i18n::key!("desktop.menu.help"), &[
-        it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open("https://github.com/pau-aran/pi-rune#readme"), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open("https://github.com/pau-aran/pi-rune/issues"), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.documentation"), Act::Open("https://gitlabdes.hiberus.com/paran/daisy-bloom#readme"), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.supportForum"), Act::Open("https://gitlabdes.hiberus.com/paran/daisy-bloom/-/issues"), Keys::None),
         it(opencode_i18n::key!("desktop.menu.exportLogs"), Act::ExportLogs, Keys::None),
         None,
-        it(opencode_i18n::key!("desktop.menu.shareFeedback"), Act::Open("https://github.com/pau-aran/pi-rune/issues/new"), Keys::None),
-        it(opencode_i18n::key!("desktop.menu.reportBug"), Act::Open("https://github.com/pau-aran/pi-rune/issues/new"), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.shareFeedback"), Act::Open("https://gitlabdes.hiberus.com/paran/daisy-bloom/-/issues/new"), Keys::None),
+        it(opencode_i18n::key!("desktop.menu.reportBug"), Act::Open("https://gitlabdes.hiberus.com/paran/daisy-bloom/-/issues/new"), Keys::None),
     ]),
 ];
 

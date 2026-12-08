@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pi-publish-feed.sh <artifacts> <site>: writes Daisy Bloom's update feed for the GitHub release
-# $GITHUB_REF_NAME (v<version>) into <site>/release, the folder GitHub Pages serves as
-# https://pau-aran.github.io/pi-rune/release (features/updater/src/protocol.rs, DEFAULT_SERVICE_URL):
+# $GITHUB_REF_NAME (v<version>) into <site>/release, the folder GitHub Pages serves to
+# existing installs (features/updater/src/protocol.rs, DEFAULT_SERVICE_URL):
 #
 #   opencode/desktop-rune/dev.json           the manifest (Anomaly Release protocol v1) the updater reads
 #   opencode/desktop-rune/dev.json.sig       its ed25519 signature (64 raw bytes) with $DAISY_BLOOM_UPDATE_KEY

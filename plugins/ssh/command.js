@@ -253,8 +253,8 @@ command.archiveUrl = function archiveUrl(target, version) {
     if (!hasOwn(ARCHIVES, target)) {
         return null;
     }
-    // Daisy Bloom: the release's bridge for the host (.github/workflows/pi-release.yml).
-    return `https://github.com/pau-aran/pi-rune/releases/download/v${version}/daisy-bloom-bridge-${target}`;
+    // Daisy Bloom: the GitLab release's direct download for the host (bridge/docs/remote-ssh.md).
+    return `https://gitlabdes.hiberus.com/paran/daisy-bloom/-/releases/v${version}/downloads/daisy-bloom-bridge-${target}`;
 };
 
 // Installs the CLI from `url` into this app's own folder on the host, checking that it runs.

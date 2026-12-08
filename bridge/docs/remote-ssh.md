@@ -12,10 +12,10 @@ The host needs neither Bun nor Node for the bridge: it is one compiled executabl
 
 ## Where the bridge comes from
 
-Each GitHub release of Daisy Bloom (`.github/workflows/pi-release.yml`) also publishes the standalone bridge (`bun run --cwd bridge compile`, see `scripts/compile.ts`) for every host platform:
+For automatic SSH installation, the [GitLab release](https://gitlabdes.hiberus.com/paran/daisy-bloom/-/releases) must expose the standalone bridge (`bun run --cwd bridge compile`, see `scripts/compile.ts`) as a direct download for the host platform:
 
 ```
-https://github.com/pau-aran/pi-rune/releases/download/v<version>/pi-rune-bridge-<target>
+https://gitlabdes.hiberus.com/paran/daisy-bloom/-/releases/v<version>/downloads/daisy-bloom-bridge-<target>
 ```
 
 `<target>` is what upstream's probe prints: `linux-x64-baseline`, `linux-arm64`, `linux-x64-baseline-musl`, `linux-arm64-musl`, `darwin-x64-baseline`, `darwin-arm64` (Bun's `bun-<target>`).
@@ -37,14 +37,14 @@ On hosts where systemd-logind kills a user's processes at logout (`KillUserProce
 
 `<version>` is the version Daisy Bloom's own bridge reports (`Server.Version()`), which a release build bakes in from the tag (`OPENCODE_RUNE_VERSION`). So a release of Daisy Bloom installs the bridge of the same release on the host, and several app versions keep their own bridge side by side under `~/.daisy-bloom/ssh/`.
 
-Development builds report `local` or `0.0.0-git-<rev>`, which no release has. For them, put a bridge you compiled yourself where the start step looks for it:
+The SSH host downloads without GitLab credentials. If the release requires sign-in, has no bridge asset, or the app is a development build (`local` or `0.0.0-git-<rev>`), put a matching bridge where the start step looks for it:
 
 ```sh
 bun run --cwd bridge compile -- --target bun-linux-x64-baseline --outfile /tmp/daisy-bloom-bridge
 scp /tmp/daisy-bloom-bridge host:.daisy-bloom/ssh/<version>/daisy-bloom-bridge
 ```
 
-Without it the connect fails with "unpublished" and names the version.
+Without a preinstalled bridge or a reachable release asset, automatic installation fails.
 
 ## Checked end to end (2026-12-03)
 

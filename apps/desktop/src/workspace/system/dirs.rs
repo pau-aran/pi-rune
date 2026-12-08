@@ -53,7 +53,7 @@ pub(crate) fn app() -> Option<&'static AppDirs> {
     .as_ref()
 }
 
-/// Moves each folder kept under the app's old name (`pi-rune`, `pi-rune.debug`, ...) to its new
+/// Moves each folder kept under the app's old name to its new
 /// name, unless the new one exists already.
 fn adopt_old_folders(dirs: &AppDirs) {
     let old = dirs.sibling(&dirs.id().replacen(APP_ID, OLD_APP_ID, 1));

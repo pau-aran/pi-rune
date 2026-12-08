@@ -17,7 +17,7 @@ const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
 /// "Daisy Bloom" beside the mark, as tall as the mark.
 const NAME: TextStyle = TextStyle::new(24.0, 600.0).lh(32.0).tracking(-0.4);
 
-const REPOSITORY: &str = "https://github.com/pau-aran/pi-rune";
+const REPOSITORY: &str = "https://gitlabdes.hiberus.com/paran/daisy-bloom";
 const PI_SITE: &str = "https://pi.dev";
 
 /// Words that link, and where to.
