@@ -16,6 +16,7 @@ use rune_kit::shell::{TabItem, TabItemStatus, TabOrientation, TabStrip};
 
 use super::recent_view::{self, GroupBy, RecentStatus, ViewGroup, ViewRow};
 use super::rows::{RECENT_ROW_GAP as ROW_GAP, RECENT_ROW_H as ROW_H, RECENT_TWO_LINE_H as TWO_LINE_H, RecentLine, section_title};
+use super::drafts::{draft_tabs, drafts_section};
 use super::state::key;
 use super::*;
 use crate::popup::{self, Item, Menu, MenuButton as _};
@@ -524,6 +525,7 @@ fn session_row(
         mark: status(s, id, muted),
         subtitle,
         editor: crate::session_menu_view::field(s, p, &target, UI_MED),
+        dragging: crate::view::tab_strip::is_dragging_tab(s, here, id, false),
         hide_avatar: hide_avatars,
         show_hints: crate::tab_hints::shown(s),
     };
@@ -551,12 +553,18 @@ fn pinned_strip(s: &App, p: &Pal, strip_key: &str, sessions: &[&SessionInfo], pi
             .closable(false)
             .marked(s.kernel.slots.get(&crate::session_menu::MENUS).on.as_ref() == Some(&target))
             .avatar(crate::icons::tab_badge(s, p, s.project_for_session(info), &info.title, shortcut, show_hints));
-        if let Some(field) = crate::session_menu_view::field(s, p, &target, UI_MED) {
+        let editing = if let Some(field) = crate::session_menu_view::field(s, p, &target, UI_MED) {
             item = item.editor(field);
-        }
+            true
+        } else {
+            false
+        };
+        let busy = editing || s.gestures.tab_drag.dragging() == Some(index) || crate::view::tab_strip::is_dragging_tab(s, &here, &info.id, false);
+        let dim_hint = show_hints && shortcut.is_none() && !busy;
         let (id, server, count) = (info.id.clone(), here.clone(), sessions.len());
         item.decorate(move |slot, _| {
             let slot = if muted { super::pins::marked_slot(slot, super::pins::muted_mark(p), raw_mark) } else { slot };
+            let slot = if dim_hint { slot.layer_opacity(0.38) } else { slot };
             slot.non_closable_tab::<App>().on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
                 open_menu(s, &server, &id, Some((index, count)), false, press, tx)
             })
@@ -691,100 +699,6 @@ fn open_menu(
             other => crate::session_menu::run(s, &target, other, tx),
         }
     });
-}
-
-/// The open draft and every other draft tab still holding content, newest first — matching
-/// Inbox's `draft_ids` (`inbox.tsx` `drafts`, `opencode#65525`).
-///
-/// Official `packages/app/src/shell/titlebar/recent-sessions.tsx` has no drafts section because its
-/// tab strip keeps draft tabs visible; in Rune's Recent / Consolidated List sidebar there is no tab
-/// strip, so unsent drafts would otherwise be unreachable without blind `Ctrl+Tab` cycling.
-fn draft_tabs(s: &App) -> Vec<&crate::tabs::Tab> {
-    crate::view::inbox::draft_ids(s)
-        .into_iter()
-        .filter_map(|id| s.tabs.iter().find(|t| t.is_draft() && t.id == id))
-        .collect()
-}
-
-/// The Drafts group shown above Pinned and Recent while any draft is open or holds content.
-fn drafts_section(s: &App, p: &Pal, drafts: &[&crate::tabs::Tab], consolidated: bool, nav_order: &[String]) -> El {
-    col()
-        .key("recent-drafts")
-        .role("group")
-        .label(t!("sidebar.inbox.section.drafts"))
-        .w_full()
-        .gap(8.0)
-        .pb(10.0)
-        .child(section_title(p, "recent-drafts-title", t!("sidebar.inbox.section.drafts")))
-        .child(drafts_strip(s, p, drafts, consolidated, nav_order))
-}
-
-/// Vertical side-tab strip for unsent drafts: first non-empty line (or "New session") as title,
-/// pencil/shortcut leading face, hover close button, and right-click Discard draft menu.
-fn drafts_strip(s: &App, p: &Pal, drafts: &[&crate::tabs::Tab], consolidated: bool, nav_order: &[String]) -> El {
-    let here = crate::servers::runtime::active(s);
-    let selected = match &*s.route {
-        crate::Route::Draft(id) if !s.settings_open() => Some(id.as_str()),
-        _ => None,
-    };
-    let show_hints = crate::tab_hints::shown(s);
-    let view = recent_view::current(s);
-    let items = drafts.iter().map(|tab| {
-        let uid = tab.uid();
-        let active_tab = selected == Some(uid.as_str());
-        let shortcut = nav_order.iter().take(9).position(|u| u == &uid).map(|i| i + 1);
-        let title = crate::tabs::draft_title(s.draft_text(&tab.id).as_deref());
-        let mut item = TabItem::new(uid.clone(), title).closable(true);
-        item = match shortcut {
-            Some(n) => item.avatar(crate::view::tab_strip::draft_avatar(p, active_tab, n, show_hints)),
-            None => item.icon(&crate::view::tab_strip::DRAFT_PENCIL),
-        };
-        if consolidated && view.metadata {
-            let project = if tab.server == *here { s.project_at(&tab.directory) } else { s.checkout.project(&tab.server, &tab.id) };
-            let name = project_or_dir(project, &tab.directory);
-            if !name.is_empty() {
-                item = item.subtitle(name);
-            }
-        }
-        let menu_uid = uid;
-        item.decorate(move |slot, _| {
-            slot.on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
-                open_draft_menu(s, &menu_uid, press, tx)
-            })
-        })
-    });
-    let strip_key = "recent-draft-tabs";
-    let strip = TabStrip::new(strip_key, TabOrientation::Vertical)
-        .words(crate::view::tab_strip::tab_words())
-        .tabs(items)
-        .active(selected)
-        .fill(p.bg_deep)
-        .close_icon(&ic::XMARK_SMALL)
-        .busy_indicator(|k| session_view::style::tab_busy_glyph(k, 14.0))
-        .label(t!("sidebar.inbox.section.drafts"))
-        .on_select(|s: &mut App, id, tx| s.select_tab(id, tx))
-        .on_close(|s: &mut App, id, tx| s.close_tab(id, tx))
-        .select_on_drag_start(!session_view::style::touch_controls());
-    let row_h = if consolidated && view.metadata { 48.0 } else { 31.0 };
-    let h = rune::memo::layout_with(&format!("{strip_key}-list"), |r| r[3]).unwrap_or(drafts.len() as f32 * row_h);
-    col().key(format!("{strip_key}-box")).w_full().h(h).child(strip.build(crate::palette::kit(p)))
-}
-
-fn open_draft_menu(s: &mut App, uid: &str, press: rune::PointerPress, tx: &mut Tx) {
-    let uid = uid.to_owned();
-    tx.instant();
-    popup::open(
-        s,
-        Menu::new(t!("sidebar.inbox.section.drafts")).item(Item::new("discard", t!("sidebar.inbox.discardDraft"))),
-        press,
-        tx,
-        move |s: &mut App, picked, tx| {
-            if picked == Some("discard") {
-                tx.instant();
-                s.close_tab(&uid, tx);
-            }
-        },
-    );
 }
 
 /// The pins the list shows, in order: the server's, unarchived.

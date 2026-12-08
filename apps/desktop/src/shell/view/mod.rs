@@ -261,8 +261,9 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
     let p = pal(s.dark(cx));
     cx.time_scale(crate::knobs::time_scale(s));
     cx.reduced_motion(*s.appearance_state.reduced_motion);
-    cx.time_scale(crate::knobs::time_scale(s));
-    let w = *s.sidebar_w;
+    let w = sidebar::effective_w(s);
+    let sidebar_drag = *s.gestures.sidebar_drag;
+    let sidebar_dragging = matches!(sidebar_drag, sidebar::Resize::Dragging(_));
     let side_tabs = s.shows_sidebar();
     // A narrow window's panel runs edge to edge, 1 pt clear for its outline (`--shell-inline-inset`).
     let inset = if s.narrow() { 1.0 } else { 8.0 };
@@ -274,7 +275,7 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
     // Measure against `window-main` (fallback `zoom`) so side_region, bottom_dock, side_toggle,
     // and resize_handle automatically subtract any open `window.right` slot width. Keep `narrow`
     // in `app()` on `zoom` so opening `window.right` near the breakpoint never oscillates.
-    let measured_w = if s.side_mounted() || bottom_candidate {
+    let measured_w = if s.side_mounted() || bottom_candidate || sidebar_dragging {
         cx.layout_size("window-main")
             .or_else(|| cx.layout_size("zoom"))
             .map_or(0.0, |[w, _]| w)
@@ -359,12 +360,16 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
     // device pixel on its own and everything in it against that: at 1.875x, 44 pt is 82.5 px and
     // its content sits on the pixel below where its own position would round. What Desktop puts
     // in `<main>` snaps against it here too.
-    let main = [s.sidebar_shown_w(), chrome().main_top()];
+    let main_x = match sidebar_drag {
+        sidebar::Resize::Dragging(from) if open => from,
+        _ => s.sidebar_shown_w(),
+    };
+    let main = [main_x, chrome().main_top()];
     // `session/screen.tsx`'s frame: bg-base, 10 pt corners, `--v2-elevation-raised`. Its edge rides
     // the side region's flight by layout in Desktop too, on whole device pixels. Under a phone's
     // side insets the frame reaches the screen's edge and the page (`panel`) sits inside them.
     let surface = |frame: El| {
-        let frame = frame.grow(1.0).shrink().ml(inset).mt(chrome().top()).mr(inset).mb(8.0 + bottom_reserve + chrome().foot())
+        let frame = frame.grow(1.0).shrink().min_w(0.0).min_h(0.0).ml(inset).mt(chrome().top()).mr(inset).mb(8.0 + chrome().foot())
             .radius(10.0).fill(p.bg_base).elevate(p.raised).clip_soft(0.0);
         if switching { frame.motion(GLIDE).raise() } else { frame.motion(crate::panels::view::SIDE_SPRING).motion_snaps() }
     };
@@ -419,8 +424,10 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
         // pointer on it shows the timeline's thumb, as the pointer on the header does.
         .children(crate::panels::view::side_toggle(s, p).map(|toggle| {
             let toggle = match s.active_session_id() {
-                Some(id) => rune_kit::ScrollBar::scroll_bar_hover(toggle, &format!("scroll-{id}")),
-                None => toggle,
+                Some(id) if !crate::panels::view::toggle_in_strip(s) => {
+                    rune_kit::ScrollBar::scroll_bar_hover(toggle, &format!("scroll-{id}"))
+                }
+                _ => toggle,
             };
             toggle.paint_order(1).paint_contained(main)
         }))
@@ -428,7 +435,20 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
         // itself inside <main> (shell.tsx:304), not the element establishing containment.
         // Keep its ring, shadow and clip on the same grid as the content they surround.
         .child({
-            let content = row().key("main-content").grow(1.0).min_w(0.0).h_full().paint_contained(main).child(panel);
+            let mut bottom_spacer = el().key("main-bottom-spacer").w_full().h(bottom_reserve);
+            if bottom_reserve > 0.0 && s.kernel.slots.get(&crate::panels::SIDE).bottom_resize.dragging() {
+                let side = s.kernel.slots.untracked(&crate::panels::SIDE);
+                side.live_size.bottom_reserve_h.snap(bottom_reserve);
+                bottom_spacer = bottom_spacer.live_height(&side.live_size.bottom_reserve_h);
+            }
+            let content = col()
+                .key("main-content")
+                .grow(1.0)
+                .min_w(0.0)
+                .h_full()
+                .paint_contained(main)
+                .child(panel)
+                .child(bottom_spacer);
             // A side region covering the row hides the chat panel from the pointer and the keyboard.
             if crate::panels::width::side_covers_row(s) { content.inert() } else { content }
         })
@@ -436,23 +456,37 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
     if let Some(dock) = dock {
         // Keep pin/motion/paint_contained on a thin wrapper so `bottom-dock`'s `region_with`
         // placeholder stays unmodified for Rune's `same_root_el` flattened-node reuse.
-        root = root.child(
-            col()
-                .key("bottom-dock-wrap")
-                .pin(Some(s.sidebar_shown_w()), None, Some(0.0), Some(0.0))
-                .motion(crate::panels::view::SIDE_SPRING)
-                .paint_contained(main)
-                .child(dock),
-        );
+        let mut wrap = col()
+            .key("bottom-dock-wrap")
+            .motion(crate::panels::view::SIDE_SPRING)
+            .paint_contained(main)
+            .child(dock);
+        wrap = if open && sidebar_dragging && measured_w > 0.0 {
+            let dock_w = (measured_w - w).max(0.0);
+            let lv = s.kernel.slots.untracked(&sidebar::SIDEBAR_LIVE);
+            lv.bottom_dock_w.snap(dock_w);
+            wrap.pin(None, None, Some(0.0), Some(0.0)).w(dock_w).live_width(&lv.bottom_dock_w)
+        } else {
+            wrap.pin(Some(s.sidebar_shown_w()), None, Some(0.0), Some(0.0))
+        };
+        root = root.child(wrap);
     }
     // A plugin's cover over a tab whose server isn't ready (`PluginServerCover`): the whole main
     // area from under the titlebar row (`<main>`, not the panels' inset in it), the page and its
     // panels mounted under it.
     if let Some(cover) = (!s.settings_open()).then(|| crate::plugin_host::server_cover(s, p)).flatten() {
-        root = root.child(cover.pin(Some(s.sidebar_shown_w()), Some(chrome().main_top()), Some(0.0), Some(chrome().foot())).paint_contained(main));
+        let cover = if open && sidebar_dragging && measured_w > 0.0 {
+            let dock_w = (measured_w - w).max(0.0);
+            let lv = s.kernel.slots.untracked(&sidebar::SIDEBAR_LIVE);
+            lv.bottom_dock_w.snap(dock_w);
+            cover.pin(None, Some(chrome().main_top()), Some(0.0), Some(chrome().foot())).w(dock_w).live_width(&lv.bottom_dock_w)
+        } else {
+            cover.pin(Some(s.sidebar_shown_w()), Some(chrome().main_top()), Some(0.0), Some(chrome().foot()))
+        };
+        root = root.child(cover.paint_contained(main));
     }
     if open {
-        root = root.child(resize_handle(w));
+        root = root.child(resize_handle(s, w));
     }
     if let Some(handle) = crate::panels::view::resize_handle(s, p, win_w) {
         root = root.child(handle);
@@ -689,8 +723,12 @@ fn automations_region(s: &App, p: &Pal, panel_sz: [f32; 2]) -> El {
     rune::region_with("automations-panel", inputs, || crate::automations::view::page(s, p, panel_sz))
 }
 
-/// Inline `Route::Settings` cached region.
-fn settings_region(s: &App, p: &Pal, settings_sz: (f32, f32)) -> El {
+/// Inline `Route::Settings` and popped-out Settings window cached region.
+pub(super) fn settings_region(s: &App, p: &Pal, settings_sz: (f32, f32)) -> El {
+    // Sync thread-local `ROWS_WRAP` / `COMPACT` before checking the cache so multi-window hits
+    // (main vs. popped-out Settings) always keep this window's own panel layout width.
+    let narrow = settings_sz.0 > 0.0 && settings_sz.0 < 800.0;
+    crate::settings::note_panel_width(if narrow { settings_sz.0 - 8.0 } else { 0.0 }, s.layout.narrow.sm());
     let inputs = (
         (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::stamp()),
         opencode_i18n::locale().id(),

@@ -249,13 +249,25 @@ pub(super) fn tab_bar<H: PanelsHost + 'static>(
                 .child(icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted)),
         );
     } else if reserve_toggle {
-        // Reserves space at the end of the top tab bar for the floating `side-toggle` button (`size-7`).
-        // While the region is open the toggle sits in it, in the strip's Tab order.
-        let toggle = super::toggle_in_strip(host).then(|| super::strip_toggle(host, p)).flatten();
+        // Reserves space at the end of the top tab bar for the persistent floating `side-toggle` button (`size-7`).
+        // While open, this slot owns the button's Tab stop right after `+` (`opencode#65213`, `UP-131`)
+        // while `side-toggle` paints unclipped above it and draws its `focus_ring_for` keyboard ring.
         if fit_toggle {
             bar = bar.child(super::strip_fit_toggle(host, p));
         }
-        bar = bar.child(el().key("side-toggle-slot").size(28.0, 28.0).children(toggle));
+        let mut slot = el().key("side-toggle-slot").size(28.0, 28.0);
+        if super::toggle_in_strip(host) {
+            slot = slot
+                .role("button")
+                .label_static(opencode_i18n::t!("command.review.toggle"))
+                .expanded(true)
+                .help(opencode_i18n::t!("command.review.toggle"))
+                .help_keys(opencode_ui::keymap::Bind::SideToggle.keycaps())
+                .radius(6.0)
+                .no_focus_ring()
+                .on_press_tx(|s: &mut H, tx: &mut Tx| crate::state::press_side_toggle(s, tx));
+        }
+        bar = bar.child(slot);
     }
 
     bar
@@ -291,7 +303,7 @@ pub(super) fn compact_side_bar<H: PanelsHost + 'static>(
             .key(format!("side-compact-tab-{}", safe_id(&entry.key)))
             .role("tab")
             .label(entry.tab.title.clone())
-            .help(entry.tab.title.clone())
+            .help(entry.tab.file.as_ref().unwrap_or(&entry.tab.title).clone())
             .size(22.0, 22.0)
             .radius(5.0)
             .center()
@@ -488,6 +500,9 @@ fn tab_trigger<H: PanelsHost + 'static>(
         .on_press_tx(move |s: &mut H, tx: &mut Tx| on_tab_press(s, &select_key, tx))
         .on_double_press(move |s: &mut H| promote_preview_tab(s, &promote_key))
         .on_secondary_press(move |s: &mut H, ev: PointerPress, tx: &mut Tx| on_open_tab_menu(s, &menu_key, ev, tx));
+    if let Some(file) = &entry.tab.file {
+        pill = pill.help(file.clone());
+    }
     // A middle click closes a tab that can close, on its release over the tab
     // (`panel-trigger.tsx`'s `onMiddleClick`, Desktop's `auxclick`).
     if entry.tab.can_close() {

@@ -9477,6 +9477,16 @@ interface PerfMemoryPoint {
     footprintPeakBytes?: number;
     /** Counted allocator's signed live bytes, if installed. */
     heapLiveBytes?: number;
+    /**
+     * Live mimalloc arena committed bytes (Windows native only; omitted on Unix release, web, and seeded scenes).
+     * @since 1.19
+     */
+    allocatorCommittedBytes?: number;
+    /**
+     * Live mimalloc arena reserved bytes (native mimalloc builds only; omitted on web and seeded scenes).
+     * @since 1.19
+     */
+    allocatorReservedBytes?: number;
 }
 
 /** Process-wide measurements as published for this window. A frozen window retains its process selection; other windows continue. */
@@ -10241,7 +10251,7 @@ interface NotificationsService {
 
 /** Files in the workspace and the apps that open them. Both halves: `ctx.GetService("Workspace")`. */
 interface WorkspaceService {
-    /** Reads a text file through the server. Async: returns a Promise (call with `await` from an async handler, task or signal callback). */
+    /** Reads a UTF-8 text file strictly confined within the active local workspace (bounded to 32 MiB). Async: returns a Promise (call with `await` from an async handler, task or signal callback). */
     ReadFileAsync(path: string): Promise<ReadResult>;
     /** Saves content as a file in the downloads folder. Async: returns a Promise (call with `await` from an async handler, task or signal callback). */
     SaveDownloadAsync(name: string, content: string): Promise<SaveResult>;

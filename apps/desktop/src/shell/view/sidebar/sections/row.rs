@@ -64,7 +64,7 @@ pub(super) fn tab_row(s: &App, p: &Pal, t: &crate::tabs::Tab, index: usize, nav_
     let ink = if active || picked { p.text } else { p.faint };
     let title = match editing {
         Some(field) => row().key("title").grow(1.0).shrink().min_w(0.0).child(field),
-        None if active || status.is_some() || drag_count.is_some() => {
+        None if active || status.is_some() || drag_count.is_some() || session_view::style::hover_none() => {
             let label = text(face.title.clone()).font(font).color(ink).grow(1.0).shrink().a11y_hidden().dir(rune::Direction::Auto);
             row()
                 .key("title")
@@ -216,6 +216,11 @@ pub(super) fn tab_row(s: &App, p: &Pal, t: &crate::tabs::Tab, index: usize, nav_
     match carried {
         Some(Carried::Lead(dy)) => slot.opacity(1.0).opacity_motion(rune::Spring::NONE).offset(0.0, dy).offset_motion(rune::Anim::INSTANT).motion_intent(rune::MotionIntent::CUT),
         Some(Carried::Tucked(dy)) => slot.opacity(0.0).opacity_motion(rune::Spring::NONE).offset(0.0, dy).offset_motion(rune::Anim::INSTANT).motion_intent(rune::MotionIntent::CUT),
-        None => slot.opacity(1.0).opacity_motion(rune::Spring::NONE).offset(0.0, st.drag.tab_shift(&uid)).motion_intent(rune::MotionIntent::CUT),
+        None => {
+            if show_hints && shortcut.is_none() && !is_editing {
+                slot = slot.layer_opacity(0.38);
+            }
+            slot.opacity(1.0).opacity_motion(rune::Spring::NONE).offset(0.0, st.drag.tab_shift(&uid)).motion_intent(rune::MotionIntent::CUT)
+        }
     }
 }

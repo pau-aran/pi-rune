@@ -19,7 +19,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::TimelineHost;
 use crate::focus::FocusExt;
 use crate::palette::Pal;
-use crate::style::{BUBBLE, UI, markdown_tinted, readable};
+use crate::style::{BUBBLE, UI, readable};
 
 /// One pass of the light along the lines and of the glint on the label, in seconds.
 const CYCLE: f32 = 3.2;
@@ -83,9 +83,7 @@ pub fn view<S: TimelineHost>(s: &S, p: &Pal, c: &Compaction, piece: Piece, run: 
 }
 
 /// Allocation-free memo stamp for a settled (`status != Running`) compaction row.
-/// Returns `None` when an expanded/shutting summary contains async Markdown (math or Mermaid)
-/// so pending rasterization and lightbox transitions rebuild cleanly, matching `Group`/`Thought`.
-pub(crate) fn memo_stamp<S: TimelineHost>(s: &S, c: &Compaction, piece: Piece, run: Run) -> Option<u64> {
+pub(crate) fn memo_stamp<S: TimelineHost>(s: &S, c: &Compaction, piece: Piece, run: Run) -> u64 {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let k = s.knobs();
     let state = (piece == Piece::Quiet)
@@ -93,19 +91,18 @@ pub(crate) fn memo_stamp<S: TimelineHost>(s: &S, c: &Compaction, piece: Piece, r
         .flatten();
     let open = state == Some(crate::disclosure::Disclosure::Open);
     let shutting = matches!(state, Some(crate::disclosure::Disclosure::Shutting { .. }));
-    let hidden_diagrams = if open || shutting {
+    let (async_ver, width_bits) = if open || shutting {
         let body = summary(c);
-        if rune_kit::math::may_have_math(body)
-            && let Some(m) = s.math_client()
-        {
+        let has_math = rune_kit::math::may_have_math(body);
+        if has_math && let Some(m) = s.math_client() {
             m.hold();
         }
-        if crate::timeline::group_hash::has_async_markdown(body) {
-            return None;
-        }
-        Some(s.diagrams().hidden_in(body))
+        let math_ver = has_math.then(crate::timeline::math_version_tracked);
+        let hidden = crate::timeline::group_hash::has_mermaid_fence(body).then(|| s.diagrams().open_id());
+        let (w, _) = crate::timeline::group_hash::markdown_width(s, body);
+        (Some((math_ver, hidden)), w.to_bits())
     } else {
-        None
+        (None, 0)
     };
     let tokens = c.tokens.as_ref().map(|t| (t.input, t.output, t.reasoning, t.cache_read, t.cache_write));
     let mut h = DefaultHasher::new();
@@ -120,17 +117,17 @@ pub(crate) fn memo_stamp<S: TimelineHost>(s: &S, c: &Compaction, piece: Piece, r
         tokens,
         piece,
         run,
-        ([open, shutting, s.reduced_motion()], hidden_diagrams),
+        ([open, shutting, s.reduced_motion()], async_ver),
         [
             crate::style::sticky_top().to_bits(),
             crate::disclosure::fold(k).duration.to_bits(),
             k.get(&crate::disclosure::FOLD_FEATHER).to_bits(),
             k.get(&DIVIDER_GAP).to_bits(),
-            if open || shutting { crate::genui::width(s).to_bits() } else { 0 },
+            width_bits,
         ],
     )
         .hash(&mut h);
-    Some(h.finish())
+    h.finish()
 }
 
 /// A compaction the server admitted but hasn't started.
@@ -175,26 +172,35 @@ pub enum Over {
     /// The divider: it starts the session, and nothing loads above it.
     #[default]
     Own,
+    /// The divider: it follows the running turn's tail (`Working` lane), so a queued compaction
+    /// arriving beneath the tail carries its own `L` clearance without altering the tail's height.
+    Tail,
     /// The row above it, under what that row shows.
     Above,
     /// Nobody yet: older messages are still to load above it, and the row that lands there will.
     Waiting,
 }
 
-/// The room a divider stands from `beside`: the turn's usual gap from other rows, none from a
-/// row that brings its own, and [`DIVIDER_GAP`] line to line within a stack.
+/// Stack half-gap when `beside` is another divider ([`DIVIDER_GAP`] line to line); non-divider
+/// block spacing (`L` 32 pt / `S` 16 pt) is owned by `timeline::rhythm` (`timeline-next/spacing.ts`,
+/// `separator.tsx`, `compaction.tsx`).
 pub fn side<S: TimelineHost>(s: &S, beside: Beside) -> f32 {
     match beside {
-        Beside::Other => 16.0,
-        Beside::Spaced => 0.0,
+        Beside::Other | Beside::Spaced => 0.0,
         Beside::Divider => (s.knobs().get(&DIVIDER_GAP).max(WORDS) - WORDS) / 2.0,
     }
 }
 
-/// The room over and under a divider's words at `run`, in its own row: none over them where
-/// the row above holds it ([`Over`]).
+/// The room over and under a divider's words at `run`, in its own row: 8 pt when it starts the
+/// session (`timeline_top` supplies the other 8 pt), `L - LANE_TEXT_BOTTOM` below an active turn
+/// tail, else none where the row above holds it ([`Over`]).
 pub fn space<S: TimelineHost>(s: &S, run: Run) -> (f32, f32) {
-    (if run.over == Over::Own { side(s, run.above) } else { 0.0 }, side(s, run.below))
+    let over = match run.over {
+        Over::Own => 8.0,
+        Over::Tail => (crate::timeline::rhythm::L - crate::working::LANE_TEXT_BOTTOM).max(0.0).round(),
+        Over::Above | Over::Waiting => 0.0,
+    };
+    (over, side(s, run.below))
 }
 
 /// Flat muted hairlines flank the label (OpenCode b181df309d, `timeline-separator.tsx`).
@@ -314,10 +320,15 @@ fn quiet_view<S: TimelineHost>(s: &S, p: &Pal, c: &Compaction, run: Run) -> El {
         // Shutting from there, the summary slides away under it, never over it.
         let soft = rune::Shadow { y: 10.0, blur: 20.0, color: p.bg_base, ..Default::default() };
         bar = bar.fill(p.bg_base).sticky_top(crate::style::sticky_top()).stuck_shadow(soft);
-        // Stuck, the bar keeps its fill over the room above its words, which the row above
-        // holds: it reaches up into that room, and the row is no taller for it.
+        // Stuck below the session header, the bar reaches up `rhythm::S` (16 pt, or the tighter
+        // stacked-divider gap) into the `L` (32 pt) room held by the row above so scrolling
+        // summary text stays covered above the words without changing unstuck row height.
         if run.over == Over::Above {
-            let room = side(s, run.above);
+            let room = if run.above == Beside::Divider {
+                side(s, Beside::Divider) * 2.0
+            } else {
+                crate::timeline::rhythm::S
+            };
             bar = bar.pt(room);
             out = out.mt(-room);
         }
@@ -327,11 +338,19 @@ fn quiet_view<S: TimelineHost>(s: &S, p: &Pal, c: &Compaction, run: Run) -> El {
         let summary = col()
             .key("summary")
             .w_full()
-            // The turn's usual gap under the divider's words, whatever row comes next.
-            .pt((16.0 - under).max(0.0))
-            .pb(8.0)
+            // Match official QuietCompaction (`compaction.tsx:176`, `gap-[var(--timeline-gap-m)]`).
+            .pt((crate::timeline::rhythm::M - under - crate::timeline::rhythm::prose_top_inset(body)).max(0.0).round())
+            .pb(if run.below == Beside::Divider { 8.0 } else { 0.0 })
             .transition(Transition::none())
-            .child(markdown_tinted::<S>(p, body, 0.0, false, p.muted, crate::genui::width(s)))
+            .child({
+                let (width, bool_code_ov) = crate::timeline::group_hash::markdown_width(s, body);
+                let wrap = crate::style::CodeWrap::default()
+                    .with_overflow_frame(bool_code_ov.then(|| crate::genui::column_frame_key(s)).flatten());
+                crate::style::markdown_styled_wrap::<S, (&[std::ops::Range<usize>], rune_kit::Highlight)>(
+                    p, body, 0.0, false, crate::style::markdown_style(p, p.muted, width),
+                    Vec::new(), Vec::new(), None, &[], None, None, wrap,
+                )
+            })
             .children(usage(c).map(|u| text(u).key("usage").font(UI).color(p.faint).mt(8.0)));
         // Shutting, the summary stays laid out below a row that is only the divider, and the
         // row's clip folds it away; the box keeps its path, so a press never remounts it.

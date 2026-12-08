@@ -282,6 +282,7 @@ pub fn build() -> Kernel<App> {
         .register_slot(&crate::open_story::OPEN_DEMO)
         .register_slot(&crate::session_catalog::CATALOG)
         .register_slot(&crate::session::meta::flags::FLAGS)
+        .register_slot(&crate::shell::view::sidebar::SIDEBAR_LIVE)
         .register_slot(&crate::shell::view::sidebar::recent::HOVERED_HEADER)
         // Daisy Bloom: which parents fold their subsessions.
         .register_slot(&crate::shell::view::sidebar::subsessions::FOLDS)
