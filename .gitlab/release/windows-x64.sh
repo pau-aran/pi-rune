@@ -30,7 +30,8 @@ command -v clang-cl lld-link llvm-lib llvm-rc > /dev/null
 
 # Microsoft's CRT and SDK headers and libraries (with lower-case links for case-sensitive file systems).
 xwin=$tools/xwin
-xwin --accept-license splat --output "$xwin"
+# xwin renames unpacked files into the output, so its cache must be on the same filesystem.
+xwin --accept-license --cache-dir "$tools/xwin-cache" splat --output "$xwin"
 crt_inc=$xwin/crt/include
 crt_lib=$xwin/crt/lib/x86_64
 sdk_inc=$xwin/sdk/include
