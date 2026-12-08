@@ -1,13 +1,13 @@
-# Daisy Bloom's GitLab release: Windows x64 (cross-built) and Linux x64 on the shared Linux runners.
+# Daisy Bloom's GitLab release: Windows x64 cross-built on the shared Linux runners.
 #
-# - A `v<major>.<minor>.<patch>` tag builds both and waits: `publish` is a manual job, so nothing
-#   is released until someone presses it.
-# - Run pipeline (the web UI) on any branch builds both as 0.0.0-branch-<n>, to try a release
-#   without making one; there is no `publish` then.
+# - A `v<major>.<minor>.<patch>` tag builds Windows x64 and waits: `publish` is a manual job,
+#   so nothing is released until someone presses it.
+# - Run pipeline (the web UI) on any branch builds Windows x64 as 0.0.0-branch-<n>, to try a
+#   release without making one; there is no `publish` then.
 #
 #   git tag v0.2.0 && git push gitlab v0.2.0
 #
-# Both builds install the browser and Office engines from anoma.ly, which serves only its newest
+# The app installs the browser and Office engines from anoma.ly, which serves only its newest
 # revision: `check-engines` fails the pipeline until upstream/dev (which moves the revision with
 # the engine) is merged. See .gitlab/release/*.sh for each step.
 
@@ -74,19 +74,9 @@ windows-x64:
     - *version
     - bash .gitlab/release/windows-x64.sh out
 
-linux-x64:
-  extends: .build
-  script:
-    - *tools
-    # apt packages from .github/workflows/pi-release.yml's Linux build.
-    - apt-get install -y -qq --no-install-recommends clang cmake pkg-config nasm file rpm squashfs-tools libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libdbus-1-dev libudev-dev libssl-dev >/dev/null
-    - *rust
-    - *version
-    - bash .gitlab/release/linux-x64.sh out
-
 publish:
   stage: publish
-  needs: [windows-x64, linux-x64]
+  needs: [windows-x64]
   rules:
     - if: $CI_COMMIT_TAG
       when: manual
