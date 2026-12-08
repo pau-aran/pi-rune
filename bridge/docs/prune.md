@@ -48,7 +48,7 @@ Bridge answers are from `src/routes/declined.ts`, `src/routes/session.ts` and `s
 | `timeline-extras` | used in part | Question and form state is used by Pi extension UI. Permissions get `[]`. | leave | 1,892 | 7 | 3.8 | – |
 | `dictation` (+ `hex-client`) | unclear | Needs no server. Drives the Hex dictation app, which runs on macOS only, so it does nothing on Linux/Windows. | `cfg(target_os = "macos")` or a Cargo feature | 1,013 (+1,490) | 8 (+22) | 4.4 | – |
 | `tab-groups`, `tips`, `notifications`, `open-in`, `narrow` | used | Local UI | keep | – | – | – | – |
-| `annotations`, `composer-input`, `files`, `find`, `mentions`, `panels`, `projects`, `restore`, `review`, `session-menu`, `settings`, `switcher`, `terminal-surface` | used | Sessions, files, git, terminals: checked live in earlier waves (`HANDOFF.md`) | keep | – | – | – | – |
+| `annotations`, `composer-input`, `files`, `find`, `mentions`, `panels`, `projects`, `restore`, `review`, `session-menu`, `settings`, `switcher`, `terminal-surface` | used | Sessions, files, git, terminals: checked live with the bridge | keep | – | – | – | – |
 | `office` (+ `office-protocol`, `office-preview`, `apps/office-engine`) | **dead, already off** | Upstream's own Cargo feature `office`. Our `--no-default-features` build never compiles it. | nothing to do | 4,682 | 14 | 0 | – |
 
 ### Desktop modules (`apps/desktop/src/`)
