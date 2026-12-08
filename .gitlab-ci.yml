@@ -65,6 +65,8 @@ check-engines:
 
 windows-x64:
   extends: .build
+  # general7 caps jobs at 15 minutes; general5 is a shared Linux runner without that cap.
+  tags: [general5]
   script:
     - *tools
     - apt-get install -y -qq --no-install-recommends clang llvm lld cmake nasm >/dev/null
