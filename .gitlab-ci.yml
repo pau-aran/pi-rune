@@ -1,0 +1,96 @@
+# Daisy Bloom's GitLab release: Windows x64 (cross-built) and Linux x64 on the shared Linux runners.
+#
+# - A `v<major>.<minor>.<patch>` tag builds both and waits: `publish` is a manual job, so nothing
+#   is released until someone presses it.
+# - Run pipeline (the web UI) on any branch builds both as 0.0.0-branch-<n>, to try a release
+#   without making one; there is no `publish` then.
+#
+#   git tag v0.2.0 && git push gitlab v0.2.0
+#
+# Both builds install the browser and Office engines from anoma.ly, which serves only its newest
+# revision: `check-engines` fails the pipeline until upstream/dev (which moves the revision with
+# the engine) is merged. See .gitlab/release/*.sh for each step.
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages: [check, build, publish]
+
+default:
+  image: ubuntu:24.04
+  interruptible: true
+
+variables:
+  CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
+  CARGO_INCREMENTAL: "0"
+  # The updater stays off (it reads a feed GitLab doesn't serve), and the app keeps the id and
+  # link scheme of every Daisy Bloom release so far (crates/win-install/src/product.rs).
+  OPENCODE_RUNE_BUILD_CHANNEL: local
+  DEBIAN_FRONTEND: noninteractive
+
+.tools: &tools
+  - apt-get update -qq
+  - apt-get install -y -qq --no-install-recommends ca-certificates curl git jq unzip zip zstd xz-utils python3 build-essential >/dev/null
+
+.version: &version
+  - export OPENCODE_RUNE_VERSION=${CI_COMMIT_TAG#v}
+  - '[ -n "$CI_COMMIT_TAG" ] || export OPENCODE_RUNE_VERSION=0.0.0-branch-$CI_PIPELINE_IID'
+  - sh apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
+
+.rust: &rust
+  - curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+  - export PATH=$CARGO_HOME/bin:$PATH
+  - rustup toolchain install
+  - curl -fsSL https://bun.sh/install | bash
+  - export PATH=$HOME/.bun/bin:$PATH
+
+.build:
+  stage: build
+  needs: [check-engines]
+  timeout: 3h
+  cache:
+    key: cargo-$CI_JOB_NAME
+    paths: [.cargo-home/registry, .cargo-home/git]
+  artifacts:
+    paths: [out/]
+    expire_in: 1 week
+
+check-engines:
+  stage: check
+  script:
+    - *tools
+    - bash .gitlab/release/check-engines.sh
+
+windows-x64:
+  extends: .build
+  script:
+    - *tools
+    - apt-get install -y -qq --no-install-recommends clang llvm lld cmake nasm >/dev/null
+    - *rust
+    - rustup target add x86_64-pc-windows-msvc
+    - cargo install --locked xwin
+    - *version
+    - bash .gitlab/release/windows-x64.sh out
+
+linux-x64:
+  extends: .build
+  script:
+    - *tools
+    # apt packages from .github/workflows/pi-release.yml's Linux build.
+    - apt-get install -y -qq --no-install-recommends clang cmake pkg-config nasm file rpm squashfs-tools libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libdbus-1-dev libudev-dev libssl-dev >/dev/null
+    - *rust
+    - *version
+    - bash .gitlab/release/linux-x64.sh out
+
+publish:
+  stage: publish
+  needs: [windows-x64, linux-x64]
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: manual
+  interruptible: false
+  script:
+    - *tools
+    - bash .gitlab/release/publish.sh out
