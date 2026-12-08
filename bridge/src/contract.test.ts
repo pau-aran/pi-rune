@@ -43,7 +43,7 @@ type DeliberateDifference = {
 };
 
 // Every intentional status or shape divergence between the bridge and the OpenCode recordings
-// in contract/capture/*.jsonl, grounded in contract/boot-requests.md, docs/translation.md, and PLAN.md.
+// in contract/capture/*.jsonl, grounded in contract/boot-requests.md and docs/translation.md.
 const DELIBERATE_DIFFERENCES: readonly DeliberateDifference[] = [
   // Declined / empty OpenCode features (contract/boot-requests.md)
   {
@@ -125,7 +125,7 @@ const DELIBERATE_DIFFERENCES: readonly DeliberateDifference[] = [
     reason: "The replay skips the held attach, so a state for that connection answers 400 unavailable instead of 200 (src/browser/routes.ts).",
   },
 
-  // Catalog projections (src/catalog/map.ts, PLAN.md §2)
+  // Catalog projections (src/catalog/map.ts)
   {
     endpoint: "GET /api/agent",
     kind: "extra-key",
@@ -136,7 +136,7 @@ const DELIBERATE_DIFFERENCES: readonly DeliberateDifference[] = [
     endpoint: "GET /api/agent",
     kind: "empty-array",
     path: "$.data[].permissions",
-    reason: "Pi has no built-in permission rules; agent.permissions is empty (PLAN.md §2).",
+    reason: "Pi has no built-in permission rules; agent.permissions is empty.",
   },
   {
     endpoint: "GET /api/model",
@@ -157,12 +157,12 @@ const DELIBERATE_DIFFERENCES: readonly DeliberateDifference[] = [
     reason: "Optional provider settings (apiKey/baseURL); Pi owns credentials and never exposes them (src/catalog/map.ts).",
   },
 
-  // Session & transcript projections (docs/translation.md, PLAN.md §2)
+  // Session & transcript projections (docs/translation.md)
   {
     endpoint: "GET /api/session/{sesID}",
     kind: "missing-key",
     path: "$.data.permissions",
-    reason: "Pi has no session permission rules; optional permissions field is omitted (PLAN.md §2).",
+    reason: "Pi has no session permission rules; optional permissions field is omitted.",
   },
   {
     endpoint: "GET /api/session/{sesID}/message",
@@ -174,7 +174,7 @@ const DELIBERATE_DIFFERENCES: readonly DeliberateDifference[] = [
     endpoint: "GET /api/session/{sesID}/message",
     kind: "missing-key",
     path: "$.data[type=assistant].snapshot",
-    reason: "Pi has no git file snapshots for revert/take-back; snapshot is never fabricated (PLAN.md §2, docs/translation.md).",
+    reason: "Pi has no git file snapshots for revert/take-back; snapshot is never fabricated (docs/translation.md).",
   },
   {
     endpoint: "GET /api/session/{sesID}/message",

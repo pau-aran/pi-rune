@@ -158,6 +158,9 @@ if ($Payload) {
         if ($LASTEXITCODE -ne 0) { throw 'installing the Pi bridge dependencies failed' }
         & bun run --cwd (Join-Path $root 'bridge') compile -- --target "bun-windows-$Arch" --outfile (Join-Path $stage 'daisy-bloom-bridge.exe')
         if ($LASTEXITCODE -ne 0) { throw 'compiling the Pi bridge failed' }
+        # The bridges the ssh plugin uploads to SSH hosts (bridge/docs/remote-ssh.md).
+        & bun run --cwd (Join-Path $root 'bridge') ssh-bridges -- (Join-Path $stage 'ssh-bridges')
+        if ($LASTEXITCODE -ne 0) { throw 'compiling the bridges for SSH hosts failed' }
     }
     Copy-Item (Join-Path $root 'apps/desktop/assets/icon/art-512.png') (Join-Path $stage 'notification-icon.png')
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE')

@@ -98,7 +98,7 @@ pub fn view<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .dir(rune::Direction::Ltr)
         .font(BODY)
         .color(p.faint)
-        .link(Link::new(0..site_words.len(), "https://github.com/pau-aran/pi-rune").role("link").label(site_words).hover(link_hover))
+        .link(Link::new(0..site_words.len(), "https://gitlabdes.hiberus.com/paran/daisy-bloom").role("link").label(site_words).hover(link_hover))
         .on_link(|s: &mut H, url: &str, tx: &mut Tx| crate::open_external(s, url, tx));
     let notices_words = t!("settings.about.notices.title");
     let notices = text(notices_words)

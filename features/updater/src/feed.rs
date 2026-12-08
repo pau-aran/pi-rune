@@ -73,9 +73,7 @@ pub fn preferred_targets() -> &'static [&'static str] {
     }
 }
 
-/// The one channel this app ships on:
-/// `https://pau-aran.github.io/pi-rune/release/opencode/desktop-rune/dev.json`.
-/// There is no stable channel, so no build switches channels by itself.
+/// The only channel Daisy Bloom's signed update feed serves.
 pub const CHANNEL: &str = "dev";
 
 /// The feed channel every build follows.

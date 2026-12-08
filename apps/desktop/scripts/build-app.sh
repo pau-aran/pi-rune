@@ -253,6 +253,8 @@ if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
   bun run --cwd "$ROOT/bridge" compile -- \
     --target "$bridge_target" --outfile "$APP/Contents/Resources/daisy-bloom-bridge"
   codesign --force --sign - "$APP/Contents/Resources/daisy-bloom-bridge"
+  # The bridges the ssh plugin uploads to SSH hosts (bridge/docs/remote-ssh.md).
+  bun run --cwd "$ROOT/bridge" ssh-bridges -- "$APP/Contents/Resources/ssh-bridges"
 fi
 cp -R "$ROOT/apps/desktop/assets/fonts" "$ROOT/apps/desktop/assets/sounds" "$APP/Contents/Resources/"
 # Every language but English: the i18n crate's build wrote them beside the exe (crates/opencode-i18n/build.rs).

@@ -107,14 +107,6 @@ jobs:
         run: |
           cargo build --locked -p opencode-desktop --profile release-quick
           bash apps/desktop/scripts/package-linux.sh target/release-quick/opencode-desktop "$RUNNER_TEMP/out"
-      # The bridge for SSH hosts, which the ssh plugin downloads by the probe's target name
-      # (bridge/docs/remote-ssh.md). Bun cross-compiles every target, so one build makes them.
-      - if: matrix.os == 'linux' && matrix.arch == 'x64'
-        name: Build the bridge for SSH hosts
-        run: |
-          for target in linux-x64-baseline linux-arm64 linux-x64-baseline-musl linux-arm64-musl darwin-x64-baseline darwin-arm64; do
-            bun run --cwd bridge compile -- --target "bun-$target" --outfile "$RUNNER_TEMP/out/daisy-bloom-bridge-$target"
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: daisy-bloom-${{ matrix.os }}-${{ matrix.arch }}

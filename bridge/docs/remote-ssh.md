@@ -4,7 +4,7 @@ Settings › Servers › Add server › "Add SSH server" (`../plugins/ssh/`) con
 
 ## What the host needs
 
-- A POSIX `sh`, `uname`, and `curl` or `wget` (only to install the bridge the first time).
+- A POSIX `sh`, `uname` and `gzip`. The host downloads nothing: the app uploads the bridge over the `ssh` connection.
 - Linux or macOS, x64 or arm64 (glibc or musl).
 - **Pi**, as `pi` on the `PATH` of a login shell (`sh -l`). The bridge starts Pi there with the host's own settings, providers and sessions (`~/.pi/agent`). Set up providers on the host with `pi` itself (`pi auth login ...` or `/login`).
 
@@ -12,18 +12,20 @@ The host needs neither Bun nor Node for the bridge: it is one compiled executabl
 
 ## Where the bridge comes from
 
-Each GitHub release of Daisy Bloom (`.github/workflows/pi-release.yml`) also publishes the standalone bridge (`bun run --cwd bridge compile`, see `scripts/compile.ts`) for every host platform:
+Daisy Bloom's releases are private, so the host can't download anything from them. Instead each installer ships the standalone bridge (`bun run --cwd bridge compile`, see `scripts/compile.ts`), gzipped, for the hosts it can set up, in an `ssh-bridges/` folder beside its own bridge:
 
 ```
-https://github.com/pau-aran/pi-rune/releases/download/v<version>/pi-rune-bridge-<target>
+ssh-bridges/daisy-bloom-bridge-<target>.gz
 ```
+
+The installers ship `linux-x64-baseline` and `linux-arm64` (`bridge/scripts/ssh-bridges.ts`). For another platform, or a development build, put the file in `<data>/ssh-bridges/` (the app's data folder), which the app checks first (`App.SshBridge`).
 
 `<target>` is what upstream's probe prints: `linux-x64-baseline`, `linux-arm64`, `linux-x64-baseline-musl`, `linux-arm64-musl`, `darwin-x64-baseline`, `darwin-arm64` (Bun's `bun-<target>`).
 
 On connect, the plugin runs on the host, over the same `ssh` connection:
 
 1. **Discover**: if `~/.daisy-bloom/ssh/service.json` names a bridge whose process is alive, use it, whatever its version (as upstream reuses a running service).
-2. **Install**, if `~/.daisy-bloom/ssh/<version>/daisy-bloom-bridge` is missing: probe the platform, download that release asset with `curl`/`wget` into a temporary folder, check it runs (`--version`), and move it into place.
+2. **Install**, if `~/.daisy-bloom/ssh/<version>/daisy-bloom-bridge` is missing: probe the platform, stream the app's gzipped bridge for it into `ssh host 'sh -c …'` (`ProcessSpec.stdinFile`), unpack it into a temporary file, check it runs (`--version`), and move it into place.
 3. **Start**: `nohup ~/.daisy-bloom/ssh/<version>/daisy-bloom-bridge serve --service --service-file ~/.daisy-bloom/ssh/service.json`, detached, logging to `~/.daisy-bloom/ssh/bridge.log`, then wait for the registration.
 4. Read the registration (`url`, `password`, `pid`), forward a free local port to it with `ssh -L`, and wait for `/api/info`.
 
@@ -37,14 +39,14 @@ On hosts where systemd-logind kills a user's processes at logout (`KillUserProce
 
 `<version>` is the version Daisy Bloom's own bridge reports (`Server.Version()`), which a release build bakes in from the tag (`OPENCODE_RUNE_VERSION`). So a release of Daisy Bloom installs the bridge of the same release on the host, and several app versions keep their own bridge side by side under `~/.daisy-bloom/ssh/`.
 
-Development builds report `local` or `0.0.0-git-<rev>`, which no release has. For them, put a bridge you compiled yourself where the start step looks for it:
+The bridges an installer ships come from the same build, so they always match. For a development build (`local` or `0.0.0-git-<rev>`), compile one into the data folder:
 
 ```sh
-bun run --cwd bridge compile -- --target bun-linux-x64-baseline --outfile /tmp/daisy-bloom-bridge
-scp /tmp/daisy-bloom-bridge host:.daisy-bloom/ssh/<version>/daisy-bloom-bridge
+bun run --cwd bridge compile -- --target bun-linux-x64-baseline --outfile /tmp/daisy-bloom-bridge-linux-x64-baseline
+gzip -9 /tmp/daisy-bloom-bridge-linux-x64-baseline   # then move the .gz to <data>/ssh-bridges/
 ```
 
-Without it the connect fails with "unpublished" and names the version.
+Without a bridge for the host's platform, the connect fails as `unpublished` and names the platform.
 
 ## Checked end to end (2026-12-03)
 

@@ -101,6 +101,16 @@ pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, name: &str, obj: Val) -> JsRe
             }
             Ok(Val::UNDEFINED)
         });
+        method(ctx, obj, "SshBridge", |ctx, args| {
+            let target = arg_str(ctx, args, 0)?;
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(path) = crate::servers::sidecar::ssh_bridge(&target) {
+                return Ok(ctx.new_str(&path.display().to_string()));
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = target;
+            Ok(Val::NULL)
+        });
         method(ctx, obj, "CliCommand", |ctx, _| {
             #[cfg(not(target_arch = "wasm32"))]
             {

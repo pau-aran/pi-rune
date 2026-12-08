@@ -1,6 +1,6 @@
 # Building and running Daisy Bloom from source
 
-Prebuilt installers are published on [GitHub Releases](https://github.com/pau-aran/pi-rune/releases). Use this guide if you want to build Daisy Bloom yourself, run a development build against the bridge, or package installers.
+Prebuilt installers are published on [GitLab Releases](https://gitlabdes.hiberus.com/paran/daisy-bloom/-/releases). Use this guide if you want to build Daisy Bloom yourself, run a development build against the bridge, or package installers.
 
 ## Requirements
 
