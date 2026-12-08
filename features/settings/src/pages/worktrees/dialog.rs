@@ -5,7 +5,7 @@
 use opencode_i18n::t;
 use opencode_kit::path;
 use opencode_ui::widgets::{self, DialogSize, Fit, dialog_window, sized};
-use rune::{Color, Cx, El, TextStyle, Tx, col, el, row, spacer, text};
+use rune::{Cx, El, TextStyle, Tx, col, el, row, spacer, text};
 use rune_kit::ButtonVariant;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::{Elevate as _, Pal, kit};
@@ -102,11 +102,6 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
         .on_press_tx(move |s: &mut H, tx: &mut Tx| accept_confirm(s, attempt, tx))
         .build(k)
         .key("worktree-delete-confirm"), !can_delete);
-    let delete = if p.dark && p.theme == 0 && can_delete {
-        delete.fill(opencode_ui::palette::flat(Color::WHITE.alpha(0.06), p.layer1))
-    } else {
-        delete
-    };
     let inner = col()
         .w_full()
         .clip_rounded(12.0)

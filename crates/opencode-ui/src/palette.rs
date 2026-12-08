@@ -1,5 +1,5 @@
-//! OpenCode's v2 tokens, resolved once per appearance from `assets/theme.json`
-//! (generated from `@opencode/ui` by `tools/theme.py`).
+//! The active theme's tokens laid over the base layer, `assets/theme.json` (generated from
+//! `@opencode/ui` by `tools/theme.py`), resolved once per appearance.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -11,7 +11,7 @@ use rune_kit::syntax::SyntaxTheme;
 #[derive(Clone, Copy, Debug)]
 pub struct Pal {
     pub dark: bool,
-    /// The theme painted, as an index into `themes::all` (0 is OpenCode's default).
+    /// The theme painted, as an index into `themes::all` (Daisy's is `themes::DEFAULT`'s).
     pub theme: usize,
     /// The system's contrast theme paints the window (`themes::contrast`): where official's look
     /// shows a highlight only as a faint wash, the app adds an edge in the text colour so it
@@ -104,11 +104,8 @@ pub struct Pal {
     pub switch_thumb: Color,
     /// The surface lift under a just-arrived prompt.
     pub lift: Color,
-    /// A chosen theme's code colours (Desktop's `syntax-*`); None for the default, whose code
-    /// keeps rune-kit's colours.
-    pub code: Option<Code>,
-    /// Every theme's code colours, the default's included: replies' code blocks, as
-    /// Desktop's `markdown.worker.ts` colours them.
+    /// The theme's code colours (Desktop's `syntax-*`): replies' code blocks, as Desktop's
+    /// `markdown.worker.ts` colours them.
     pub syntax: Code,
     /// `text-text-accent-hover`: a link under the pointer.
     pub accent_hover: Color,
@@ -290,7 +287,7 @@ pub struct Question {
     pub dot: Color,
 }
 
-/// OpenCode's default theme, which every other lays its tokens over.
+/// The base layer, which every theme lays its tokens over.
 pub(crate) const THEME: &str = include_str!("../../../apps/desktop/assets/theme.json");
 
 /// Token `name` of the active theme in this appearance (a Desktop CSS variable without its
@@ -322,24 +319,16 @@ fn build(theme: usize, dark: bool, raised: bool, readable: bool) -> Pal {
     let avatar = |n: &str| (c(&format!("avatar-bg-{n}")), c(&format!("avatar-border-{n}")));
     let text = c("text-text-base");
     let layer2 = c("background-bg-layer-02");
-    let themed = theme > 0;
     let success = c("state-fg-success");
     let danger = c("state-fg-danger");
-    let diff_add = if themed { c("syntax-diff-add") } else { success };
-    let diff_del = if themed { c("syntax-diff-delete") } else { danger };
+    let diff_add = c("syntax-diff-add");
+    let diff_del = c("syntax-diff-delete");
     let code_bg = c("background-stronger");
-    let hex = |h: &str| rune::color::hex(h).unwrap_or(text);
     // `highlight-theme.tsx:13,27,31,56,61` and `resolve.ts:368,405` resolve plain code, diff base
     // ink, `variable.parameter`, and `syntax-regexp` from each theme's resolved `--text-base`
-    // (`apps/desktop/assets/themes.json`: `#6f6f6f`/`#a0a0a0` in `oc-2`, `#0a0a0a`/`#ffffff` in
-    // `amoled`, etc.) rather than `v1_text_base`'s `text-text-muted` fallback on non-default themes.
-    let code_text_base = t.try_color("text-base").unwrap_or_else(|| if themed { text } else { hex(if dark { "#a0a0a0" } else { "#6f6f6f" }) });
-    // Resolved `oc-2` `--text-base` override (`oc-2.json:20,273`): `#6f6f6f` light / `#a0a0a0` dark.
-    let v1_text_base = match (themed, dark) {
-        (true, _) => c("text-text-muted"),
-        (false, true) => hex("#a0a0a0"),
-        (false, false) => hex("#6f6f6f"),
-    };
+    // (`apps/desktop/assets/themes.json`: `#0a0a0a`/`#ffffff` in `amoled`, etc.) rather than
+    // `v1_text_base`'s `text-text-muted`.
+    let code_text_base = t.try_color("text-base").unwrap_or(text);
     let syntax = Code {
         comment: c("syntax-comment"),
         string: c("syntax-string"),
@@ -365,22 +354,18 @@ fn build(theme: usize, dark: bool, raised: bool, readable: bool) -> Pal {
         readable: false,
         generation: crate::themes::generation(),
         on_fill: Color::WHITE,
-        dim: if themed { c("overlay-simple-overlay-scrim") } else { Color::BLACK.alpha(if dark { 0.5 } else { 0.25 }) },
+        dim: c("overlay-simple-overlay-scrim"),
         switch_thumb: if dark { rune::color::hex("#d9d9d9").unwrap_or(Color::WHITE) } else { Color::WHITE },
         lift: if dark { text } else { Color::WHITE },
-        // Resolved `oc-2` `--text-stronger` (`terminal.tsx:232`, `themes.json:6,31`): `#171717` light / `#ededed` dark.
-        term_fg: match (themed, dark) {
-            (true, _) => c("text-stronger"),
-            (false, true) => hex("#ededed"),
-            (false, false) => hex("#171717"),
-        },
+        // `--text-stronger` (`terminal.tsx:232`).
+        term_fg: c("text-stronger"),
         diff_add,
         diff_del,
         accent_hover: c("text-text-accent-hover"),
         code_bg,
         danger_bg: c("state-bg-danger"),
         danger_border: c("state-border-danger"),
-        diff: diff_ink(&t, themed, dark, diff_add, diff_del, text, code_bg),
+        diff: diff_ink(&t, dark, diff_add, diff_del, text, code_bg),
         v2: {
             let state = |n: &str| {
                 let fg = c(&format!("state-fg-{n}"));
@@ -412,31 +397,12 @@ fn build(theme: usize, dark: bool, raised: bool, readable: bool) -> Pal {
             hover: c("surface-raised-base-hover"),
             icon: c("icon-base"),
         },
-        code: themed.then_some(syntax),
         syntax,
-        // Resolved `oc-2` `--text-base` and `--text-weak` overrides (`oc-2.json:20-21,273-274`).
-        v1_text_base,
-        v1_text_weak: match (themed, dark) {
-            (true, _) => c("text-text-faint"),
-            (false, true) => hex("#707070"),
-            (false, false) => hex("#8f8f8f"),
-        },
-        // Resolved `oc-2` `--icon-warning-base` (`amber[isDark ? 8 : 6]`, `theme/resolve.ts:17,327`).
-        v1_icon_warning: match (themed, dark) {
-            (true, _) => c("state-fg-warning"),
-            (false, true) => hex("#c78b05"),
-            (false, false) => hex("#f9b13f"),
-        },
-        v1_icon_strong: match (themed, dark) {
-            (true, _) => text,
-            (false, true) => hex("#ededed"),
-            (false, false) => hex("#171717"),
-        },
-        v1_icon_weak: match (themed, dark) {
-            (true, _) => c("icon-icon-faint"),
-            (false, true) => hex("#343434"),
-            (false, false) => hex("#dbdbdb"),
-        },
+        v1_text_base: c("text-text-muted"),
+        v1_text_weak: c("text-text-faint"),
+        v1_icon_warning: c("state-fg-warning"),
+        v1_icon_strong: text,
+        v1_icon_weak: c("icon-icon-faint"),
         bg_base: c("background-bg-base"),
         bg_deep: c("background-bg-deep"),
         layer1: c("background-bg-layer-01"),
@@ -494,13 +460,7 @@ fn build(theme: usize, dark: bool, raised: bool, readable: bool) -> Pal {
             layer4: c("background-bg-layer-04"),
             border_strong: c("border-border-strong"),
             // Light: `blue-100`, which Desktop's themes don't carry; they get a wash of their blue.
-            selected: if dark {
-                t.alpha(c("blue-500"), 0x26 as f32 / 255.0)
-            } else if themed {
-                t.alpha(c("blue-500"), 0x14 as f32 / 255.0)
-            } else {
-                rune::color::hex("#f5f8ff").unwrap_or(Color::WHITE)
-            },
+            selected: t.alpha(c("blue-500"), if dark { 0x26 } else { 0x14 } as f32 / 255.0),
             neutral: c("background-bg-button-neutral"),
             neutral_ring: if dark { c("alpha-light-20") } else { c("alpha-dark-14") },
             neutral_shadow: if dark { c("alpha-dark-40") } else { c("alpha-dark-10") },
@@ -553,32 +513,26 @@ fn elevation(t: &Theme, dark: bool, far: f32) -> [Shadow; 4] {
     ]
 }
 
-/// Pierre's diff colours over Desktop's v2 green and red ramps; a theme without those ramps
-/// tints with its own diff colours instead.
-#[allow(clippy::too_many_arguments)]
-fn diff_ink(t: &Theme, themed: bool, dark: bool, add: Color, del: Color, text: Color, bg: Color) -> DiffInk {
-    let ramp = |name: &str, or: Color| if themed { or } else { t.try_color(name).unwrap_or(or) };
-    let hex = |s: &str, or: Color| if themed { or } else { rune::color::hex(s).unwrap_or(or) };
-    let (green, red) = (ramp("green-600", add), ramp("red-600", del));
+/// Pierre's diff colours, tinted with the theme's own diff colours.
+fn diff_ink(t: &Theme, dark: bool, add: Color, del: Color, text: Color, bg: Color) -> DiffInk {
     let fill = if dark { 0.1 } else { 0.05 };
     let word = if dark { 0.4 } else { 0.2 };
     let mixer = if dark { Color::WHITE } else { Color::BLACK };
-    let add_fill = if dark { ramp("green-800", add) } else { green };
     DiffInk {
         add_text: add,
         del_text: del,
-        add_icon: if dark { hex("#c4ffc0", add) } else { hex("#167517", add) },
-        del_icon: if dark { hex("#ec2f14", del) } else { hex("#fa3012", del) },
-        add_line: t.alpha(add_fill, fill),
-        del_line: t.alpha(red, fill),
-        add_row: over(bg, add_fill, fill),
-        del_row: over(bg, red, fill),
-        add_word: t.alpha(green, word),
-        del_word: t.alpha(red, word),
-        add_word_text: if dark { text } else { ramp("green-1200", text) },
-        del_word_text: if dark { text } else { ramp("red-1200", text) },
-        add_bar: if dark { ramp("green-400", add) } else { ramp("green-900", add) },
-        del_bar: if dark { ramp("red-500", del) } else { ramp("red-800", del) },
+        add_icon: add,
+        del_icon: del,
+        add_line: t.alpha(add, fill),
+        del_line: t.alpha(del, fill),
+        add_row: over(bg, add, fill),
+        del_row: over(bg, del, fill),
+        add_word: t.alpha(add, word),
+        del_word: t.alpha(del, word),
+        add_word_text: text,
+        del_word_text: text,
+        add_bar: add,
+        del_bar: del,
         separator: mix_lab(bg, mixer, if dark { 0.05 } else { 0.02 }),
         hover: mix_lab(bg, mixer, if dark { 0.09 } else { 0.03 }),
         selected: over(bg, t.color("background-bg-accent"), 0.2),

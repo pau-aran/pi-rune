@@ -80,7 +80,7 @@ struct Details {
     status: ToolStatus,
 }
 
-/// Calibrated Editor Sheet surface tokens across Default (`oc-2`) and custom themes. Every zone
+/// Calibrated Editor Sheet surface tokens across themes. Every zone
 /// and gutter fill is resolved opaque so `sticky_left` rails and hover copy backdrops never bleed.
 struct SheetPal {
     scrim: Color,

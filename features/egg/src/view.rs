@@ -289,14 +289,8 @@ pub fn over<H: EggHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
 /// The score (`font-mono text-[11px] leading-[16px] tabular-nums`).
 const SCORE: rune::TextStyle = rune::TextStyle::new(11.0, 400.0).mono().lh(16.0).features("\"tnum\"");
 
-/// The flat wordmark's ink (`wordmark.tsx:240-242`, `wordmark.css:44-46`): Desktop's v1
-/// `--icon-base` for the letters and `--icon-weak-base` for the counters' lower halves (in
-/// light, the letters' at 30%); a chosen theme's nearest tokens.
+/// The flat wordmark's ink (`wordmark.tsx:240-242`, `wordmark.css:44-46`): the theme's
+/// `--icon-base` for the letters, at 30% for the counters' lower halves.
 pub fn letter_colors(p: &Pal) -> (rune::Color, rune::Color) {
-    let hex = |h: &str| rune::color::hex(h).unwrap_or(rune::Color::BLACK);
-    match (p.theme, p.dark) {
-        (0, true) => (hex("#7e7e7e"), hex("#343434")),
-        (0, false) => (hex("#8f8f8f"), hex("#8f8f8f").alpha(0.3)),
-        (_, _) => (p.standard.icon, p.standard.icon.alpha(0.3)),
-    }
+    (p.standard.icon, p.standard.icon.alpha(0.3))
 }

@@ -51,15 +51,7 @@ pub struct MentionInk {
 }
 
 pub fn mention_ink(p: &Pal) -> MentionInk {
-    if let Some(code) = p.code {
-        return MentionInk { agent: code.ty, file: code.property, info: p.info };
-    }
-    let hex = |s: &str| rune::color::hex(s).unwrap_or(p.text);
-    MentionInk {
-        agent: if p.dark { hex("#ecf58c") } else { hex("#596600") },
-        file: if p.dark { hex("#ff9ae2") } else { hex("#ed6dc8") },
-        info: p.info,
-    }
+    MentionInk { agent: p.syntax.ty, file: p.syntax.property, info: p.info }
 }
 
 /// A mention's badge: a chip and label, no icon, as Desktop draws mentions as text alone.

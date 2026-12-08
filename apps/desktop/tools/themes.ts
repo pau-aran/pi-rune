@@ -6,8 +6,8 @@
 // usage: bun tools/themes.ts <opencode>/packages/ui/src/theme > assets/themes.json
 //
 // Values are `#rrggbbaa`, or the name of a static alpha ramp entry (`alpha-dark-10`) that
-// `assets/theme.json`'s palette carries. OpenCode (`oc-2`) carries only its v1 tokens
-// (code colours): the app keeps `assets/theme.json` for its v2 ones.
+// `assets/theme.json`'s palette carries. OpenCode (`oc-2`) is left out: Daisy leads the list,
+// and `assets/theme.json` (`tools/theme.py`) carries oc-2's v1 tokens as the base.
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -260,7 +260,8 @@ const names = Object.fromEntries(
 const themes = readdirSync(join(dir, "themes"))
   .filter((f) => f.endsWith(".json"))
   .map((f) => f.slice(0, -5))
-  .sort((a, b) => (a === "oc-2" ? -1 : b === "oc-2" ? 1 : a.localeCompare(b)))
+  .filter((id) => id !== "oc-2")
+  .sort((a, b) => a.localeCompare(b))
   .map((id) => {
     const theme = JSON.parse(readFileSync(join(dir, "themes", `${id}.json`), "utf8"))
     const mode = (dark: boolean) => {
@@ -272,7 +273,7 @@ const themes = readdirSync(join(dir, "themes"))
       // override v1 tokens, and v1 tokens can reference `--v2-*` tokens.
       const combined = { ...v1, ...v2 }
       const out: Record<string, string> = {}
-      if (id !== "oc-2") for (const k of V2) out[k] = resolve(combined, `v2-${k}`)
+      for (const k of V2) out[k] = resolve(combined, `v2-${k}`)
       for (const k of V1) out[k] = resolve(combined, k)
       return out
     }
@@ -282,6 +283,6 @@ const themes = readdirSync(join(dir, "themes"))
 const daisyMode = (mode: 0 | 1) => Object.fromEntries(
   Object.entries(daisyTokens).map(([key, colors]) => [key, hex(colors[mode])]),
 )
-themes.splice(1, 0, { id: "daisy", name: "Daisy", light: daisyMode(0), dark: daisyMode(1) })
+themes.unshift({ id: "daisy", name: "Daisy", light: daisyMode(0), dark: daisyMode(1) })
 
 console.log(JSON.stringify(themes, null, 1))

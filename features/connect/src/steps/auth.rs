@@ -134,11 +134,6 @@ fn build_copy_field_layout(
     copy_btn: El,
 ) -> El {
     let weak = p.v1_text_weak;
-    let fill = if p.theme == 0 {
-        rune::color::hex(if p.dark { "#151515" } else { "#f8f8f8" }).unwrap_or(p.layer1)
-    } else {
-        p.layer1
-    };
     let wrapper = row()
         .key(key.to_owned())
         .role("textbox")
@@ -146,7 +141,7 @@ fn build_copy_field_layout(
         .w_full()
         .pr(4.0)
         .radius(6.0)
-        .fill(fill)
+        .fill(p.layer1)
         .border(1.0, p.border)
         .border_layout()
         // A value wider than the box runs past its end, clipped, as an input's does.

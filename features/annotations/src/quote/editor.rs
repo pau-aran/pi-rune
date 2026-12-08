@@ -707,7 +707,7 @@ fn action_shell(host: &dyn QuoteHost, p: &Pal, empty: bool, alternate: bool, sen
             .size(20.0, 20.0)
             .radius(4.0)
             .center()
-            .fill(if p.dark && p.theme == 0 { Color::WHITE.alpha(0.06) } else { p.q.neutral })
+            .fill(p.q.neutral)
             .elevate(neutral_lift(p))
             .hover(p.hover)
             .press(p.pressed)

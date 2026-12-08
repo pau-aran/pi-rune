@@ -1,6 +1,7 @@
 //! Desktop's colour themes (Settings › Appearance › Theme). `assets/themes.json` holds Daisy
-//! and the themes resolved as Desktop resolves them (`tools/themes.ts`). OpenCode keeps
-//! `assets/theme.json` for its v2 colours and layers its v1 tokens over it.
+//! and the themes resolved as Desktop resolves them (`tools/themes.ts`), each laid over the
+//! base layer, `assets/theme.json`. OpenCode's own theme (`oc-2`) is not offered: a saved
+//! `oc-2` is an unknown id and falls back to Daisy.
 //!
 //! The chosen theme is per thread, like Rune's blend mode: the view reads it through
 //! `palette::pal`, and threads without a selection use Daisy.
@@ -16,8 +17,7 @@ const THEMES: &str = include_str!("../../../apps/desktop/assets/themes.json");
 /// Desktop's id for its default theme.
 pub const DEFAULT: &str = "daisy";
 
-// OpenCode stays at index 0 for the palette's OpenCode-specific rendering. Selection follows
-// the saved id when present, as in packages/ui/src/theme/context.tsx.
+// Selection follows the saved id when present, as in packages/ui/src/theme/context.tsx.
 static DEFAULT_INDEX: LazyLock<usize> = LazyLock::new(|| {
     desktop().iter().position(|t| t.id == DEFAULT).unwrap_or(0)
 });
@@ -29,7 +29,7 @@ pub struct Info {
     tokens: Tokens,
 }
 
-/// A theme's tokens for light and dark, laid over `assets/theme.json`'s.
+/// A theme's tokens for light and dark, laid over the base layer's (`assets/theme.json`).
 enum Tokens {
     /// One of Desktop's: its object in `themes.json`, read when the theme is first painted or
     /// compared. Reading every theme at start kept 1 MB that only the theme in use needs.
@@ -96,7 +96,7 @@ fn desktop() -> &'static [Arc<Info>] {
 /// or removing plugin themes never leaks memory).
 static LIST: RwLock<Option<Arc<[Arc<Info>]>>> = RwLock::new(None);
 
-/// Every theme in Desktop's picker order (OpenCode, Daisy, then the rest by id), then the host's own
+/// Every theme in Desktop's picker order (Daisy, then the rest by id), then the host's own
 /// (system contrast and plugins, registered at run time).
 pub fn all() -> Arc<[Arc<Info>]> {
     if let Some(list) = LIST.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -109,7 +109,7 @@ pub fn all() -> Arc<[Arc<Info>]> {
 fn overlay_tokens(tokens: [Map<String, Value>; 2]) -> [Map<String, Value>; 2] {
     let [light, dark] = tokens;
     let over = |m: usize, own: Map<String, Value>| {
-        let mut full = desktop()[0].tokens()[m].clone();
+        let mut full = desktop()[*DEFAULT_INDEX].tokens()[m].clone();
         full.extend(own.into_iter().filter(|(_, v)| v.as_str().and_then(rune::color::hex).is_some()));
         full
     };
@@ -117,7 +117,7 @@ fn overlay_tokens(tokens: [Map<String, Value>; 2]) -> [Map<String, Value>; 2] {
 }
 
 /// Adds theme `id` (or replaces the one with that id, keeping its place, so its index stays
-/// put) with `light` and `dark` tokens laid over OpenCode's own, so a theme may set only the
+/// put) with `light` and `dark` tokens laid over Daisy's own, so a theme may set only the
 /// tokens it changes. A change moves [`generation`], so the colours built for the old tokens
 /// go and a hot-reloaded theme repaints at once.
 pub fn register(id: &str, name: &str, tokens: [Map<String, Value>; 2]) {
@@ -238,7 +238,7 @@ pub fn set_raised_contrast(on: bool) {
     RAISED.with(|r| r.set(on));
 }
 
-/// `base` (OpenCode's v2 theme JSON) with theme `i`'s tokens laid over both modes, or None
+/// `base` (the base layer's theme JSON) with theme `i`'s tokens laid over both modes, or None
 /// when `base` has no modes to lay them over.
 pub fn json(i: usize, base: &str) -> Option<String> {
     let list = all();
@@ -258,7 +258,7 @@ pub const CONTRAST: &str = "rune-system-contrast";
 
 /// A theme painted only in the system contrast theme's colours (Windows' Contrast themes, CSS
 /// `forced-colors: active`), registered or brought up to date for `c`; its id. Every colour
-/// OpenCode's theme names becomes one of them, by what it paints: grounds, layers and their
+/// the base layer names becomes one of them, by what it paints: grounds, layers and their
 /// washes the window colour; text, icons, borders and code the text colour (borders solid);
 /// accents, selections and state colours the highlight; what sits on an accent the highlight's
 /// text. The same colours set on a theme again register nothing.
@@ -268,15 +268,15 @@ pub fn contrast(c: &rune::SystemContrast) -> &'static str {
     if last.as_ref() == Some(c) {
         return CONTRAST;
     }
-    // OpenCode's theme as it paints: `theme.json` with Desktop's own tokens over it (its code
-    // colours among them).
-    let src = json(0, crate::palette::THEME).unwrap_or_else(|| crate::palette::THEME.to_owned());
-    let base: Value = serde_json::from_str(&src).unwrap_or_default();
+    // The base layer as it paints (code colours among its tokens): neutral, so its grounds
+    // read as grounds, not accents.
+    let src = crate::palette::THEME;
+    let base: Value = serde_json::from_str(src).unwrap_or_default();
     let mut names: Vec<String> = ["light", "dark", "palette"].iter().filter_map(|k| base[*k].as_object()).flat_map(|m| m.keys().cloned()).collect();
     names.sort();
     names.dedup();
     let mode = |dark: bool| -> Map<String, Value> {
-        let Ok(t) = rune::Theme::from_json(&src, dark) else { return Map::new() };
+        let Ok(t) = rune::Theme::from_json(src, dark) else { return Map::new() };
         let (bg, fg) = (t.try_color("background-bg-base").unwrap_or(c.window), t.try_color("text-text-base").unwrap_or(c.text));
         names.iter().filter_map(|n| t.try_color(n).map(|col| (n.clone(), Value::String(forced(n, col, bg, fg, c).hex())))).collect()
     };
@@ -285,7 +285,7 @@ pub fn contrast(c: &rune::SystemContrast) -> &'static str {
     CONTRAST
 }
 
-/// What `col`, token `name` of OpenCode's theme over ground `bg` with text `fg`, paints as in
+/// What `col`, token `name` of the base layer over ground `bg` with text `fg`, paints as in
 /// contrast theme `c`.
 fn forced(name: &str, col: rune::Color, bg: rune::Color, fg: rune::Color, c: &rune::SystemContrast) -> rune::Color {
     let ink = name.starts_with("text") || name.starts_with("icon") || name.starts_with("syntax") || name.starts_with("border");

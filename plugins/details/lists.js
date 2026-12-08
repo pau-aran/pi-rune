@@ -300,27 +300,21 @@ function label(words, color, name) {
     return ui.text(words, props);
 }
 
-// `.session-service-dot`'s colour: Desktop's v1 `--icon-success-base`, `--icon-critical-base` and
-// `--icon-warning-base` on the default theme (the app's `widgets::status_dot`), a chosen theme's
-// state colours, else `icon-faint`.
+// `.session-service-dot`'s colour: the theme's state colours, else `icon-faint`.
 // The theme as a list's rows draw with it, read once per list (`body`).
-let look = { v1: false, dark: false, key: "" };
+let look = { key: "" };
 
 function readLook() {
-    const id = Theme.Current().id;
-    const dark = Theme.IsDark();
-    look = { v1: id === "oc-2", dark, key: `${id}:${dark}` };
+    look = { key: `${Theme.Current().id}:${Theme.IsDark()}` };
 }
 
 function inkOf(status) {
-    const v1 = look.v1;
-    const dark = look.dark;
     if (status === "connected" || status === "active") {
-        return v1 ? ui.hex(dark ? "#089b00" : "#0abe00") : "status-success";
+        return "status-success";
     } else if (status === "failed") {
-        return v1 ? ui.hex(dark ? "#cb321c" : "#fa3012") : "status-danger";
+        return "status-danger";
     } else if (status === "needs_auth") {
-        return v1 ? ui.hex(dark ? "#fbb73c" : "#ebb76e") : "status-warning";
+        return "status-warning";
     }
     return "icon-weaker";
 }
