@@ -46,7 +46,9 @@ async function serveBridge(args: string[], version: string) {
   const values = parseServeArgs(args);
   if (!values) return usage();
   const { service, hostname, port, serviceFile: serviceFileFlag } = values;
-  const password = service ? randomBytes(32).toString("base64url") : undefined;
+  const password = service
+    ? randomBytes(32).toString("base64url")
+    : process.env.OPENCODE_SERVER_PASSWORD || undefined;
   const state = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
   const stateDirectory = daisyBloomDirectory(process.env.RUNE_DIRS_ROOT || state);
   const server = startBridgeServer({ hostname, port, version, password, stateDirectory });
@@ -57,7 +59,7 @@ async function serveBridge(args: string[], version: string) {
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
-  if (password === undefined) {
+  if (!service || password === undefined) {
     console.error(`daisy-bloom listening at ${server.url.origin}`);
     return;
   }
