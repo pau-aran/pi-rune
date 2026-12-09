@@ -32,6 +32,7 @@ pub struct RemoteTarget {
 
 /// Debounced background server title search with placeholder retention across keystrokes on the
 /// same `(scope, archived)`.
+#[derive(Default)]
 pub struct RemoteSearch {
     target: Option<RemoteTarget>,
     connected: bool,
@@ -48,23 +49,6 @@ pub struct RemoteSearch {
     results: Vec<SessionInfo>,
     seq: Seq,
     worker: Latest<(Attempt, Option<Vec<SessionInfo>>)>,
-}
-
-impl Default for RemoteSearch {
-    fn default() -> Self {
-        Self {
-            target: None,
-            connected: false,
-            query: String::new(),
-            dispatched: String::new(),
-            due: None,
-            in_flight: None,
-            results_key: None,
-            results: Vec::new(),
-            seq: Seq::default(),
-            worker: Latest::default(),
-        }
-    }
 }
 
 impl RemoteSearch {
@@ -113,7 +97,7 @@ impl RemoteSearch {
             return false;
         }
         let before = self.results.len();
-        self.results.retain(|s| !ids.iter().any(|id| id == &s.id));
+        self.results.retain(|s| !ids.iter().any(|id| id == s.id));
         self.results.len() != before
     }
 

@@ -45,7 +45,7 @@ impl RowKey {
             Self::Old(f, old) => write!(cursor, "df{f}.o{old}"),
             Self::New(f, new) => write!(cursor, "df{f}.n{new}"),
         }
-        .expect("diff row key fits in 32 bytes");
+        .ok();
         let written = 32 - cursor.len();
         std::str::from_utf8(&buf[..written]).unwrap_or("")
     }

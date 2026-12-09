@@ -227,7 +227,7 @@ fn dispatch(host: &mut dyn SessionMenuHost, event: Event, tx: &mut Tx) {
                 let _ = on_server(host, &server, |h| {
                     h.record_inbox_shown();
                     if let Some(sessions) = h.sessions_mut() {
-                        sessions.retain(|s| !ids.iter().any(|id| id == &s.id));
+                        sessions.retain(|s| !ids.iter().any(|id| id == s.id));
                     }
                     h.on_sessions_hidden(&server, &ids);
                 });
@@ -279,7 +279,7 @@ pub(crate) fn sent_event(host: &mut dyn SessionMenuHost, event: SentEvent, why: 
                 let _ = on_server(host, &server, |h| {
                     h.record_inbox_shown();
                     if let Some(sessions) = h.sessions_mut() {
-                        sessions.retain(|s| !gone.iter().any(|id| id == &s.id));
+                        sessions.retain(|s| !gone.iter().any(|id| id == s.id));
                     }
                     h.on_sessions_removed(&server, &gone, tx);
                 });
