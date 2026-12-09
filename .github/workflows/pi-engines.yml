@@ -16,6 +16,9 @@ name: Daisy Bloom Engines
 
 on:
   workflow_dispatch:
+  # Temporary: workflow_dispatch needs the workflow on the default branch.
+  push:
+    branches: [engines/github-hosting]
 
 permissions:
   contents: read
