@@ -466,6 +466,23 @@ export function createBridgeRuntime(
     return true;
   }
 
+  /** Resolves once `sessionID` has no run (packages/core/src/session/session.ts `wait`: `execution.awaitIdle`). */
+  function waitIdle(sessionID: string, signal?: AbortSignal): Promise<void> {
+    if (!runs.has(sessionID)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        lifecycleListeners.delete(onChange);
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      const onChange = (id: string) => {
+        if (id === sessionID && !runs.has(sessionID)) done();
+      };
+      lifecycleListeners.add(onChange);
+      signal?.addEventListener("abort", done, { once: true });
+    });
+  }
+
   /** The person's approval for a write `sessionID`'s current run asks for; undefined when it has no run going. */
   function approval(sessionID: string): Approval | undefined {
     const run = runs.get(sessionID);
@@ -580,7 +597,7 @@ export function createBridgeRuntime(
     events, pool, catalog, extensionUI, catalogPool: { acquire, sessions: pool.sessions },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
     createSession, importSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
-    markSessionViewed, sessionStatus, waitForSessionStatus, openSessionTab, close, approval,
+    markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
     sessionIsActive: (id: string) => runs.has(id),
     pendingInbox: (id: string): InboxUser[] => runs.get(id)?.inbox.map(input => input.item) ?? [],
     activeSessions: () => Object.fromEntries([...runs.keys()].map(id => [id, { type: "running" }] satisfies [string, Schemas["SessionActive"]])),

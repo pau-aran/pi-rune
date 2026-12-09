@@ -33,6 +33,7 @@ A `POST /prompt` to a session that is already running steers it, as official's d
 - Once Pi runs, each steer goes to Pi's `steer` command with its text and images. Pi delivers it after the current turn's tool calls, before its next model call.
 - Pi delivers inputs in the order it got them, so each Pi user `message_start` delivers the oldest input. The bridge emits `session.inbox.delivered` and binds the inbox ID to that message, so the steer keeps its ID after reload (`.rune-ids.json`). A user message with no input given to Pi (from an extension) binds no ID.
 - If Pi's input handler consumes the steer, or Pi refuses it (an extension command such as `/name`), the bridge emits `session.inbox.cancelled`.
+- `POST /api/experimental/session/{id}/wait` answers `204` once the session has no run, at once when it is idle (official `execution.awaitIdle`). Daisy Bloom's rewind calls it between `interrupt` and `revert/stage`.
 - At settlement, Pi keeps any steers it did not deliver in its queue for its next run. The bridge clears that queue. After a successful run, it starts a new run with the leftover steers: Pi can settle just before a steer reaches it. After a stop or failure, steers Pi already held are cancelled; official's interrupt also takes the pending wakes (`packages/core/src/session/run-coordinator.ts`). Steers sent after the stop began start a new run.
 
 | Pi JSON/RPC event | OpenCode projection |

@@ -18,8 +18,13 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
   const active = new URLPattern({ pathname: "/api/session/active" });
   const importPath = new URLPattern({ pathname: "/api/experimental/session/import" });
 
-  function sessionRoute(method: string, suffix: string, handle: (session: Session, request: Request, url: URL, messageID?: string) => Response | Promise<Response>): Route {
-    const pattern = new URLPattern({ pathname: `/api/session/:sessionID${suffix}` });
+  function sessionRoute(
+    method: string,
+    suffix: string,
+    handle: (session: Session, request: Request, url: URL, messageID?: string) => Response | Promise<Response>,
+    prefix = "/api/session",
+  ): Route {
+    const pattern = new URLPattern({ pathname: `${prefix}/:sessionID${suffix}` });
     return { method, pattern, async handle(request) {
       const url = new URL(request.url);
       const params = pattern.exec(url)?.pathname.groups;
@@ -182,6 +187,10 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       return new Response(null, { status: 204 });
     }),
     sessionRoute("POST", "/interrupt", async session => Response.json({ interrupted: await runtime.interruptSession(session.info.id) } satisfies Json200<"/api/session/{sessionID}/interrupt", "post">)),
+    sessionRoute("POST", "/wait", async (session, request) => {
+      await runtime.waitIdle(session.info.id, request.signal);
+      return new Response(null, { status: 204 });
+    }, "/api/experimental/session"),
   ];
 }
 
