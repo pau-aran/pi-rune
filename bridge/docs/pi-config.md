@@ -1,6 +1,6 @@
 # An existing Pi setup in Daisy Bloom
 
-A person who already uses Pi opens Daisy Bloom for the first time. This page lists what Daisy Bloom takes from their Pi setup, what it does not, and why. Daisy Bloom only reads Pi's files; it never writes `settings.json`, `auth.json`, `models.json` or session files (apart from its own `.rune-ids.json` beside a session).
+A person who already uses Pi opens Daisy Bloom for the first time. This page lists what Daisy Bloom takes from their Pi setup, what it does not, and why. Daisy Bloom only reads Pi's files; it never writes `auth.json`, `models.json` or session files (apart from its own `.rune-ids.json` beside a session), and writes `settings.json` only for `enabledModels` (see Models).
 
 ## Audit (2026-12-01)
 
@@ -34,7 +34,7 @@ The bridge's catalog probe asks Pi for its scoped models (`ctx.scopedModels`, th
 
 - A first start shows Pi's scoped models.
 - A later change to `enabledModels` reaches Daisy Bloom within the catalog cache time (60 s) for every model the user has not switched in Daisy Bloom.
-- A switch set in Daisy Bloom keeps winning; Daisy Bloom never writes Pi's scope back.
+- A switch set in Settings › Models also saves Pi's scope, as `/scoped-models` does: the desktop sends every model Settings shows to `POST /api/pi/scoped-models`, which writes them to the global `enabledModels` as exact `provider/id` entries (glob patterns and `:thinking` suffixes are replaced), or removes `enabledModels` when every model is shown. Switches in the picker's Manage models stay Daisy Bloom only.
 - Daisy Bloom does not display release dates, so the placeholder date is not visible.
 
 Alternatives not used: `enabled: false` removes the model from Daisy Bloom entirely (no search, no Settings switch); writing Daisy Bloom's prefs from the bridge is not possible (they are client state) and would fight later Daisy Bloom toggles.

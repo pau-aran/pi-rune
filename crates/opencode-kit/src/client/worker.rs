@@ -529,6 +529,7 @@ pub(super) fn spawn_workers(server: &Server, inbox_tx: &Sender<Incoming>, wake: 
                         // `command.config.reload.done` and `.failed` (`composer/commands.tsx:75-82`).
                         Write::Reload => server.write("POST", "/api/location/reload", None)
                             .map(|_| { inbox_tx.send(Incoming::Status("Configuration reloaded".into())).ok(); }),
+                        Write::ScopedModels(models) => server.write("POST", "/api/pi/scoped-models", Some(serde_json::json!({ "models": models }))).map(|_| ()),
                         Write::OpenProject { directory, start_session } => server.open_project(&directory).and_then(|(location, projects)| {
                             let session = if start_session { Some(server.create_session(&location.directory)?) } else { None };
                             inbox_tx.send(Incoming::ProjectOpened { location, projects, session }).ok();

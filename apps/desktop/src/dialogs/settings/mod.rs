@@ -306,6 +306,14 @@ impl SettingsHost for App {
 
     fn set_model_visibility(&mut self, key: &str, visible: bool) {
         self.composer_ext.pickers.prefs.set_visibility([key], visible);
+        // Daisy Bloom: Settings › Models is Pi's `/scoped-models`; the shown models become Pi's
+        // `enabledModels`, and showing them all clears the scope as Pi does.
+        let pickers = &self.composer_ext.pickers;
+        let models = &pickers.catalog.models;
+        let shown: Vec<String> = models.iter().filter(|m| pickers.visible(m)).map(|m| format!("{}/{}", m.provider, m.id)).collect();
+        let scope = (shown.len() < models.len()).then_some(shown);
+        // The switch already took effect in the app; a build that can't write has nothing to save.
+        let _ = self.write_quiet(opencode_kit::client::Write::ScopedModels(scope));
     }
 
     fn sync_mcp(&mut self, dir: &str) {

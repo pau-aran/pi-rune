@@ -1,4 +1,5 @@
 import { isAbsolute } from "node:path";
+import { getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { EventBus } from "../events";
 import type { components, paths } from "../opencode-api";
 import {
@@ -122,6 +123,25 @@ export function createCatalogRoutes(options: CatalogRouteOptions): CatalogRoute[
       handle: async (request) => {
         const body = await request.json().catch(() => undefined) as { agent?: unknown } | undefined;
         if (body?.agent !== "pi") return invalidRequest("Pi has one agent: pi");
+        return new Response(null, { status: 204 });
+      },
+    },
+    {
+      // Daisy Bloom: Settings › Models saves its shown models as Pi's scope, as `/scoped-models`
+      // does (exact `provider/id` entries; `null` when every model is shown clears the scope).
+      method: "POST",
+      pattern: new URLPattern({ pathname: "/api/pi/scoped-models" }),
+      handle: async (request) => {
+        const body = await request.json().catch(() => undefined) as { models?: unknown } | undefined;
+        const models = body?.models;
+        const valid = models === null || (Array.isArray(models) && models.every((m) => typeof m === "string"));
+        if (!valid) return invalidRequest("models must be a list of provider/id or null");
+        const settings = SettingsManager.create(process.cwd(), getAgentDir());
+        settings.setEnabledModels(models === null ? undefined : models);
+        await settings.flush();
+        const [error] = settings.drainErrors();
+        if (error) return Response.json({ message: `Could not save Pi's scoped models: ${error.error.message}` }, { status: 500 });
+        catalog.invalidate();
         return new Response(null, { status: 204 });
       },
     },
