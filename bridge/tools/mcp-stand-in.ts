@@ -59,6 +59,9 @@ export function startStandIn(port: number, options: { tokenSeconds?: number } = 
       const url = new URL(request.url);
       if (url.pathname === "/oauth/authorize" || url.pathname === "/oidc/v1/authorize") {
         const redirect = url.searchParams.get("redirect_uri") ?? "";
+        if (url.pathname === "/oidc/v1/authorize" && redirect !== "http://localhost:8020") {
+          return Response.json({ error: "invalid_request", error_description: `redirect_uri '${redirect}' not registered for OAuth application 'databricks-cli'` }, { status: 400 });
+        }
         const code = `code_${randomBytes(8).toString("hex")}`;
         codes.set(code, { challenge: url.searchParams.get("code_challenge") ?? "", redirect });
         const back = new URL(redirect);

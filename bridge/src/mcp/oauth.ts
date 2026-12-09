@@ -142,7 +142,7 @@ function listen(client: OAuthClient, receive: (url: URL) => string | undefined) 
       port: client.port,
       fetch(request) {
         const url = new URL(request.url);
-        if (url.pathname !== client.path) return new Response("Not found", { status: 404 });
+        if (url.pathname !== (client.path || "/")) return new Response("Not found", { status: 404 });
         const refused = receive(url);
         const text = refused ?? "Signed in. You can close this tab and return to Daisy Bloom.";
         return new Response(text, { status: refused ? 400 : 200, headers: { "content-type": "text/plain; charset=utf-8" } });

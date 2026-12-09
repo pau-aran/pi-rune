@@ -118,7 +118,7 @@ export const PROVIDERS: readonly McpProvider[] = [
       if (!url || !url.hostname.includes(".")) return "Enter your workspace host, such as dbc-1234abcd-5678.cloud.databricks.com.";
       return { url: devUrl(new URL("/api/2.0/mcp/sql", url.origin).href), label: url.host };
     },
-    // The CLI's built-in public client and redirect (dev-tools/auth/oauth-u2m).
+    // The CLI's built-in public client and exact redirect `http://localhost:8020` (no trailing slash; dev-tools/auth/oauth-u2m).
     oauth: (target) => ({
       authorizeUrl: new URL("/oidc/v1/authorize", target.url).href,
       tokenUrl: new URL("/oidc/v1/token", target.url).href,
@@ -126,7 +126,7 @@ export const PROVIDERS: readonly McpProvider[] = [
       scope: "all-apis offline_access",
       port: 8020,
       host: "localhost",
-      path: "/",
+      path: "",
     }),
   },
 ];
