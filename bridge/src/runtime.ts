@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { constants } from "node:fs";
 import { appendFile, mkdir, readFile, rename as renameFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type RpcResponse, type SessionEntry, type SessionHeader, type SessionInfoEntry } from "@earendil-works/pi-coding-agent";
@@ -8,6 +9,7 @@ import type { components } from "./opencode-api";
 import { applyModelSwitch, type ModelSwitch } from "./routes/catalog";
 import { PiProcessPool, type PiPoolOptions, type PiRpc, type PiRpcEvent, type PiSessionSummary } from "./pi/index";
 import { initialRunInbox, stepRunInbox, type RunInbox, type RunInboxEffect, type RunInboxEvent } from "./run-inbox";
+import { createSessionTextGenerator } from "./session-generate";
 import { SessionMetadataStore } from "./session-meta";
 import { aliasPath, movePiSessionFile } from "./session-move";
 import {
@@ -70,6 +72,7 @@ export function createBridgeRuntime(
   // Models picked when Rune created a draft, applied when the session's Pi is first acquired.
   const createdModels = new Map<string, ModelSwitch>();
   const meta = new SessionMetadataStore(options.stateDirectory);
+  const textGenerator = createSessionTextGenerator();
   const lifecycles = new Map<string, SessionLifecycleState>();
   const lifecycleListeners = new Set<(sessionID: string, state: SessionLifecycleState) => void>();
   // Each session's staged revert boundary (a message ID) until it is cleared or committed.
@@ -659,17 +662,45 @@ export function createBridgeRuntime(
     return { signal, ask: (prompt, abort) => extensionUI.confirm(sessionID, prompt, run.session.info.location, AbortSignal.any([signal, abort])) };
   }
 
+  async function generateSessionText(session: RuntimeSession, prompt: string, signal: AbortSignal) {
+    const { entries, messages } = await sessionTranscript(session);
+    const model = piSessionModel(entries) ?? session.info.model;
+    return textGenerator.generate(session.info.location.directory, model, messages, prompt, signal);
+  }
+
+  // packages/app/src/session/commands/use-session-commands.tsx: bare /rename regenerates the title.
+  async function regenerateSessionTitle(session: RuntimeSession, signal: AbortSignal): Promise<string> {
+    const { entries, messages } = await sessionTranscript(session);
+    const first = messages.find(message => message.type === "user" && message.text?.trim());
+    const fallback = first?.type === "user" ? first.text?.trim().replace(/\s+/g, " ").slice(0, 80).trim() : undefined;
+    const model = piSessionModel(entries) ?? session.info.model;
+    const generated = model && fallback ? await textGenerator.generate(
+      session.info.location.directory, model, messages,
+      "Give this conversation a short descriptive title. Return only the title on one line, without quotes.", signal,
+    ) : undefined;
+    const title = generated?.text.split("\n")[0]?.trim().replace(/^[\"'`]+|[\"'`]+$/g, "").slice(0, 80).trim();
+    return title || fallback || session.info.title || "New session";
+  }
+
   async function renameSession(session: RuntimeSession, title: string) {
     const { id, location } = session.info;
+    if (sessionOperations.has(id)) return false;
+    const child = children.get(id);
     if (session.type === "draft") session.info.title = title;
+    else if (child?.acceptingRequests) await child.request({ type: "set_session_name", name: title });
     else {
-      if (sessionOperations.has(id)) return false;
-      const { rpc, release } = await acquire(id, location.directory);
-      try {
-        await rpc.request({ type: "set_session_name", name: title });
-      } finally {
-        release();
-      }
+      // A title remains writable even if Pi or the model is unavailable.
+      const renamed = await startIdleOperation(id, async () => {
+        if (!await pool.retireIdleSession(piSessionId(id))) return false;
+        const entries = await readPiEntries(session.path);
+        const entry: SessionInfoEntry = {
+          type: "session_info", id: randomBytes(8).toString("hex"), parentId: entries.at(-1)?.id ?? null,
+          timestamp: new Date().toISOString(), name: title,
+        };
+        await appendFile(session.path, `${JSON.stringify(entry)}\n`, { flag: constants.O_WRONLY | constants.O_APPEND });
+        return true;
+      });
+      if (!renamed) return false;
     }
     if (!runs.has(id) || session.type === "draft") events.publish("session.renamed", { sessionID: id, title }, id, location);
     return true;
@@ -811,7 +842,7 @@ export function createBridgeRuntime(
   }
 
   async function close(): Promise<void> {
-    await pool.close();
+    await Promise.all([pool.close(), textGenerator.close()]);
     meta.close();
   }
 
@@ -829,7 +860,7 @@ export function createBridgeRuntime(
     createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
-    compactSession, runSessionShell, moveSession,
+    compactSession, runSessionShell, moveSession, generateSessionText, regenerateSessionTitle,
     sessionIsActive: (id: string) => runs.has(id) || sessionOperations.has(id),
     pendingInbox: (id: string): InboxUser[] => runs.get(id)?.inbox.map(input => input.item) ?? [],
     activeSessions: () => Object.fromEntries([...runs.keys()].map(id => [id, { type: "running" }] satisfies [string, Schemas["SessionActive"]])),

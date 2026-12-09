@@ -59,5 +59,21 @@ export function createSessionSlashRoutes(runtime: BridgeRuntime): Route[] {
       const result = await runtime.moveSession(session, body.directory);
       return result === "busy" ? sessionBusy() : new Response(null, { status: 204 });
     }),
+    sessionRoute("POST", "/generate", async (session, request, _url, _messageID, server) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      if (!isObject(body) || typeof body.prompt !== "string" || !body.prompt.trim()) {
+        return invalidSessionRequest("Generation prompt must not be empty");
+      }
+      server.timeout(request, 0);
+      const data = await runtime.generateSessionText(session, body.prompt, request.signal);
+      type GenerateResponse = paths["/api/session/{sessionID}/generate"]["post"]["responses"];
+      if (!data) {
+        const error: GenerateResponse[503]["content"]["application/json"] = {
+          _tag: "ServiceUnavailableError", message: "Pi could not generate a session answer",
+        };
+        return Response.json(error, { status: 503 });
+      }
+      return Response.json({ data } satisfies GenerateResponse[200]["content"]["application/json"]);
+    }),
   ];
 }

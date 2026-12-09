@@ -125,10 +125,14 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
     sessionRoute("GET", "/inbox", session => Response.json({ data: runtime.pendingInbox(session.info.id) } satisfies Json200<"/api/session/{sessionID}/inbox", "get">)),
     sessionRoute("GET", "/form", session => Response.json({ data: runtime.extensionUI.pendingForms(session.info.id) } satisfies Json200<"/api/session/{sessionID}/form", "get">)),
     sessionRoute("GET", "/permission", () => Response.json({ data: [] } satisfies Json200<"/api/session/{sessionID}/permission", "get">)),
-    sessionRoute("PATCH", "", async (session, request) => {
+    sessionRoute("PATCH", "", async (session, request, _url, _messageID, server) => {
       const body: unknown = await request.json().catch(() => undefined);
-      if (!isObject(body) || typeof body.title !== "string" || !body.title.trim()) return invalidSessionRequest("Session title must not be empty");
-      const renamed = await runtime.renameSession(session, body.title.trim());
+      if (!isObject(body) || typeof body.title !== "string" || (body.title !== "" && !body.title.trim())) {
+        return invalidSessionRequest("Expected a session title or an empty string to regenerate it");
+      }
+      if (body.title === "") server.timeout(request, 0);
+      const title = body.title === "" ? await runtime.regenerateSessionTitle(session, request.signal) : body.title.trim();
+      const renamed = await runtime.renameSession(session, title);
       return renamed ? new Response(null, { status: 204 }) : sessionBusy();
     }),
     sessionRoute("POST", "/view", async (session, request) => {
