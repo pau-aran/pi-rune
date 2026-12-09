@@ -9,6 +9,7 @@ import { applyModelSwitch, type ModelSwitch } from "./routes/catalog";
 import { PiProcessPool, type PiPoolOptions, type PiRpc, type PiRpcEvent, type PiSessionSummary } from "./pi/index";
 import { initialRunInbox, stepRunInbox, type RunInbox, type RunInboxEffect, type RunInboxEvent } from "./run-inbox";
 import { SessionMetadataStore } from "./session-meta";
+import { aliasPath, movePiSessionFile } from "./session-move";
 import {
   DEFAULT_SETTLED_STATUSES, initialSessionLifecycle, projectSessionStatus, stepSessionLifecycle,
   type SessionLifecycleEvent, type SessionLifecycleState, type SessionRunOutcome, type SessionStatusName, type SessionStatusSnapshot,
@@ -123,7 +124,10 @@ export function createBridgeRuntime(
   }
 
   async function listSessions(directory?: string): Promise<RuntimeSession[]> {
-    const saved = await pool.sessions.list(directory);
+    const saved = directory === undefined
+      ? [...new Map((await Promise.all([pool.sessions.list(), ...meta.movedDirectories().map(cwd => pool.sessions.list(cwd))]))
+        .flat().map(summary => [summary.path, summary])).values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+      : await pool.sessions.list(directory);
     const idsByPath = new Map(saved.map(s => [s.path, openCodeSessionId(s.id)]));
     const projects = new Map<string, ReturnType<typeof resolveLocation>>();
     const sessions = await Promise.all(saved.map(async (summary) => {
@@ -147,7 +151,7 @@ export function createBridgeRuntime(
   async function findSession(sessionID: string, directory?: string): Promise<RuntimeSession | undefined> {
     const draft = drafts.get(sessionID);
     if (draft) return { type: "draft", info: draft };
-    const summaries = await pool.sessions.list(directory ?? known.get(sessionID)?.cwd);
+    const summaries = await pool.sessions.list(directory ?? known.get(sessionID)?.cwd ?? meta.movedDirectory(sessionID));
     const summary = summaries.find(s => openCodeSessionId(s.id) === sessionID);
     if (!summary) return;
     known.set(sessionID, summary);
@@ -386,6 +390,27 @@ export function createBridgeRuntime(
     if (entry?.type !== "message") throw new Error("Pi did not record the shell command");
     await saveMessageAliases(path, new Map([[streamedMessageKey(entry.message), id]]));
     drafts.delete(session.info.id);
+  }
+
+  // packages/app/src/session/commands/use-session-commands.tsx: the moved event relocates the open session.
+  async function moveSession(session: RuntimeSession, directory: string): Promise<"moved" | "busy"> {
+    const { id, parentID } = session.info;
+    return await startIdleOperation(id, async () => {
+      if (!await pool.retireIdleSession(piSessionId(id))) return "busy" as const;
+      const destination = await resolveLocation(directory);
+      if (destination.directory === session.info.location.directory) return "moved" as const;
+      const location = { directory: destination.directory };
+      const projectID = destination.project.id;
+      if (session.type === "saved") {
+        await movePiSessionFile(session.path, await pool.sessions.sessionDirectory(location.directory), location.directory);
+        known.delete(id);
+        meta.setMovedDirectory(id, location.directory);
+        if (parentID) meta.setParent(id, parentID);
+      }
+      Object.assign(session.info, { location, projectID });
+      events.publish("session.moved", { sessionID: id, projectID, location }, id, location);
+      return "moved" as const;
+    }) ?? "busy";
   }
 
   /** Starts a run with `item`, or steers the session's run with it (Pi's `steer`); a resent ID is accepted once. */
@@ -638,6 +663,7 @@ export function createBridgeRuntime(
     const { id, location } = session.info;
     if (session.type === "draft") session.info.title = title;
     else {
+      if (sessionOperations.has(id)) return false;
       const { rpc, release } = await acquire(id, location.directory);
       try {
         await rpc.request({ type: "set_session_name", name: title });
@@ -646,6 +672,7 @@ export function createBridgeRuntime(
       }
     }
     if (!runs.has(id) || session.type === "draft") events.publish("session.renamed", { sessionID: id, title }, id, location);
+    return true;
   }
 
   async function deleteSession(session: RuntimeSession) {
@@ -792,6 +819,7 @@ export function createBridgeRuntime(
     events, pool, catalog, extensionUI,
     catalogPool: {
       async acquire(sessionID: string, directory: string) {
+        if (sessionOperations.has(sessionID)) throw new Error("Pi session is running exclusive work");
         const { rpc, release } = await acquire(sessionID, directory);
         return { request: rpc.request.bind(rpc), release };
       },
@@ -801,7 +829,7 @@ export function createBridgeRuntime(
     createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
-    compactSession, runSessionShell,
+    compactSession, runSessionShell, moveSession,
     sessionIsActive: (id: string) => runs.has(id) || sessionOperations.has(id),
     pendingInbox: (id: string): InboxUser[] => runs.get(id)?.inbox.map(input => input.item) ?? [],
     activeSessions: () => Object.fromEntries([...runs.keys()].map(id => [id, { type: "running" }] satisfies [string, Schemas["SessionActive"]])),
@@ -841,10 +869,6 @@ async function readPiEntries(path: string): Promise<SessionEntry[]> {
       return [];
     }
   }));
-}
-
-function aliasPath(path: string) {
-  return `${path}.rune-ids.json`;
 }
 
 async function readMessageAliases(path: string): Promise<Map<string, string>> {

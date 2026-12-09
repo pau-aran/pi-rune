@@ -128,8 +128,8 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
     sessionRoute("PATCH", "", async (session, request) => {
       const body: unknown = await request.json().catch(() => undefined);
       if (!isObject(body) || typeof body.title !== "string" || !body.title.trim()) return invalidSessionRequest("Session title must not be empty");
-      await runtime.renameSession(session, body.title.trim());
-      return new Response(null, { status: 204 });
+      const renamed = await runtime.renameSession(session, body.title.trim());
+      return renamed ? new Response(null, { status: 204 }) : sessionBusy();
     }),
     sessionRoute("POST", "/view", async (session, request) => {
       const body: unknown = await request.json().catch(() => undefined);

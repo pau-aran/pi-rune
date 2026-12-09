@@ -1,3 +1,5 @@
+import { stat } from "node:fs/promises";
+import { isAbsolute } from "node:path";
 import type { paths } from "../opencode-api";
 import { newBridgeMessageId, type BridgeRuntime } from "../runtime";
 import { bindSessionRoutes, invalidSessionRequest, isObject, sessionBusy } from "./session";
@@ -43,6 +45,19 @@ export function createSessionSlashRoutes(runtime: BridgeRuntime): Route[] {
       if (!operation) return invalidSessionRequest("Shell command requires an idle session");
       await operation;
       return new Response(null, { status: 204 });
+    }),
+    sessionRoute("POST", "/move", async (session, request) => {
+      const body: unknown = await request.json().catch(() => undefined);
+      if (!isObject(body) || typeof body.directory !== "string" || !isAbsolute(body.directory)) {
+        return invalidSessionRequest("Move destination must be an absolute directory");
+      }
+      if (body.delivery != null && body.delivery !== "steer" && body.delivery !== "queue") {
+        return invalidSessionRequest("Move delivery must be queue or steer");
+      }
+      const destination = await stat(body.directory).catch(() => undefined);
+      if (!destination?.isDirectory()) return invalidSessionRequest("Move destination does not exist as a directory");
+      const result = await runtime.moveSession(session, body.directory);
+      return result === "busy" ? sessionBusy() : new Response(null, { status: 204 });
     }),
   ];
 }

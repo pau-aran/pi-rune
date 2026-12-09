@@ -22,6 +22,12 @@ export class SessionMetadataStore {
         viewed_at INTEGER
       )
     `);
+    this.database.run(`
+      CREATE TABLE IF NOT EXISTS session_move (
+        session_id TEXT PRIMARY KEY NOT NULL,
+        directory TEXT NOT NULL
+      )
+    `);
     this.database.run(`PRAGMA busy_timeout = ${REQUEST_BUSY_TIMEOUT_MS}`);
   }
 
@@ -69,9 +75,29 @@ export class SessionMetadataStore {
     return next;
   }
 
+  /** Remember the destination so project-specific Pi storage remains discoverable after restart. */
+  setMovedDirectory(sessionID: string, directory: string): void {
+    this.write(
+      `INSERT INTO session_move VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET directory = excluded.directory`,
+      [sessionID, directory], `move destination for ${sessionID}`,
+    );
+  }
+
+  /** Return the directory that holds this moved session's transcript. */
+  movedDirectory(sessionID: string): string | undefined {
+    return this.database.query<{ directory: string }, [string]>("SELECT directory FROM session_move WHERE session_id = ?")
+      .get(sessionID)?.directory;
+  }
+
+  /** Include project-specific Pi stores in unscoped session lists. */
+  movedDirectories(): string[] {
+    return this.database.query<{ directory: string }, []>("SELECT DISTINCT directory FROM session_move").all().map(row => row.directory);
+  }
+
   /** Remove all bridge-owned metadata for a deleted session. */
   delete(sessionID: string): void {
     this.write("DELETE FROM session_meta WHERE session_id = ?", [sessionID], `metadata for ${sessionID}`);
+    this.write("DELETE FROM session_move WHERE session_id = ?", [sessionID], `move destination for ${sessionID}`);
   }
 
   private write(sql: string, params: (string | number)[], label: string): void {

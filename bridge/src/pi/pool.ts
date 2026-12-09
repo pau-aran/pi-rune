@@ -126,6 +126,17 @@ export class PiProcessPool {
     });
   }
 
+  /** Close a session worker before moving its transcript, without interrupting checked-out work. */
+  retireIdleSession(sessionId: string): Promise<boolean> {
+    return this.#serialize(async () => {
+      const entry = this.#live.get(sessionId);
+      if (!entry) return true;
+      if (entry.leases || entry.rpc.busy) return false;
+      await this.#retire(sessionId, entry);
+      return true;
+    });
+  }
+
   async #waitForSession(sessionId: string, cwd: string, mode: "leased" | "unleased", signal?: AbortSignal): Promise<LiveSession> {
     const waiter: Waiter = { wake: () => {} };
     try {
