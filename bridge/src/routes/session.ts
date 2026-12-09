@@ -190,6 +190,13 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       return new Response(null, { status: 204 });
     }),
     sessionRoute("POST", "/interrupt", async session => Response.json({ interrupted: await runtime.interruptSession(session.info.id) } satisfies Json200<"/api/session/{sessionID}/interrupt", "post">)),
+    sessionRoute("POST", "/fork", async (session, request) => {
+      const raw: unknown = await request.json().catch(() => undefined);
+      const before = isObject(raw) && typeof raw.before === "string" ? raw.before : undefined;
+      const data = await runtime.forkSession(session, before);
+      if (data) return Response.json({ data } satisfies Json200<"/api/session/{sessionID}/fork", "post">);
+      return Response.json({ _tag: "MessageNotFoundError", sessionID: session.info.id, messageID: before ?? "", message: "Pi message not found" } satisfies Schemas["MessageNotFoundErrorEncoded"], { status: 404 });
+    }),
     sessionRoute("POST", "/revert/stage", async (session, request) => {
       const raw: unknown = await request.json().catch(() => undefined);
       if (!isObject(raw) || typeof raw.messageID !== "string") return invalidSessionRequest("Expected a messageID");

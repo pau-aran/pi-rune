@@ -21,6 +21,10 @@ Pi 1.7 JSONL and RPC are the source of truth for history and execution. Daisy Bl
 | `model_change`, `thinking_level_change`, `usage`, `context_edit`, `branch_summary`, `custom`, `label` entries | No standalone transcript items. Assistant model and usage are read from the recorded message. Context edits and branch summaries are Pi's model context, not rewrites of what Daisy Bloom shows. |
 | No Pi idle message | Synthesized from the final assistant stop reason on reload. `aborted` maps to interrupted; `error` maps to failed. A tool-only step does not end the run. |
 
+## Fork
+
+`POST /fork` copies the session's active Pi branch before message `before`, or all of it when `before` is omitted, into a new Pi session file (packages/core/src/session/projector.ts `projectFork`). It returns the new session and emits `session.created`. The fork's messages get new IDs, and its title is the parent's with ` (fork #n)`, kept in a `session_info` entry. Its header has no `parentSession`, which the bridge would project as `parentID`, a subagent's link. Official forks have no parent, so the fork lists as a root session and can be rewound and forked again. `before` that is not on the branch answers `404`.
+
 ## Revert
 
 Daisy Bloom's Undo and Revert to here call `interrupt`, `wait`, then `revert/stage`, as official does (`packages/core/src/session/revert.ts`).

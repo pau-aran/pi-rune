@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, readFile, rename as renameFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { CustomEntry, FileEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type SessionEntry, type SessionHeader, type SessionInfoEntry } from "@earendil-works/pi-coding-agent";
 import { CatalogStore } from "./catalog/store";
 import { EventBus } from "./events";
 import type { components } from "./opencode-api";
@@ -188,21 +188,54 @@ export function createBridgeRuntime(
     const location = await resolveLocation(directory);
     const id = `ses_${randomBytes(16).toString("hex")}`;
     const imported = buildPiSessionImport(id, location.directory, rawInfo, rawMessages);
-    const sessionDir = await pool.sessions.sessionDirectory(location.directory);
+    return savePiSession(imported.header, imported.jsonl, imported.aliases);
+  }
+
+  /**
+   * Forks `session` into a new one holding its active branch before message `before`, or all of it
+   * (packages/core/src/session/projector.ts `projectFork`); undefined when `before` is not in it.
+   * The fork's header has no `parentSession`: the bridge projects that as `parentID`, a subagent's
+   * link, and official forks have no parent.
+   */
+  async function forkSession(session: RuntimeSession, before?: string): Promise<SessionInfo | undefined> {
+    const path = session.type === "saved" ? session.path : undefined;
+    let entries = path ? await readPiEntries(path) : [];
+    if (before !== undefined) {
+      const ids = path ? await readMessageAliases(path) : new Map<string, string>();
+      const at = entries.findIndex(entry => openCodeEntryId(entry, e => ids.get(e.id)) === before);
+      if (at < 0) return;
+      entries = entries.slice(0, at);
+    }
+    const timestamp = new Date().toISOString();
+    const header: SessionHeader = {
+      type: "session", version: CURRENT_SESSION_VERSION, id: `ses_${randomBytes(16).toString("hex")}`, timestamp, cwd: session.info.location.directory,
+    };
+    const title = forkTitle(session.info.title);
+    const named: SessionInfoEntry[] = title
+      ? [{ type: "session_info", id: randomBytes(8).toString("hex"), parentId: entries.at(-1)?.id ?? null, timestamp, name: title }]
+      : [];
+    const jsonl = `${[header, ...entries, ...named].map(entry => JSON.stringify(entry)).join("\n")}\n`;
+    return savePiSession(header, jsonl, new Map());
+  }
+
+  /** Writes a new Pi session file and its message-ID aliases, then announces it as `session.created`. */
+  async function savePiSession(header: SessionHeader, jsonl: string, aliases: Map<string, string>): Promise<SessionInfo> {
+    const { id, cwd } = header;
+    const sessionDir = await pool.sessions.sessionDirectory(cwd);
     await mkdir(sessionDir, { recursive: true, mode: 0o700 });
-    const fileTimestamp = imported.header.timestamp.replace(/[:.]/g, "-");
+    const fileTimestamp = header.timestamp.replace(/[:.]/g, "-");
     const target = join(sessionDir, `${fileTimestamp}_${id}.jsonl`);
     const temp = `${target}.${process.pid}.tmp`;
-    await writeFile(temp, imported.jsonl, { mode: 0o600 });
+    await writeFile(temp, jsonl, { mode: 0o600 });
     await renameFile(temp, target);
-    if (imported.aliases.size) {
+    if (aliases.size) {
       const aliasTarget = aliasPath(target);
       const aliasTemp = `${aliasTarget}.${process.pid}.tmp`;
-      await writeFile(aliasTemp, JSON.stringify(Object.fromEntries(imported.aliases)), { mode: 0o600 });
+      await writeFile(aliasTemp, JSON.stringify(Object.fromEntries(aliases)), { mode: 0o600 });
       await renameFile(aliasTemp, aliasTarget);
     }
-    const saved = await findSession(id, location.directory);
-    if (!saved) throw new Error(`Imported Pi session not indexed: ${id}`);
+    const saved = await findSession(id, cwd);
+    if (!saved) throw new Error(`Saved Pi session not indexed: ${id}`);
     const details = await sessionDetails(saved);
     events.publish("session.created", {
       sessionID: id,
@@ -646,7 +679,7 @@ export function createBridgeRuntime(
   return {
     events, pool, catalog, extensionUI, catalogPool: { acquire, sessions: pool.sessions },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
-    createSession, importSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
+    createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
     sessionIsActive: (id: string) => runs.has(id),
@@ -662,6 +695,14 @@ const processFailure = { type: "unavailable", error: { type: "pi.unavailable", m
 
 function piImages(files: InboxUser["payload"]["files"]) {
   return files?.map(file => ({ type: "image" as const, data: file.data, mimeType: file.mime }));
+}
+
+// packages/core/src/session/projector.ts `forkTitle`.
+function forkTitle(title?: string) {
+  if (title === undefined) return;
+  const match = /^(.+) \(fork #(\d+)\)$/.exec(title);
+  if (match) return `${match[1]} (fork #${Number.parseInt(match[2]!, 10) + 1})`;
+  return `${title} (fork #1)`;
 }
 
 function isStopping(run: Run) {
