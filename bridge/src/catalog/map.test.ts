@@ -155,6 +155,7 @@ describe("catalog mapping", () => {
       { name: "fix-tests", description: "Fix failing tests" },
       { name: "skill:tdd", description: "Test-driven development" },
     ]);
+    expect(snapshot.commandSources).toEqual({ worktrees: "extension", "fix-tests": "prompt", "skill:tdd": "skill" });
 
     expect(snapshot.skills).toEqual([
       {

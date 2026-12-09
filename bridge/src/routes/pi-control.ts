@@ -2,7 +2,7 @@ import type { components } from "../opencode-api";
 import { newBridgeMessageId, type BridgeRuntime } from "../runtime";
 import {
   DEFAULT_SETTLED_STATUSES, parseSessionStatusFilter, type SessionRunOutcome, type SessionStatusName,
-} from "../session-status";
+} from "../session/status";
 import type { Route } from "./workspace";
 
 type Schemas = components["schemas"];

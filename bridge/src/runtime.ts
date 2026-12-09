@@ -3,20 +3,21 @@ import { constants } from "node:fs";
 import { appendFile, mkdir, readFile, rename as renameFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type RpcResponse, type SessionEntry, type SessionHeader, type SessionInfoEntry } from "@earendil-works/pi-coding-agent";
+import type { PiSlashCommand } from "./catalog/map";
 import { CatalogStore } from "./catalog/store";
 import { EventBus } from "./events";
 import type { components } from "./opencode-api";
 import { applyModelSwitch, type ModelSwitch } from "./routes/catalog";
 import { PiProcessPool, type PiPoolOptions, type PiRpc, type PiRpcEvent, type PiSessionSummary } from "./pi/index";
 import { initialRunInbox, stepRunInbox, type RunInbox, type RunInboxEffect, type RunInboxEvent } from "./run-inbox";
-import { createSessionTextGenerator } from "./session-generate";
-import { SessionMetadataStore } from "./session-meta";
-import { aliasPath, movePiSessionFile } from "./session-move";
+import { createSessionTextGenerator } from "./session/generate";
+import { SessionMetadataStore } from "./session/meta";
+import { aliasPath, movePiSessionFile } from "./session/move";
 import {
   DEFAULT_SETTLED_STATUSES, initialSessionLifecycle, projectSessionStatus, stepSessionLifecycle,
   type SessionLifecycleEvent, type SessionLifecycleState, type SessionRunOutcome, type SessionStatusName, type SessionStatusSnapshot,
-} from "./session-status";
-import { createExtensionEvents } from "./translate/extension-events";
+} from "./session/status";
+import { createExtensionEvents, extensionErrorToast } from "./translate/extension-events";
 import { createExtensionUI, type Approval } from "./translate/extension-ui";
 import {
   activePiBranch, openCodeEntryId, openCodeMessageId, openCodeSessionId, openCodeSessionInfo, openCodeUsage, piSessionId, piSessionModel, transcriptExecutionTimes,
@@ -30,6 +31,7 @@ type SessionInfo = Schemas["Session.Info"];
 type InboxUser = Schemas["Session.Inbox.User"];
 type Message = Schemas["Session.Message.Info"];
 type Revert = Schemas["Session.Revert"];
+type PiCommandSource = PiSlashCommand["source"];
 type RuntimeSession = { type: "draft"; info: SessionInfo } | { type: "saved"; info: SessionInfo; path: string };
 // "starting" includes waiting for a free Pi process; aborting `wait` ends that wait.
 type RunPhase = { type: "starting"; wait: AbortController } | { type: "stopping-start" }
@@ -117,6 +119,15 @@ export function createBridgeRuntime(
       });
     }
     return lease;
+  }
+
+  /**
+   * A slash command can change Pi's commands, skills or models (`/reload`, an extension's own);
+   * packages/client/src/solid/data.ts refetches its `/` list and pickers on these events.
+   */
+  function refreshCatalog(directory: string) {
+    catalog.invalidate(directory);
+    for (const type of ["command.updated", "skill.updated", "model.updated"] as const) events.publish(type, {}, undefined, { directory });
   }
 
   async function savedSession(summary: PiSessionSummary, parentID?: string): Promise<RuntimeSession> {
@@ -220,6 +231,11 @@ export function createBridgeRuntime(
       if (at < 0) return;
       entries = entries.slice(0, at);
     }
+    return forkEntries(session, entries);
+  }
+
+  /** Forks `session` into a new one holding `entries`, a root-to-leaf path of its Pi tree. */
+  async function forkEntries(session: RuntimeSession, entries: readonly SessionEntry[]): Promise<SessionInfo> {
     const timestamp = new Date().toISOString();
     const header: SessionHeader = {
       type: "session", version: CURRENT_SESSION_VERSION, id: `ses_${randomBytes(16).toString("hex")}`, timestamp, cwd: session.info.location.directory,
@@ -230,6 +246,17 @@ export function createBridgeRuntime(
       : [];
     const jsonl = `${[header, ...entries, ...named].map(entry => JSON.stringify(entry)).join("\n")}\n`;
     return savePiSession(header, jsonl, new Map());
+  }
+
+  /** Saves a Pi JSONL session file (Pi's `/import`), keeping its ID and working directory. */
+  async function importPiSession(jsonl: string): Promise<SessionInfo> {
+    // SAFETY: the header's fields are checked below before it is used as Pi's `SessionHeader`.
+    const header = JSON.parse(jsonl.split("\n", 1)[0]!) as Partial<SessionHeader>;
+    if (header.type !== "session" || typeof header.id !== "string" || typeof header.cwd !== "string" || typeof header.timestamp !== "string") {
+      throw new Error("Not a Pi session file");
+    }
+    if (await findSession(openCodeSessionId(header.id), header.cwd)) throw new Error(`Pi session ${header.id} already exists`);
+    return savePiSession(header as SessionHeader, jsonl.endsWith("\n") ? jsonl : `${jsonl}\n`, new Map());
   }
 
   /** Writes a new Pi session file and its message-ID aliases, then announces it as `session.created`. */
@@ -286,7 +313,8 @@ export function createBridgeRuntime(
     // packages/app/src/composer/submit.ts compares the pick against the saved session model.
     // Pi restores these settings from the active branch, not from its global default.
     const model = piSessionModel(entries) ?? session.info.model;
-    const tail = messages.at(-1);
+    // An extension's message after the run's end does not change how the run ended.
+    const tail = messages.findLast(message => message.type !== "system");
     const run = runs.get(session.info.id);
     const viewed = meta.getViewedAt(session.info.id);
     const withTimes = withExecutionTimes(session.info, messages);
@@ -438,6 +466,31 @@ export function createBridgeRuntime(
     return { type: "accepted", item } as const;
   }
 
+  /**
+   * Runs a Pi slash command from `item`. Pi runs an extension command at once, even mid-run, and
+   * refuses one as a steer or follow-up (`agent-session.js` `prompt`, `_throwIfExtensionCommand`),
+   * so a working session's extension command goes to Pi's `prompt`; a template or skill joins the
+   * run's inbox as any input does.
+   */
+  function submitCommand(session: RuntimeSession, item: InboxUser, source: PiCommandSource | undefined) {
+    if (sessionOperations.has(item.sessionID)) return { type: "busy" } as const;
+    if (source !== "extension" || !runs.has(item.sessionID)) return submitPrompt(session, item);
+    const { id, location } = session.info;
+    void acquire(id, location.directory)
+      .then(async ({ rpc, release }) => {
+        try {
+          await rpc.request({ type: "prompt", message: item.payload.text, images: piImages(item.payload.files) });
+          refreshCatalog(location.directory);
+        } finally {
+          release();
+        }
+      }, (error: unknown) => {
+        console.error(`Pi command failed for ${id}:`, error instanceof Error ? error.name : "unknown error");
+        events.publish("tui.toast.show", { message: `Pi could not run ${item.payload.text.split(/\s/, 1)[0]}`, variant: "error" }, undefined, location);
+      });
+    return { type: "accepted", item } as const;
+  }
+
   function stepInbox(run: Run, event: RunInboxEvent, rpc = run.phase.type === "running" ? run.phase.rpc : undefined) {
     const result = stepRunInbox(run.inbox, event);
     run.inbox = result.inbox;
@@ -458,7 +511,7 @@ export function createBridgeRuntime(
         const { id: inboxID, payload } = effect.item;
         if (!rpc) return [];
         const dropped = () => void stepInbox(run, { type: "steer-dropped", inboxID });
-        const request = rpc.request({ type: "steer", message: payload.text, images: piImages(payload.files) }).then(
+        const request = rpc.request({ type: effect.item.delivery === "queue" ? "follow_up" : "steer", message: payload.text, images: piImages(payload.files) }).then(
           ({ data }) => data.disposition === "handled" && dropped(),
           (error: unknown) => {
             console.error(`Pi steer failed for ${sessionID}:`, error instanceof Error ? error.name : "unknown error");
@@ -518,7 +571,7 @@ export function createBridgeRuntime(
       // Steers sent while Pi started follow the prompt; Pi delivers them before its first model call.
       stepInbox(run, { type: "pi-running" });
       const { data } = await prompted;
-      if (payload.text.startsWith("/")) catalog.invalidate(directory);
+      if (payload.text.startsWith("/")) refreshCatalog(directory);
       if (data.disposition !== "handled" || runs.get(sessionID) !== run) return;
       // A command can report "handled" and start its own agent run via the extension API.
       const { data: state } = await rpc.request({ type: "get_state" });
@@ -534,9 +587,14 @@ export function createBridgeRuntime(
   function onPiEvent(sessionID: string, event: PiRpcEvent, rpc: PiRpc) {
     const run = runs.get(sessionID);
     extensionEvents.bind(sessionID, rpc);
+    const cwd = known.get(sessionID)?.cwd;
+    const location = run?.session.info.location ?? drafts.get(sessionID)?.location ?? (cwd ? { directory: cwd } : undefined);
+    if (event.type === "extension_error") {
+      // packages/tui/src/app.tsx: the official toast event is scoped by directory.
+      events.publish("tui.toast.show", extensionErrorToast(event), undefined, location);
+      return;
+    }
     if (event.type === "extension_ui_request") {
-      const cwd = known.get(sessionID)?.cwd;
-      const location = run?.session.info.location ?? drafts.get(sessionID)?.location ?? (cwd ? { directory: cwd } : undefined);
       extensionUI.onExtensionUIRequest(sessionID, rpc, event, location);
       if (run && (isStopping(run) || run.phase.type === "finishing")) extensionUI.cancelSessionForms(sessionID);
       return;
@@ -847,7 +905,7 @@ export function createBridgeRuntime(
   }
 
   return {
-    events, pool, catalog, extensionUI,
+    version, events, pool, catalog, extensionUI,
     catalogPool: {
       async acquire(sessionID: string, directory: string) {
         if (sessionOperations.has(sessionID)) throw new Error("Pi session is running exclusive work");
@@ -857,7 +915,7 @@ export function createBridgeRuntime(
       sessions: pool.sessions,
     },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
-    createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
+    createSession, importSession, importPiSession, forkSession, forkEntries, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, submitCommand, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
     compactSession, runSessionShell, moveSession, generateSessionText, regenerateSessionTitle,
@@ -889,8 +947,13 @@ function isStopping(run: Run) {
 }
 
 async function readPiEntries(path: string): Promise<SessionEntry[]> {
+  return activePiBranch(await readAllPiEntries(path));
+}
+
+/** Every entry of a Pi session file, on all branches of its tree, in file order. */
+export async function readAllPiEntries(path: string): Promise<SessionEntry[]> {
   const body = await readFile(path, "utf8").catch(() => "");
-  return activePiBranch(body.split("\n").flatMap(line => {
+  return body.split("\n").flatMap(line => {
     if (!line) return [];
     try {
       // SAFETY: Pi owns this JSONL file and its documented entry format. A concurrent append can leave a partial line.
@@ -899,7 +962,7 @@ async function readPiEntries(path: string): Promise<SessionEntry[]> {
     } catch {
       return [];
     }
-  }));
+  });
 }
 
 async function readMessageAliases(path: string): Promise<Map<string, string>> {

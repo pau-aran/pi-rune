@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { resolvePiCommand } from "../pi/rpc";
 import { buildCatalogSnapshot } from "./map";
-import { CatalogStore } from "./store";
+import { CATALOG_PROBE_ID, CatalogStore } from "./store";
 
 const emptySnapshot = buildCatalogSnapshot({
   state: { model: undefined, thinkingLevel: "off" },
@@ -77,6 +77,36 @@ describe("CatalogStore", () => {
     await expect(store.get("/tmp/proj")).resolves.toEqual(emptySnapshot);
     expect(attempt).toBe(2);
   });
+
+  test.skipIf(process.platform === "win32")("launches the probe with the bridge's spawn options and keeps each command's source", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "daisy-bloom-probe-"));
+    const fakePi = resolve(import.meta.dir, "..", "..", "tools", "parity", "fake-pi-rpc.js");
+    const argsFile = join(dir, "args.json");
+    const bin = join(dir, "pi");
+    // Records how the probe launched Pi, then speaks Pi RPC as the parity fake does.
+    await writeFile(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > "${argsFile}"\nprintf '%s' "$PROBE_MARK" >> "${argsFile}"\nexec "${fakePi}" "$@"\n`);
+    await chmod(bin, 0o755);
+    const seen: [string, string][] = [];
+    try {
+      const store = new CatalogStore({
+        rpc: { bin },
+        spawnOptions: (sessionId, cwd) => {
+          seen.push([sessionId, cwd]);
+          return { env: { PROBE_MARK: "bridge-env" }, args: ["--skill", "/skills/daisy-bloom", "--extension", "/ext/host.ts"] };
+        },
+      });
+      const snapshot = await store.get(dir);
+      expect(seen).toEqual([[CATALOG_PROBE_ID, dir]]);
+      const launched = (await readFile(argsFile, "utf8")).split("\n");
+      expect(launched.slice(0, 6)).toEqual(["--mode", "rpc", "--skill", "/skills/daisy-bloom", "--extension", "/ext/host.ts"]);
+      expect(launched).toContain("--no-session");
+      expect(launched.at(-1)).toBe("bridge-env");
+      expect(snapshot.commands).toEqual([{ name: "init", description: "Initialize project" }]);
+      expect(snapshot.commandSources).toEqual({ init: "prompt" });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  }, 30_000);
 
   test("discovers custom Pi providers before login and matches `pi --list-models`", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "daisy-bloom-models-"));

@@ -1,6 +1,6 @@
-import type { components } from "./opencode-api";
-import { PiRpc } from "./pi/rpc";
-import { openCodeUsage } from "./translate/session/history";
+import type { components } from "../opencode-api";
+import { PiRpc } from "../pi/rpc";
+import { openCodeUsage } from "../translate/session/history";
 
 type Schemas = components["schemas"];
 type Message = Schemas["Session.Message.Info"];

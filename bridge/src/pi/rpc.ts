@@ -2,12 +2,15 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type {
-  JsonAgentSessionEvent, RpcCommand, RpcExtensionUIRequest, RpcExtensionUIResponse, RpcResponse, RpcSessionState,
+  ExtensionError, JsonAgentSessionEvent, RpcCommand, RpcExtensionUIRequest, RpcExtensionUIResponse, RpcResponse, RpcSessionState,
 } from "@earendil-works/pi-coding-agent";
 import { piBin } from "./download";
 
-/** A session event or an extension UI request emitted by Pi. */
-export type PiRpcEvent = JsonAgentSessionEvent | RpcExtensionUIRequest;
+/** An extension handler or command threw (`rpc-mode.js` `onError`); Pi's RPC types do not list it. */
+export type PiExtensionErrorEvent = { type: "extension_error" } & ExtensionError;
+
+/** A session event, an extension UI request or an extension error emitted by Pi. */
+export type PiRpcEvent = JsonAgentSessionEvent | RpcExtensionUIRequest | PiExtensionErrorEvent;
 
 /** Spawn options for one Pi RPC process. */
 export type PiRpcOptions = {

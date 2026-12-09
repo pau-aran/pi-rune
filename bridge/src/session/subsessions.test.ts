@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { components } from "./opencode-api";
-import { startBridgeServer } from "./server";
+import type { components } from "../opencode-api";
+import { startBridgeServer } from "../server";
 import {
   initialSessionLifecycle, projectSessionStatus, stepSessionLifecycle, type SessionLifecycleState,
-} from "./session-status";
+} from "./status";
 
 type SessionInfo = components["schemas"]["Session.Info"];
-const FAKE_PI_BIN = resolve(import.meta.dir, "..", "tools", "parity", "fake-pi-rpc.js");
+const FAKE_PI_BIN = resolve(import.meta.dir, "..", "..", "tools", "parity", "fake-pi-rpc.js");
 
 async function openSse(baseUrl: string) {
   const res = await fetch(`${baseUrl}/api/event`);

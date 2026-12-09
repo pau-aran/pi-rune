@@ -32,6 +32,8 @@ export type CatalogSnapshot = {
   defaultModel: ModelInfo | null;
   agent: AgentInfo;
   commands: CommandInfo[];
+  /** Where each command in `commands` comes from, by name; `/api/command` serves only `commands`. */
+  commandSources: Record<string, PiSlashCommand["source"]>;
   skills: SkillInfo[];
 };
 
@@ -231,6 +233,7 @@ export function buildCatalogSnapshot(raw: PiCatalogRaw): CatalogSnapshot {
     defaultModel,
     agent: mapPiAgent(defaultModel, raw.state.thinkingLevel),
     commands: mapPiCommands(raw.commands),
+    commandSources: Object.fromEntries(raw.commands.map(command => [command.name, command.source])),
     skills: mapPiSkills(raw.commands),
   };
 }
