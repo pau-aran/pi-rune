@@ -30,7 +30,7 @@ type Revert = Schemas["Session.Revert"];
 type RuntimeSession = { type: "draft"; info: SessionInfo } | { type: "saved"; info: SessionInfo; path: string };
 // "starting" includes waiting for a free Pi process; aborting `wait` ends that wait.
 type RunPhase = { type: "starting"; wait: AbortController } | { type: "stopping-start" }
-  | { type: "running"; rpc: PiRpc; path?: string } | { type: "stopping"; rpc: PiRpc; path?: string }
+  | { type: "running" | "stopping"; rpc: PiRpc; path?: string; release: () => void }
   | { type: "finishing"; path?: string };
 type Run = {
   item: InboxUser; session: RuntimeSession; phase: RunPhase; stream: SessionStreamState; inbox: RunInbox;
@@ -92,12 +92,18 @@ export function createBridgeRuntime(
   });
 
   async function acquire(sessionID: string, directory: string, signal?: AbortSignal) {
-    const child = await pool.acquire(piSessionId(sessionID), directory, signal);
-    const model = createdModels.get(sessionID);
-    if (model) {
-      createdModels.delete(sessionID);
-      await applyModelSwitch(child, model);
-      catalog.invalidate(directory);
+    const lease = await pool.checkout(piSessionId(sessionID), directory, signal);
+    const child = lease.rpc;
+    try {
+      const model = createdModels.get(sessionID);
+      if (model) {
+        createdModels.delete(sessionID);
+        await applyModelSwitch(child, model);
+        catalog.invalidate(directory);
+      }
+    } catch (error) {
+      lease.release();
+      throw error;
     }
     if (children.get(sessionID) !== child) {
       children.set(sessionID, child);
@@ -105,7 +111,7 @@ export function createBridgeRuntime(
         if (children.get(sessionID) === child) children.delete(sessionID);
       });
     }
-    return child;
+    return lease;
   }
 
   async function savedSession(summary: PiSessionSummary, parentID?: string): Promise<RuntimeSession> {
@@ -370,18 +376,22 @@ export function createBridgeRuntime(
     const { sessionID, id: inboxID } = item;
     const directory = session.info.location.directory;
     const { type, payload, delivery } = item;
+    let release: (() => void) | undefined;
     events.publish("session.inbox.enqueued", { sessionID, inboxID, item: { type, payload, delivery } }, sessionID, session.info.location);
     try {
       const messages = await sessionMessages(session);
       if (!executionTimes.has(sessionID)) executionTimes.set(sessionID, transcriptExecutionTimes(messages));
       transition(run, { type: "admitted", usage: transcriptUsage(messages) });
       if (run.phase.type !== "starting") return finishPrompt(run, { type: "aborted" });
-      const rpc = await acquire(sessionID, directory, run.phase.wait.signal);
+      const lease = await acquire(sessionID, directory, run.phase.wait.signal);
+      const { rpc } = lease;
+      release = lease.release;
       const { sessionFile: path } = await rpc.ready;
       if (isStopping(run)) return finishPrompt(run, { type: "aborted" });
       if (session.type === "draft" && session.info.title) await rpc.request({ type: "set_session_name", name: session.info.title });
       if (isStopping(run)) return finishPrompt(run, { type: "aborted" });
-      run.phase = { type: "running", rpc, path };
+      run.phase = { type: "running", rpc, path, release };
+      release = undefined;
       void rpc.exited.then(() => {
         if (runs.get(sessionID) === run) void finishPrompt(run, processFailure);
       });
@@ -397,6 +407,8 @@ export function createBridgeRuntime(
     } catch (error) {
       if (!isStopping(run)) console.error(`Pi prompt failed for ${sessionID}:`, error instanceof Error ? error.name : "unknown error");
       await finishPrompt(run, isStopping(run) ? { type: "aborted" } : processFailure);
+    } finally {
+      release?.();
     }
   }
 
@@ -466,6 +478,7 @@ export function createBridgeRuntime(
     if (run.phase.type === "finishing") return;
     const path = "path" in run.phase ? run.phase.path : undefined;
     const rpc = "rpc" in run.phase ? run.phase.rpc : undefined;
+    const release = "release" in run.phase ? run.phase.release : undefined;
     run.phase = { type: "finishing", path };
     run.ended.abort();
     extensionUI.cancelSessionForms(run.item.sessionID);
@@ -479,6 +492,7 @@ export function createBridgeRuntime(
     }
     const outcome = transition(run, input) ?? (input.type === "aborted" ? "interrupted" : input.type === "unavailable" ? "failed" : "succeeded");
     const carried = stepInbox(run, { type: "settled", outcome }, rpc);
+    release?.();
     runs.delete(run.item.sessionID);
     stepLifecycle(run.item.sessionID, { type: "run-finished", outcome, now: Date.now() });
     for (const item of carried) submitPrompt(run.session, item);
@@ -532,7 +546,14 @@ export function createBridgeRuntime(
   async function renameSession(session: RuntimeSession, title: string) {
     const { id, location } = session.info;
     if (session.type === "draft") session.info.title = title;
-    else await (await acquire(id, location.directory)).request({ type: "set_session_name", name: title });
+    else {
+      const { rpc, release } = await acquire(id, location.directory);
+      try {
+        await rpc.request({ type: "set_session_name", name: title });
+      } finally {
+        release();
+      }
+    }
     if (!runs.has(id) || session.type === "draft") events.publish("session.renamed", { sessionID: id, title }, id, location);
   }
 
@@ -677,7 +698,14 @@ export function createBridgeRuntime(
   }
 
   return {
-    events, pool, catalog, extensionUI, catalogPool: { acquire, sessions: pool.sessions },
+    events, pool, catalog, extensionUI,
+    catalogPool: {
+      async acquire(sessionID: string, directory: string) {
+        const { rpc, release } = await acquire(sessionID, directory);
+        return { request: rpc.request.bind(rpc), release };
+      },
+      sessions: pool.sessions,
+    },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
     createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,

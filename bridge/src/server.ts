@@ -5,6 +5,7 @@ import { CatalogStore } from "./catalog/store";
 import { createBridgeRuntime, type BridgeRuntimeOptions } from "./runtime";
 import { createBridgeSpawnOptions, type BridgeEndpointRef } from "./pi/rune-env";
 import { createFormRoutes } from "./routes/form";
+import { createLocationReloadRoute } from "./routes/location-reload";
 import { createPiControlRoutes } from "./routes/pi-control";
 import { createSessionRoutes } from "./routes/session";
 import type { PtySocketData } from "./local/pty";
@@ -65,7 +66,11 @@ export function startBridgeServer(options: {
     { method: "GET", pattern: new URLPattern({ pathname: "/api/event" }), handle: eventStream },
     ...workspace.routes,
     ...mcp.routes,
-    ...createCatalogRoutes({ events, catalog: runtime.catalog, pool: runtime.catalogPool, resolveSessionCwd: runtime.resolveSessionCwd, integrations: mcp.integrations }),
+    createLocationReloadRoute(runtime.catalog, runtime.pool, events),
+    ...createCatalogRoutes({
+      events, catalog: runtime.catalog, pool: runtime.catalogPool, resolveSessionCwd: runtime.resolveSessionCwd,
+      integrations: mcp.integrations, retireWorkers: () => runtime.pool.retireWorkers(),
+    }),
     ...createSessionRoutes(runtime),
     ...createPiControlRoutes(runtime),
     ...createFormRoutes(runtime.extensionUI),

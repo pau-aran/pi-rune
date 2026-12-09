@@ -19,7 +19,7 @@ import { createIntegrationRoutes } from "./integration";
 type Schemas = components["schemas"];
 
 export type CatalogSessionPool = {
-  acquire: (sessionId: string, cwd: string) => Promise<Pick<PiRpc, "request">>;
+  acquire: (sessionId: string, cwd: string) => Promise<Pick<PiRpc, "request"> & { release?: () => void }>;
   sessions: { list: (cwd?: string) => Promise<PiSessionSummary[]> };
 };
 
@@ -31,6 +31,7 @@ export type CatalogRouteOptions = {
   resolveSessionCwd?: (sessionId: string) => string | undefined | Promise<string | undefined>;
   /** Integrations the bridge serves itself (the MCP catalog), listed after Pi's providers. */
   integrations?: () => PiIntegration[];
+  retireWorkers?: () => Promise<void>;
 };
 
 export type CatalogRoute = {
@@ -70,7 +71,7 @@ export function createCatalogRoutes(options: CatalogRouteOptions): CatalogRoute[
   }
 
   return [
-    ...createIntegrationRoutes(catalog, options.events, options.integrations),
+    ...createIntegrationRoutes(catalog, options.events, options.integrations, options.retireWorkers),
     readRoute("/api/provider", (directory, s) => ({ location: { directory }, data: s.providers })),
     readRoute("/api/model", (directory, s) => ({ location: { directory }, data: s.models })),
     readRoute("/api/model/default", (directory, s) => ({ location: { directory }, data: s.defaultModel })),
@@ -99,7 +100,12 @@ export function createCatalogRoutes(options: CatalogRouteOptions): CatalogRoute[
         if (cwd === undefined) return sessionNotFound(sessionID);
 
         try {
-          await applyModelSwitch(await pool.acquire(sessionID, cwd), parsed);
+          const worker = await pool.acquire(sessionID, cwd);
+          try {
+            await applyModelSwitch(worker, parsed);
+          } finally {
+            worker.release?.();
+          }
         } catch (error) {
           if (error instanceof PiRpcCommandError) return invalidRequest(error.detail);
           return serviceUnavailable(error);
