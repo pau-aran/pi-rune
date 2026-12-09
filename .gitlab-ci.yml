@@ -7,9 +7,11 @@
 #
 #   git tag v0.2.0 && git push gitlab v0.2.0
 #
-# The app installs the browser and Office engines from anoma.ly, which serves only its newest
-# revision: `check-engines` fails the pipeline until upstream/dev (which moves the revision with
-# the engine) is merged. See .gitlab/release/*.sh for each step.
+# The app installs the browser and Office engines of the revisions it accepts from this fork's
+# GitHub releases (pau-aran/pi-rune, `browser-engine-r<N>` and `office-engine-r<N>`), pinned by
+# SHA-256: `engines` reads those indexes and hands the build the sources and pins, and fails the
+# pipeline until the engines workflow on GitHub has published this checkout's revisions.
+# See .gitlab/release/*.sh for each step.
 
 workflow:
   rules:
@@ -48,7 +50,7 @@ variables:
 
 .build:
   stage: build
-  needs: [check-engines]
+  needs: [engines]
   timeout: 3h
   cache:
     key: cargo-$CI_JOB_NAME
@@ -57,11 +59,14 @@ variables:
     paths: [out/]
     expire_in: 1 week
 
-check-engines:
+engines:
   stage: check
   script:
     - *tools
-    - bash .gitlab/release/check-engines.sh
+    - bash .gitlab/release/engines.sh engines.env
+  artifacts:
+    reports:
+      dotenv: engines.env
 
 windows-x64:
   extends: .build
