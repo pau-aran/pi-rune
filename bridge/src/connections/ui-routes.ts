@@ -4,6 +4,7 @@ import type { EventBus } from "../events";
 import { requestDirectory } from "../local/git";
 import type { Route } from "../routes/workspace";
 import { CATALOG, connectionFieldHasUrlCredentials, connectionHost, connectionTarget, hasConnectionSecret, validateConfig } from "./catalog";
+import { discoverLocalProfiles, loginConnection } from "./login";
 import { runDriver, type RunContext } from "./runner";
 import {
   connectionFiles, deleteGlobalConnection, expandConfig, globalConnectionFile, GLOBAL_ONLY_KEYS,
@@ -59,7 +60,7 @@ export function createConnectionUiRoutes(
         const origin = origins.get(connection.id)!;
         return connectionView(connection, origin, catalog, checks.get(connection.id)?.get(cwd)?.lastTest);
       }),
-      discovered: { databricksProfiles: [], awsProfiles: [], gcloudProject: undefined },
+      discovered: discoverLocalProfiles(),
     }, { headers: { "cache-control": "no-store" } });
   }
 
@@ -119,7 +120,7 @@ export function createConnectionUiRoutes(
     let result: ConnectionLoginResult;
     try {
       result = operation === "login"
-        ? await (loginHandler ?? defaultConnectionLogin)(connection, context)
+        ? await (loginHandler ?? loginConnection)(connection, context)
         : await runDriver(connection, "test", {}, context);
     } catch {
       result = { ok: false, error: "Could not complete the connection check." };
@@ -147,7 +148,7 @@ export function createConnectionUiRoutes(
         const origin = request.headers.get("origin");
         if (method !== "GET" && origin !== null && origin !== url.origin) return connectionError(403, "Cross-origin connection changes are not allowed.");
         if (path === "/:id/test" || path === "/:id/login") server.timeout(request, 0);
-        return handle(request, pattern.exec(url)?.pathname.groups.id ?? "");
+        return handle(request, decodeSegment(pattern.exec(url)?.pathname.groups.id));
       },
     };
   }
@@ -211,22 +212,8 @@ function includesSecret(text: string, value: unknown): boolean {
   return value !== null && typeof value === "object" && Object.values(value).some((entry) => includesSecret(text, entry));
 }
 
-function defaultConnectionLogin(connection: Connection, context: RunContext): Promise<ConnectionLoginResult> {
-  const expanded = expandConfig(connection.config, context.env);
-  const config = expanded.ok ? expanded.config : connection.config;
-  switch (connection.platform) {
-    case "snowflake":
-      if ((config.authentication_type || "EXTERNAL_BROWSER_AUTHENTICATOR") === "EXTERNAL_BROWSER_AUTHENTICATOR") {
-        return runDriver(connection, "test", {}, context);
-      }
-      return Promise.resolve({ ok: false, message: "Choose external browser authentication for browser sign-in, or test your existing credentials." });
-    case "databricks":
-      if (config.auth_type === "external-browser") return runDriver(connection, "test", {}, context);
-      return Promise.resolve({ ok: false, message: "Run databricks auth login --host <workspace_url> on the bridge host, then select the CLI profile and test again." });
-    case "bigquery": return Promise.resolve({ ok: false, message: "Run gcloud auth application-default login on the bridge host, then test again." });
-    case "s3": return Promise.resolve({ ok: false, message: "Run aws sso login --profile <aws_profile> on the bridge host, then test again." });
-    default: return Promise.resolve({ ok: false, message: "Configure credentials and test this connection; browser sign-in is not supported." });
-  }
+function decodeSegment(raw: string | undefined): string {
+  try { return decodeURIComponent(raw ?? ""); } catch { return raw ?? ""; }
 }
 
 function connectionError(status: number, message: string): Response {
