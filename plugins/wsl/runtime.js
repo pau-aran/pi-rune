@@ -1,13 +1,15 @@
 // WSL's commands and what they print (Desktop's `runtime.ts`, `remote-cli.ts`): `wsl.exe`'s
 // arguments, the scripts run inside a distro, and the parsers for `--list --verbose`,
-// `--list --online` and `opencode --version`.
+// `--list --online` and `--version`.
+// Daisy Bloom: the distro runs the Daisy Bloom bridge instead (bridge/docs/wsl-plan.md): the
+// app's compiled `daisy-bloom-bridge`, uploaded to `~/.daisy-bloom/wsl/<version>/`.
 
 const runtime = {};
 
 // How long a `wsl.exe` command may take: long enough for a cold start, short enough to fail
 // fast on a wedged distro.
 runtime.TIMEOUT = 20;
-// Installs (WSL, a distro, OpenCode).
+// Installs (WSL, a distro, bridge).
 runtime.INSTALL_TIMEOUT = 15 * 60;
 // How long a started server has to answer `/api/info`.
 runtime.HEALTH_TIMEOUT = 30;
@@ -32,33 +34,53 @@ runtime.quote = function quote(value) {
     return "'" + value.replace(/'/g, "'\"'\"'") + "'";
 };
 
-// The managed CLI's path, when installed.
-runtime.DISCOVER_SCRIPT =
-    'cli=""\nif [ -z "$cli" ] && [ -x "$HOME/.opencode/bin/opencode" ]; then cli="$HOME/.opencode/bin/opencode"; fi\nif [ -n "$cli" ]; then printf \'%s\\n\' "$cli"; fi\n';
+runtime.validVersion = function validVersion(version) {
+    return version === "local" || (/^\d/.test(version) && /^[A-Za-z0-9.+-]+$/.test(version));
+};
+
+runtime.binaryPath = function binaryPath(version) {
+    // Daisy Bloom: the bridge, in this app's own WSL folder inside the distro.
+    return `$HOME/.daisy-bloom/wsl/${version}/daisy-bloom-bridge`;
+};
+
+// Daisy Bloom: the versioned bridge's resolved path, when installed.
+runtime.discoverScript = function discoverScript(version) {
+    const path = runtime.binaryPath(version);
+    return `if [ -x "${path}" ]; then printf '%s\\n' "${path}"; fi\n`;
+};
 
 runtime.versionScript = function versionScript(command) {
     return `if [ -x ${command} ]; then ${command} --version 2>/dev/null || true; fi\n`;
 };
 
-function validVersion(version) {
-    return version === "local" || (/^\d/.test(version) && /^[A-Za-z0-9.+-]+$/.test(version));
-}
+runtime.PROBE_SCRIPT =
+    'set -eu\nos=$(uname -s | tr \'[:upper:]\' \'[:lower:]\')\narch=$(uname -m)\ncase "$os" in linux) ;; *) exit 2 ;; esac\ncase "$arch" in x86_64|amd64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) exit 2 ;; esac\ntarget="$os-$arch"\nif [ "$arch" = x64 ]; then target="$target-baseline"; fi\nif [ -f /etc/alpine-release ] || (ldd --version 2>&1 | grep -qi musl); then target="$target-musl"; fi\nprintf \'OPENCODE_REMOTE_TARGET=%s\\n\' "$target"\n';
 
-// The managed CLI installer, which also puts it on the shell's PATH, then a check that what it
-// installed runs.
-runtime.installScript = function installScript(version) {
-    if (!validVersion(version)) {
-        return null;
-    }
+const PLATFORMS = Object.freeze({
+    "linux-x64-baseline": true,
+    "linux-arm64": true,
+    "linux-x64-baseline-musl": true,
+    "linux-arm64-musl": true,
+});
+
+runtime.supported = function supported(target) {
+    return target !== null && Object.prototype.hasOwnProperty.call(PLATFORMS, target);
+};
+
+// Daisy Bloom: the app uploads its gzipped bridge on stdin (`App.SshBridge`), so the distro
+// downloads nothing: Daisy Bloom's releases are private (bridge/docs/wsl-plan.md).
+runtime.installCommand = function installCommand(version) {
     return (
-        "set -eu\ncurl -fsSL https://raw.githubusercontent.com/anomalyco/opencode/v2/install | bash -s -- --version " +
-        runtime.quote(version) +
-        '\n"$HOME/.opencode/bin/opencode" --version >/dev/null\n'
+        'set -eu; umask 077; d="$HOME/.daisy-bloom/wsl/' +
+        version +
+        '"; mkdir -p "$d"; s=$(mktemp "$d/.install-XXXXXX"); trap \'rm -f "$s"\' EXIT; ' +
+        'gzip -dc > "$s"; chmod 755 "$s"; "$s" --version >/dev/null; mv "$s" "$d/daisy-bloom-bridge"'
     );
 };
 
 // The server's script: off the Windows PATH, a password, no file watcher, `serve` on `port`.
-runtime.sidecarScript = function sidecarScript(opencode, password, port, packaged) {
+// Daisy Bloom: omit `--log-level`, which `daisy-bloom-bridge serve` does not accept.
+runtime.sidecarScript = function sidecarScript(bridge, password, port) {
     return [
         "set -euo pipefail",
         'cd "$HOME" || cd /',
@@ -69,7 +91,7 @@ runtime.sidecarScript = function sidecarScript(opencode, password, port, package
         "export OPENCODE_CLIENT=desktop",
         `export OPENCODE_SERVER_PASSWORD=${runtime.quote(password)}`,
         'export XDG_STATE_HOME="$HOME/.local/state"',
-        `exec ${runtime.quote(opencode)} --log-level ${packaged ? "warn" : "info"} serve --hostname 0.0.0.0 --port ${port}`,
+        `exec ${runtime.quote(bridge)} serve --hostname 0.0.0.0 --port ${port}`,
     ].join("\n");
 };
 
