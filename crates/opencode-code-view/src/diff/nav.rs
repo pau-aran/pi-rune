@@ -37,14 +37,15 @@ impl RowKey {
 
     pub(crate) fn fmt_into(self, buf: &mut [u8; 32]) -> &str {
         let mut cursor: &mut [u8] = buf;
-        let _ = match self {
+        match self {
             Self::File(f) => write!(cursor, "df{f}"),
             Self::Note(f) => write!(cursor, "df{f}.note"),
             Self::Gap(f, gap) => write!(cursor, "df{f}.g{gap}"),
             Self::Ctx(f, old) => write!(cursor, "df{f}.c{old}"),
             Self::Old(f, old) => write!(cursor, "df{f}.o{old}"),
             Self::New(f, new) => write!(cursor, "df{f}.n{new}"),
-        };
+        }
+        .expect("diff row key fits in 32 bytes");
         let written = 32 - cursor.len();
         std::str::from_utf8(&buf[..written]).unwrap_or("")
     }
