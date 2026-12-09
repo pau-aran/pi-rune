@@ -143,4 +143,19 @@ describe("runtime slash commands", () => {
       await runtime.close();
     }
   }, 20_000);
+
+  test.skipIf(process.platform === "win32")("an extension command that throws shows an error toast in its project", async () => {
+    const { directory, runtime, waitFor } = await fakePiRuntime(root, "extension-error");
+    try {
+      const info = await runtime.createSession(directory);
+      const session = (await runtime.findSession(info.id))!;
+      runtime.submitCommand(session, { id: "msg_boom", sessionID: info.id, time: { created: Date.now() }, type: "user", payload: { text: "/ext-boom" }, delivery: "steer" }, "extension");
+      expect(await waitFor(event => event.type === "tui.toast.show")).toEqual({
+        type: "tui.toast.show", data: { message: "Pi extension boom.ts failed in command:ext-boom: boom", variant: "error" }, location: { directory },
+      });
+      await waitFor(event => event.type === "session.execution.succeeded");
+    } finally {
+      await runtime.close();
+    }
+  }, 20_000);
 });

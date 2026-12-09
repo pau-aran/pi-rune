@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { EventBus } from "../events";
 import type { PiRpcEvent } from "../pi/index";
-import { createExtensionEvents, piExtensionEvent } from "./extension-events";
+import { createExtensionEvents, extensionErrorToast, piExtensionEvent } from "./extension-events";
 
 test("A recorded Pi extension turn forwards its widgets, title and custom message as pi.* events", async () => {
   const text = await Bun.file(new URL("./fixtures/pi-extension-turn.jsonl", import.meta.url)).text();
@@ -110,4 +110,23 @@ test("Custom messages are forwarded live but not replayed", async () => {
   });
   extensions.forward("ses_a", widget("w", ["kept"]));
   expect((await connect(events, 2)).map(event => event.type)).toEqual(["server.connected", "pi.widget"]);
+});
+
+test("An extension's editor text replaces the composer's as pi.editor.set, and is not replayed", async () => {
+  const event: PiRpcEvent = { type: "extension_ui_request", id: "e1", method: "set_editor_text", text: "/review src/\nwith care" };
+  expect(piExtensionEvent("ses_x", event)).toEqual({ type: "pi.editor.set", data: { sessionID: "ses_x", text: "/review src/\nwith care" } });
+
+  const events = new EventBus();
+  const published: unknown[] = [];
+  events.publishExtension = (type, data) => void published.push({ type, data });
+  const extensions = createExtensionEvents(events);
+  extensions.bind("ses_x", {});
+  extensions.forward("ses_x", event);
+  expect(published).toEqual([{ type: "pi.editor.set", data: { sessionID: "ses_x", text: "/review src/\nwith care" } }]);
+  expect(await connect(events, 1)).toEqual([{ type: "server.connected", data: {} }]);
+});
+
+test("An extension error becomes an error toast naming the extension and the event it handled", () => {
+  expect(extensionErrorToast({ type: "extension_error", extensionPath: "/home/u/.pi/agent/extensions/worktrees.ts", event: "command:worktrees", error: "git is missing" }))
+    .toEqual({ message: "Pi extension worktrees.ts failed in command:worktrees: git is missing", variant: "error" });
 });

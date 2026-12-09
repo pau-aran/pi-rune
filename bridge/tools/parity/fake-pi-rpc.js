@@ -329,6 +329,7 @@ rl.on("line", (line) => {
     case "prompt":
       // As Pi's `prompt`: an extension command runs at once, even mid-run; anything else queues while streaming.
       if (cmd.message.startsWith("/ext")) {
+        if (cmd.message.startsWith("/ext-boom")) emit({ type: "extension_error", extensionPath: "/ext/boom.ts", event: "command:ext-boom", error: "boom" });
         ok({ disposition: "handled" });
         break;
       }

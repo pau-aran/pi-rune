@@ -14,7 +14,7 @@ import {
   DEFAULT_SETTLED_STATUSES, initialSessionLifecycle, projectSessionStatus, stepSessionLifecycle,
   type SessionLifecycleEvent, type SessionLifecycleState, type SessionRunOutcome, type SessionStatusName, type SessionStatusSnapshot,
 } from "./session-status";
-import { createExtensionEvents } from "./translate/extension-events";
+import { createExtensionEvents, extensionErrorToast } from "./translate/extension-events";
 import { createExtensionUI, type Approval } from "./translate/extension-ui";
 import {
   activePiBranch, openCodeEntryId, openCodeMessageId, openCodeSessionId, openCodeSessionInfo, openCodeUsage, piSessionId, piSessionModel, transcriptExecutionTimes,
@@ -283,7 +283,8 @@ export function createBridgeRuntime(
     // packages/app/src/composer/submit.ts compares the pick against the saved session model.
     // Pi restores these settings from the active branch, not from its global default.
     const model = piSessionModel(entries) ?? session.info.model;
-    const tail = messages.at(-1);
+    // An extension's message after the run's end does not change how the run ended.
+    const tail = messages.findLast(message => message.type !== "system");
     const run = runs.get(session.info.id);
     const viewed = meta.getViewedAt(session.info.id);
     const withTimes = withExecutionTimes(session.info, messages);
@@ -432,9 +433,14 @@ export function createBridgeRuntime(
   function onPiEvent(sessionID: string, event: PiRpcEvent, rpc: PiRpc) {
     const run = runs.get(sessionID);
     extensionEvents.bind(sessionID, rpc);
+    const cwd = known.get(sessionID)?.cwd;
+    const location = run?.session.info.location ?? drafts.get(sessionID)?.location ?? (cwd ? { directory: cwd } : undefined);
+    if (event.type === "extension_error") {
+      // packages/tui/src/app.tsx: the official toast event is scoped by directory.
+      events.publish("tui.toast.show", extensionErrorToast(event), undefined, location);
+      return;
+    }
     if (event.type === "extension_ui_request") {
-      const cwd = known.get(sessionID)?.cwd;
-      const location = run?.session.info.location ?? drafts.get(sessionID)?.location ?? (cwd ? { directory: cwd } : undefined);
       extensionUI.onExtensionUIRequest(sessionID, rpc, event, location);
       if (run && (isStopping(run) || run.phase.type === "finishing")) extensionUI.cancelSessionForms(sessionID);
       return;

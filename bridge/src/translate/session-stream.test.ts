@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { JsonAgentSessionEvent, SessionMessageEntry } from "@earendil-works/pi-coding-agent";
+import type { CustomMessageEntry, JsonAgentSessionEvent, SessionMessageEntry } from "@earendil-works/pi-coding-agent";
 import { openCodeUsage, toOpenCodeMessages } from "./session/history";
 import { stepSessionStream, type TranslatedSessionEvent } from "./session/stream";
 
@@ -73,4 +73,20 @@ test("Pi abort closes the open reasoning with its received text and never report
     text: "I'm planning to produce 1000 imaginary flower names by hand, without tools. I'll build them from combinations of word lists, aiming for 40 first parts and 25 second parts, and write them out in blocks of 50 so the count stays accurate.\n\n",
   });
   expect(events.at(-1)).toEqual({ type: "session.execution.interrupted", data: { sessionID: "ses_fixture", reason: "user" } });
+});
+
+test("A displayed extension message survives a transcript reload as a system notice; a hidden one does not", () => {
+  const at = (ms: number) => new Date(ms).toISOString();
+  const custom = (id: string, display: boolean, content: CustomMessageEntry["content"]): CustomMessageEntry =>
+    ({ type: "custom_message", id, parentId: null, timestamp: at(2_000), customType: "report", content, display });
+  const messages = toOpenCodeMessages([
+    custom("c1", true, "## Report\nall good"),
+    custom("c2", false, "context only for the model"),
+    custom("c3", true, [{ type: "text", text: "first" }, { type: "image", data: "AA==", mimeType: "image/png" }, { type: "text", text: "second" }]),
+    custom("c4", true, "   "),
+  ], () => undefined);
+  expect(messages).toEqual([
+    { type: "system", id: expect.stringMatching(/^msg_.*c1$/), time: { created: 2_000 }, text: "## Report\nall good", metadata: { piCustomType: "report" } },
+    { type: "system", id: expect.stringMatching(/^msg_.*c3$/), time: { created: 2_000 }, text: "first\nsecond", metadata: { piCustomType: "report" } },
+  ]);
 });

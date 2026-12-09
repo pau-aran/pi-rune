@@ -165,6 +165,11 @@ export function toOpenCodeMessages(entries: readonly SessionEntry[], alias: (ent
     if (entry.type === "compaction") {
       messages.push({ type: "compaction", id, time: { created }, status: "completed", reason: "auto", summary: entry.summary });
     }
+    // An extension's `pi.sendMessage({ display: true })` output; Pi's TUI shows it in the transcript.
+    if (entry.type === "custom_message" && entry.display) {
+      const text = piContentText(entry.content);
+      if (text.trim()) messages.push({ type: "system", id, time: { created }, text, metadata: { piCustomType: entry.customType } });
+    }
     if (entry.type !== "message") continue;
     const message = entry.message;
     switch (message.role) {
