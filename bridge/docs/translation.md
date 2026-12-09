@@ -21,6 +21,16 @@ Pi 1.7 JSONL and RPC are the source of truth for history and execution. Daisy Bl
 | `model_change`, `thinking_level_change`, `usage`, `context_edit`, `branch_summary`, `custom`, `label` entries | No standalone transcript items. Assistant model and usage are read from the recorded message. Context edits and branch summaries are Pi's model context, not rewrites of what Daisy Bloom shows. |
 | No Pi idle message | Synthesized from the final assistant stop reason on reload. `aborted` maps to interrupted; `error` maps to failed. A tool-only step does not end the run. |
 
+## Revert
+
+Daisy Bloom's Undo and Revert to here call `interrupt`, `wait`, then `revert/stage`, as official does (`packages/core/src/session/revert.ts`).
+
+- `POST /revert/stage` stages the boundary at `messageID` and emits `session.revert.staged`. Session detail and list then carry `revert: {messageID}`, and Daisy Bloom hides that message and everything after it. The bridge keeps the staged boundary in memory, so a bridge restart clears it and the messages show again.
+- `DELETE /revert` clears it and emits `session.revert.cleared`.
+- `POST /revert/commit`, and a prompt or command sent while a revert is staged, commit it and emit `session.revert.committed` with `to`. Official deletes the messages from the boundary on. Pi's session is a tree, so the bridge closes the session's Pi process and appends a `custom` entry (`customType: "daisy-bloom.revert"`) whose parent is the boundary's parent. That entry becomes Pi's leaf, and the dropped turns stay on an older branch that Pi's `/tree` can still reach.
+- Each of the three answers `409` while the session has a run.
+- Pi keeps no file snapshots, so `files` is ignored. A revert never restores files, and `revert` has no `snapshot` or `files`.
+
 ## Stream
 
 `POST /prompt` acknowledges the inbox item before starting Pi. Inline image `files` (`data:image/…;base64,` URIs) go to Pi's `prompt` as `images`; any other file, agent or skill attachment is refused with `501`. Text may be empty when an image is attached. The bridge emits `session.inbox.enqueued`, `session.execution.started`, `session.instructions.updated` (empty delta; Pi manages its own instructions), then `session.inbox.delivered` when Pi starts the user message. As in the official reducer, text and reasoning ordinals count separately, even when both use the same ordinal in one assistant. The bridge does not fabricate OpenCode snapshots or tool jobs.

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rename as renameFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename as renameFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { FileEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { CustomEntry, FileEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { CatalogStore } from "./catalog/store";
 import { EventBus } from "./events";
 import type { components } from "./opencode-api";
@@ -16,7 +16,7 @@ import {
 import { createExtensionEvents } from "./translate/extension-events";
 import { createExtensionUI, type Approval } from "./translate/extension-ui";
 import {
-  activePiBranch, openCodeMessageId, openCodeSessionId, openCodeSessionInfo, openCodeUsage, piSessionId, piSessionModel, transcriptExecutionTimes,
+  activePiBranch, openCodeEntryId, openCodeMessageId, openCodeSessionId, openCodeSessionInfo, openCodeUsage, piSessionId, piSessionModel, transcriptExecutionTimes,
   streamedMessageKey, toOpenCodeMessages, transcriptUsage,
 } from "./translate/session/history";
 import { buildPiSessionImport } from "./translate/session/import";
@@ -26,6 +26,7 @@ type Schemas = components["schemas"];
 type SessionInfo = Schemas["Session.Info"];
 type InboxUser = Schemas["Session.Inbox.User"];
 type Message = Schemas["Session.Message.Info"];
+type Revert = Schemas["Session.Revert"];
 type RuntimeSession = { type: "draft"; info: SessionInfo } | { type: "saved"; info: SessionInfo; path: string };
 // "starting" includes waiting for a free Pi process; aborting `wait` ends that wait.
 type RunPhase = { type: "starting"; wait: AbortController } | { type: "stopping-start" }
@@ -69,6 +70,8 @@ export function createBridgeRuntime(
   const meta = new SessionMetadataStore(options.stateDirectory);
   const lifecycles = new Map<string, SessionLifecycleState>();
   const lifecycleListeners = new Set<(sessionID: string, state: SessionLifecycleState) => void>();
+  // Each session's staged revert boundary (a message ID) until it is cleared or committed.
+  const reverts = new Map<string, string>();
 
   function stepLifecycle(sessionID: string, event: SessionLifecycleEvent): SessionLifecycleState {
     const prev = lifecycles.get(sessionID) ?? { type: "idle" };
@@ -240,9 +243,11 @@ export function createBridgeRuntime(
     const run = runs.get(session.info.id);
     const viewed = meta.getViewedAt(session.info.id);
     const withTimes = withExecutionTimes(session.info, messages);
+    const revert = reverts.get(session.info.id);
     return {
       ...withTimes,
       ...(model ? { model } : {}),
+      ...(revert ? { revert: { messageID: revert } } : {}),
       time: { ...withTimes.time, ...(viewed !== undefined ? { viewed } : {}) },
       ...transcriptUsage(messages),
       ...(tail?.type === "idle" && !run ? { outcome: tail.outcome } : {}),
@@ -510,9 +515,54 @@ export function createBridgeRuntime(
     known.delete(id);
     meta.delete(id);
     lifecycles.delete(id);
+    reverts.delete(id);
     extensionEvents.drop(id);
     executionTimes.delete(id);
     events.publish("session.deleted", { sessionID: id }, id, location);
+  }
+
+  /**
+   * Stages a revert at `messageID` (packages/core/src/session/revert.ts `stage`); undefined when the
+   * session has no such message. Pi keeps no file snapshots, so only the transcript boundary is staged.
+   */
+  async function stageRevert(session: RuntimeSession, messageID: string): Promise<Revert | undefined> {
+    const { id, location } = session.info;
+    if (!(await sessionMessages(session)).some(message => message.id === messageID)) return;
+    const revert = { messageID };
+    reverts.set(id, messageID);
+    events.publish("session.revert.staged", { sessionID: id, revert }, id, location);
+    return revert;
+  }
+
+  function clearRevert(session: RuntimeSession) {
+    const { id, location } = session.info;
+    if (!reverts.delete(id)) return;
+    events.publish("session.revert.cleared", { sessionID: id }, id, location);
+  }
+
+  /**
+   * Commits the staged revert. Official deletes the messages from the boundary on
+   * (packages/core/src/session/projector.ts); Pi's session is a tree, so a `custom` entry under the
+   * boundary's parent moves Pi's leaf back and the dropped turns stay on an old branch.
+   */
+  async function commitRevert(session: RuntimeSession) {
+    const { id, location } = session.info;
+    const to = reverts.get(id);
+    if (!to) return;
+    if (session.type === "saved") {
+      const ids = await readMessageAliases(session.path);
+      const boundary = (await readPiEntries(session.path)).find(entry => openCodeEntryId(entry, e => ids.get(e.id)) === to);
+      if (!boundary) throw new Error(`Pi revert boundary not found: ${to}`);
+      // Pi holds its leaf in memory and appends under it, so its process goes before the leaf moves.
+      await children.get(id)?.close();
+      const entry: CustomEntry = {
+        type: "custom", customType: "daisy-bloom.revert", data: { to },
+        id: randomBytes(8).toString("hex"), parentId: boundary.parentId, timestamp: new Date().toISOString(),
+      };
+      await appendFile(session.path, `${JSON.stringify(entry)}\n`);
+    }
+    reverts.delete(id);
+    events.publish("session.revert.committed", { sessionID: id, to }, id, location);
   }
 
   function markSessionViewed(session: RuntimeSession, idle: number): number {
@@ -597,6 +647,7 @@ export function createBridgeRuntime(
     events, pool, catalog, extensionUI, catalogPool: { acquire, sessions: pool.sessions },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
     createSession, importSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
+    stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
     sessionIsActive: (id: string) => runs.has(id),
     pendingInbox: (id: string): InboxUser[] => runs.get(id)?.inbox.map(input => input.item) ?? [],
