@@ -15,12 +15,12 @@ packages="$api/packages/generic/daisy-bloom/$version"
 auth=(--header "JOB-TOKEN: $CI_JOB_TOKEN")
 
 stem=Daisy-Bloom-$version-windows-x64
-artifacts=("$stem-setup.exe" "$stem.zip" "$stem.tar.zst")
+artifacts=("$stem-setup.exe" "$stem.tar.zst")
 sha256sum -- "${artifacts[@]}" > SHA256SUMS
 links='[]'
 for file in "${artifacts[@]}" SHA256SUMS; do
   curl -fsS --retry 3 "${auth[@]}" --upload-file "$file" "$packages/$file" > /dev/null
-  links=$(jq --arg name "$file" --arg url "$packages/$file" '. + [{name: $name, url: $url, link_type: (if ($name | test("\\.(exe|zip|tar\\.zst)$")) then "package" else "other" end)}]' <<< "$links")
+  links=$(jq --arg name "$file" --arg url "$packages/$file" '. + [{name: $name, url: $url, link_type: (if ($name | test("\\.(exe|tar\\.zst)$")) then "package" else "other" end)}]' <<< "$links")
   echo "uploaded $file"
 done
 
@@ -30,6 +30,6 @@ if curl -fsS "${auth[@]}" "$api/releases/$tag" > /dev/null 2>&1; then
   exit 0
 fi
 jq -n --arg tag "$tag" --arg name "Daisy Bloom $tag" --argjson links "$links" \
-  '{tag_name: $tag, name: $name, description: "Daisy Bloom \($tag) for Windows x64. Run setup to install, or extract the ZIP to run in place; SHA256SUMS lists every file'"'"'s hash.", assets: {links: $links}}' |
+  '{tag_name: $tag, name: $name, description: "Daisy Bloom \($tag) for Windows x64. Run setup to install, or extract the .tar.zst to run in place; SHA256SUMS lists every file'"'"'s hash.", assets: {links: $links}}' |
   curl -fsS --retry 3 "${auth[@]}" --header "Content-Type: application/json" --data @- "$api/releases" > /dev/null
 echo "Created release $tag."

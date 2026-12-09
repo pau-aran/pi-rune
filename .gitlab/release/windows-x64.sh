@@ -3,7 +3,6 @@
 #
 #   Daisy-Bloom-<version>-windows-x64.tar.zst     the install folder (daisy-bloom.exe, the bridge,
 #                                                 the toasts' icon, the licences)
-#   Daisy-Bloom-<version>-windows-x64.zip         the same folder, to run in place
 #   Daisy-Bloom-<version>-windows-x64-setup.exe   the setup, with the .tar.zst embedded
 #
 # GitLab has Linux runners only, so this does what apps/installer/scripts/package.ps1 does on
@@ -107,7 +106,6 @@ cp LICENSE THIRD_PARTY_NOTICES.md "$stage/"
 
 stem=$out/Daisy-Bloom-$version-windows-x64
 (cd "$stage" && tar --format=pax -cf - -- * | zstd -19 -T0 -q -o "$stem.tar.zst")
-(cd "$stage" && zip -qr "$stem.zip" -- *)
 OPENCODE_RUNE_SETUP_PAYLOAD=$stem.tar.zst cargo build --locked --profile release-quick -p opencode-rune-setup --target "$triple"
 cp "target/$triple/release-quick/opencode-rune-setup.exe" "$stem-setup.exe"
 ls -l "$out"

@@ -34,7 +34,7 @@ variables:
 
 .tools: &tools
   - apt-get update -qq
-  - apt-get install -y -qq --no-install-recommends ca-certificates curl git jq unzip zip zstd xz-utils python3 build-essential >/dev/null
+  - apt-get install -y -qq --no-install-recommends ca-certificates curl git jq unzip zstd xz-utils python3 build-essential >/dev/null
 
 .version: &version
   - export OPENCODE_RUNE_VERSION=${CI_COMMIT_TAG#v}
