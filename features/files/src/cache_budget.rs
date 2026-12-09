@@ -51,6 +51,64 @@ impl FilesPane {
         self.doc_seq
     }
 
+    /// Approximate `(docs, images, paths)` heap bytes across all open file sessions, deduplicating
+    /// shared `known_files` / `known_dirs` `Arc` sets and shared `PathIndex` bindings.
+    pub fn estimated_bytes(&self) -> (usize, usize, usize) {
+        let mut docs = 0usize;
+        let mut images = 0usize;
+        let mut paths = 0usize;
+        let mut seen_packed: HashSet<usize> = HashSet::new();
+        let mut seen_sets: HashSet<usize> = HashSet::new();
+        let mut seen_dirs: HashSet<usize> = HashSet::new();
+        let mut count_packed = |set: &std::sync::Arc<crate::path_index::PackedPaths>| -> usize {
+            if !seen_packed.insert(std::sync::Arc::as_ptr(set) as usize) {
+                return 0;
+            }
+            set.estimated_bytes()
+        };
+        let mut count_set = |set: &std::sync::Arc<std::collections::BTreeSet<String>>| -> usize {
+            if !seen_sets.insert(std::sync::Arc::as_ptr(set) as usize) {
+                return 0;
+            }
+            set.iter().fold(0usize, |a, s| {
+                a.saturating_add(std::mem::size_of::<String>()).saturating_add(s.capacity())
+            })
+        };
+        for ws in self.sessions.values() {
+            for (k, doc) in &ws.docs {
+                docs = docs.saturating_add(k.capacity()).saturating_add(doc.resident_bytes());
+            }
+            for (k, table) in &ws.tables {
+                docs = docs.saturating_add(k.capacity()).saturating_add(table.estimated_bytes());
+            }
+            for (k, page) in &ws.html {
+                docs = docs.saturating_add(k.capacity()).saturating_add(page.estimated_bytes());
+            }
+            for (k, img) in &ws.images {
+                images = images.saturating_add(k.capacity()).saturating_add(img.decoded_bytes());
+            }
+            paths = paths
+                .saturating_add(count_packed(&ws.known_files))
+                .saturating_add(count_set(&ws.known_dirs));
+            match &ws.dir_binding {
+                crate::path_index::DirBinding::Unbound(lp) => {
+                    paths = paths.saturating_add(lp.estimated_bytes_with(&mut count_packed));
+                }
+                crate::path_index::DirBinding::Shared(shared) => {
+                    if seen_dirs.insert(std::rc::Rc::as_ptr(shared) as usize)
+                        && let Ok(dir) = shared.try_borrow()
+                    {
+                        paths = paths
+                            .saturating_add(count_packed(&dir.known_files))
+                            .saturating_add(count_set(&dir.known_dirs))
+                            .saturating_add(dir.paths.estimated_bytes_with(&mut count_packed));
+                    }
+                }
+            }
+        }
+        (docs, images, paths)
+    }
+
     /// Whether any session holds a file tab/cache requiring `visible_file_tabs()` tracking.
     pub(crate) fn has_tracked_files(&self) -> bool {
         !self.shown_visible.is_empty()

@@ -236,8 +236,8 @@ pub fn action(s: &App, p: &Pal, session: &str, call: &session_view::tools::Call)
         .map(std::borrow::Cow::Borrowed)
         .or_else(|| call.payload.input()["file"].as_str().map(|f| std::borrow::Cow::Owned(f.to_owned())))?;
     let path = relative(&raw, directory)?;
-    let offset = sum.input.offset.and_then(|n| u64::try_from(n).ok()).map(|n| u32::try_from(n.max(1)).unwrap_or(u32::MAX));
-    let limit = sum.input.limit.and_then(|n| u64::try_from(n).ok());
+    let offset = sum.input.offset().and_then(|n| u64::try_from(n).ok()).map(|n| u32::try_from(n.max(1)).unwrap_or(u32::MAX));
+    let limit = sum.input.limit().and_then(|n| u64::try_from(n).ok());
     let lines = offset.map(|a| (a, limit.map_or(a, |n| a.saturating_add(u32::try_from(n.max(1)).unwrap_or(u32::MAX) - 1))));
     let t = Target::File { path, lines };
     let step = id.to_owned();
@@ -259,12 +259,12 @@ pub fn action(s: &App, p: &Pal, session: &str, call: &session_view::tools::Call)
         // reveals it, not only its own.
         .group_opacity(if session_view::style::hover_none() { 1.0 } else { 0.0 }, 1.0)
         .child(rune::icon(&rune_theme_opencode::icons::SIDEBAR, 14.0).color(ink))
-        .on_press_tx({
+        .on_press({
             let (step, t) = (step.clone(), t.clone());
             move |s: &mut App, tx: &mut Tx| s.open_tool_step(&step, t.clone(), tx)
         })
         // Each click of a double-click presses too: the second shut what the first opened.
-        .on_double_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_double_press(move |s: &mut App, tx: &mut Tx| {
             if !s.tool_step_showing(&step) {
                 s.open_tool_step(&step, t.clone(), tx);
             }

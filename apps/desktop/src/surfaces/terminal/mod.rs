@@ -18,8 +18,6 @@ use crate::jobs::Apply;
 use crate::panels::{DockPlacement, SessionPane};
 use crate::{App, Source};
 
-rune_register::register!(crate::knobs::GROUP_LIST: rune_knobs::Group = [TERMINAL_GROUP]);
-
 fn to_session_pane(pane: PaneTarget) -> SessionPane {
     match pane {
         PaneTarget::Side => SessionPane::Side,
@@ -134,7 +132,7 @@ impl TerminalSurfaceHost for App {
     }
 
     fn terminal_theme(&self, dark: bool) -> TerminalTheme {
-        theme_from_pal(crate::palette::pal(dark))
+        theme_from_pal(&crate::palette::pal(dark))
     }
 
     fn terminal_option_meta(&self) -> bool {
@@ -461,7 +459,7 @@ impl Feature<App> for TerminalSurfaceFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new(paste::PASTE_OVERLAY_ID)
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     paste::dialog(s, p, cx)
                 })
                 .above(crate::session_menu::RENAME_OVERLAY_ID)
@@ -470,7 +468,7 @@ impl Feature<App> for TerminalSurfaceFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new(opencode_feature_terminal_surface::osc8::OSC8_OVERLAY_ID)
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     opencode_feature_terminal_surface::osc8::dialog(s, p, cx)
                 })
                 .above(paste::PASTE_OVERLAY_ID)

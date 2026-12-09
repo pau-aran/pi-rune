@@ -59,7 +59,7 @@ pub fn script_output_text(c: &Call) -> String {
 
 /// Whether a flat `execute` block under `full_codemode` renders rows below its title line.
 pub(super) fn shows_flat_body(c: &Call, after_changes: bool) -> bool {
-    let any_calls = c.summary().execute.as_deref().is_some_and(|e| e.has_any_tool_str);
+    let any_calls = c.summary().execute().is_some_and(|e| e.has_any_tool_str);
     let has_err = has_error(c);
     let has_out = !has_err && !after_changes && !script_output_cow(c).is_empty();
     any_calls || has_err || has_out
@@ -70,7 +70,7 @@ pub(super) fn shows_flat_body(c: &Call, after_changes: bool) -> bool {
 /// title locked open over flush-left calls in the UI sans face, with `Output` moving after the
 /// script's file changes when `after_changes` is true.
 pub fn execute<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, after_changes: bool) -> El {
-    let any_calls = c.summary().execute.as_deref().is_some_and(|e| e.has_any_tool_str);
+    let any_calls = c.summary().execute().is_some_and(|e| e.has_any_tool_str);
     let error = error(c);
     let out = if error.is_some() || after_changes { std::borrow::Cow::Borrowed("") } else { script_output_cow(c) };
     let output_here = !out.is_empty();
@@ -113,11 +113,16 @@ pub fn execute<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, after_changes
 
 struct FlatCall {
     tool: Box<str>,
+    args_summary: Option<Box<str>>,
+    /// Verbatim UTF-8 byte range inside `ToolPayload::raw_metadata()` for a non-empty JSON input
+    /// object, avoiding duplicating raw input JSON slices onto the heap inside `FLAT_CALLS_CACHE`.
+    raw_input_range: Option<(u32, u32)>,
     running: bool,
     failed: bool,
-    raw_input: Option<Box<str>>,
-    args_summary: Option<Box<str>>,
 }
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<FlatCall>() <= 48);
 
 #[derive(Default)]
 struct FlatCallsPlan {
@@ -125,6 +130,28 @@ struct FlatCallsPlan {
     hidden: usize,
     last_error: Option<usize>,
     visible: Box<[FlatCall]>,
+}
+
+impl FlatCallsPlan {
+    fn retained_bytes(&self) -> usize {
+        self.visible.iter().fold(std::mem::size_of::<Self>(), |acc, fc| {
+            acc.saturating_add(std::mem::size_of::<FlatCall>())
+                .saturating_add(fc.tool.len())
+                .saturating_add(fc.args_summary.as_deref().map_or(0, str::len))
+        })
+    }
+}
+
+/// Returns `(start, end)` byte offsets of borrowed subslice `sub` inside `base`, verified safely
+/// without `unsafe` via pointer distance and UTF-8 boundary slicing.
+fn subslice_range(base: &str, sub: &str) -> Option<(u32, u32)> {
+    let start = (sub.as_ptr() as usize).checked_sub(base.as_ptr() as usize)?;
+    let end = start.checked_add(sub.len())?;
+    let slice = base.get(start..end)?;
+    if !std::ptr::eq(slice.as_ptr(), sub.as_ptr()) {
+        return None;
+    }
+    Some((u32::try_from(start).ok()?, u32::try_from(end).ok()?))
 }
 
 fn build_flat_calls_plan(raw_meta: &str, limit: usize) -> FlatCallsPlan {
@@ -169,10 +196,12 @@ fn build_flat_calls_plan(raw_meta: &str, limit: usize) -> FlatCallsPlan {
             let has_entries = input.as_object().is_some_and(|e| !e.is_empty());
             FlatCall {
                 tool: tool.into_boxed_str(),
+                args_summary: call_args_summary(&input).map(String::into_boxed_str),
+                raw_input_range: has_entries
+                    .then(|| raw_in.and_then(|rv| subslice_range(raw_meta, rv.get())))
+                    .flatten(),
                 running: status.as_deref() == Some("running"),
                 failed: status.as_deref() == Some("error"),
-                raw_input: has_entries.then(|| raw_in.map(|rv| Box::<str>::from(rv.get()))).flatten(),
-                args_summary: call_args_summary(&input).map(String::into_boxed_str),
             }
         })
         .collect::<Vec<_>>()
@@ -180,17 +209,47 @@ fn build_flat_calls_plan(raw_meta: &str, limit: usize) -> FlatCallsPlan {
     FlatCallsPlan { total, hidden, last_error, visible }
 }
 
+const FLAT_CALLS_CAP: usize = 8;
+const FLAT_CALLS_MAX_BYTES: usize = 2 << 20;
+type PlanKey = (Box<str>, u64, usize);
+
+thread_local! {
+    static FLAT_CALLS_CACHE: RefCell<Vec<(PlanKey, usize, Rc<FlatCallsPlan>)>> = const { RefCell::new(Vec::new()) };
+    static FLAT_CALLS_REST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn rest_flat_calls_cache() {
+    FLAT_CALLS_CACHE.with(|cell| {
+        let Ok(mut cache) = cell.try_borrow_mut() else { return };
+        cache.clear();
+        cache.shrink_to_fit();
+    });
+}
+
+pub(super) fn flat_calls_cache_bytes() -> usize {
+    FLAT_CALLS_CACHE.with(|cell| {
+        cell.try_borrow().map_or(0, |v| {
+            v.capacity()
+                .saturating_mul(std::mem::size_of::<(PlanKey, usize, Rc<FlatCallsPlan>)>())
+                .saturating_add(v.iter().fold(0usize, |a, (_, b, _)| a.saturating_add(*b)))
+        })
+    })
+}
+
 fn flat_calls_plan(id: &str, payload: &ToolPayload, limit: usize) -> Rc<FlatCallsPlan> {
-    type PlanKey = (Box<str>, u64, usize);
-    thread_local! {
-        static CACHE: RefCell<Vec<(PlanKey, Rc<FlatCallsPlan>)>> = const { RefCell::new(Vec::new()) };
-    }
     let hash = payload.summary().metadata_hash;
-    super::fifo_cache(
-        &CACHE,
-        8,
+    super::byte_lru_cache(
+        &FLAT_CALLS_CACHE,
+        &FLAT_CALLS_REST,
+        rest_flat_calls_cache,
+        FLAT_CALLS_CAP,
+        FLAT_CALLS_MAX_BYTES,
         |(cid, h, lim)| *h == hash && *lim == limit && cid.as_ref() == id,
-        || ((id.into(), hash, limit), Rc::new(build_flat_calls_plan(payload.raw_metadata(), limit))),
+        || {
+            let plan = build_flat_calls_plan(payload.raw_metadata(), limit);
+            let bytes = id.len().saturating_add(plan.retained_bytes());
+            ((id.into(), hash, limit), bytes, Rc::new(plan))
+        },
     )
 }
 
@@ -226,7 +285,7 @@ fn more_button<S: TimelineHost>(p: &Pal, id: &str, press: usize, hidden: usize) 
         .focus_default(p)
         .hover_group_focus()
         .hover_motion(INSTANT, INSTANT)
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        .on_press(move |s: &mut S, tx: &mut Tx| {
             reveal(s, tx);
             if last {
                 tx.focus(list.clone(), tx.focus_visible());
@@ -240,8 +299,7 @@ pub fn error(c: &Call) -> Option<String> {
     has_error(c).then(|| {
         let raw = c
             .summary()
-            .error
-            .as_deref()
+            .error()
             .filter(|e| !e.is_empty() && *c.status == ToolStatus::Error)
             .unwrap_or(output(c));
         let text = strip_ansi(raw);
@@ -300,7 +358,9 @@ fn chevron(p: &Pal, open: bool) -> El {
 fn call_row<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, n: usize, call: Option<&FlatCall>, error: Option<&str>) -> El {
     let id = c.id;
     let failed = call.is_none_or(|fc| fc.failed);
-    let raw_input = call.and_then(|fc| fc.raw_input.as_deref());
+    let raw_input = call
+        .and_then(|fc| fc.raw_input_range)
+        .and_then(|(start, end)| c.payload.raw_metadata().get(start as usize..end as usize));
     let opens = raw_input.is_some() || error.is_some();
     let k = sub_key(id, format!("call-{n}"));
     let open = opens && s.expanded().contains(&k);
@@ -341,7 +401,7 @@ fn call_row<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, n: usize, call: 
             .focus_default(p)
             .hover_group_focus()
             .hover_motion(INSTANT, INSTANT)
-            .on_press_tx(crate::disclosure::toggle::<S>(k, format!("tool-{id}")));
+            .on_press(crate::disclosure::toggle::<S>(k, format!("tool-{id}")));
     }
     let mut item = col().key(format!("call-item-{n}")).w_full().child(line);
     if !open {
@@ -397,7 +457,7 @@ pub(crate) fn output_row<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &st
         .focus_default(p)
         .hover_group_focus()
         .hover_motion(INSTANT, INSTANT)
-        .on_press_tx(crate::disclosure::toggle::<S>(k, format!("tool-{id}")));
+        .on_press(crate::disclosure::toggle::<S>(k, format!("tool-{id}")));
     if !flat {
         line = line.child(el().w(14.0).center().child(chevron(p, open)));
     }
@@ -414,7 +474,7 @@ pub(crate) fn output_row<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &st
         s.knobs(),
         col().key("output").w_full().pl(if flat { 0.0 } else { 20.0 }).mt(4.0).child(console(s, p, session, id, None, out)),
     );
-    c.child(if shutting { crate::disclosure::closing_holder(body) } else { body })
+    c.child(crate::disclosure::body_slot(body, shutting))
 }
 
 /// View code: a 20 pt ghost icon button (`timeline-next.css:557`, `script.tsx:66-76`) revealed
@@ -435,7 +495,7 @@ pub(super) fn view_code_button<S: TimelineHost>(p: &Pal, session: &str, id: &str
             .hover(p.hover)
             .press(p.pressed)
             .hover_motion(INSTANT, INSTANT)
-            .on_press_tx(move |s: &mut S, _: &mut Tx| {
+            .on_press(move |s: &mut S, _: &mut Tx| {
                 let expanded = s.expanded_mut();
                 expanded.retain(|k| !k.starts_with("execute-details:"));
                 expanded.insert(open.clone());

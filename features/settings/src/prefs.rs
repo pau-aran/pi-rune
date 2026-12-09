@@ -235,9 +235,9 @@ impl crate::Settings {
     }
 
     /// Experimental › Styled menus (`styledMenus`, macOS): draw themed `menu-v2` popups in-window
-    /// instead of native AppKit `NSMenu`s (off by default on macOS).
+    /// instead of native AppKit `NSMenu`s (on by default on macOS; `false` opts out).
     pub fn styled_menus(&self) -> bool {
-        self.styled_menus.unwrap_or(false)
+        self.styled_menus.unwrap_or(true)
     }
 
     /// Experimental › Snooze tabs: a tab's menu offers Snooze (off by default).
@@ -249,6 +249,12 @@ impl crate::Settings {
     /// flatten Code Mode scripts into native timeline rows even when `full_codemode` is on.
     pub fn new_code_mode_timeline(&self) -> bool {
         self.new_code_mode_timeline.unwrap_or(false)
+    }
+
+    /// Experimental › Timeline icon tiles (`timelineTiles`): unified 22 pt whisper-outline tiles
+    /// and corner status pips for standalone subagent, script, shell, and notice rows (off by default).
+    pub fn timeline_tiles(&self) -> bool {
+        self.timeline_tiles.unwrap_or(false)
     }
 }
 

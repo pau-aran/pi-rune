@@ -7,20 +7,29 @@
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 const address = require("./address");
-const createDevice = require("./device");
-const extensions = require("./extensions");
 const failure = require("./failure");
 const find = require("./find");
 const history = require("./history");
 const hostDisplay = require("./host_display");
 const mcp = require("./mcp");
-const options = require("./options");
 const panel = require("./panel");
 const refusal = require("./refusal");
 const savedTabs = require("./saved_tabs");
 const settings = require("./settings");
-const signins = require("./signins");
 const site = require("./site");
+
+let _extensions = null;
+function getExtensions() {
+    return _extensions || (_extensions = require("./extensions.js"));
+}
+let _options = null;
+function getOptions() {
+    return _options || (_options = require("./options.js"));
+}
+let _signins = null;
+function getSignins() {
+    return _signins || (_signins = require("./signins.js"));
+}
 
 // The panel's id: its tabs key as `browser:<page id>`, as Desktop's.
 const PANEL = "main";
@@ -94,7 +103,6 @@ module.exports = plugin.defineWindow((ctx) => {
     const sitePermsStore = Store.Value("rune.sitePermissions", []);
     const extensionsStore = Store.Value("extensions", []);
     const savedTabsStore = Store.Value("savedTabs", { sessions: [] });
-    const recorder = Contracts.Use("browser.history");
     const extContract = Contracts.Use("browser.extensions");
     const profileContract = Contracts.Use("browser.profile");
 
@@ -140,7 +148,23 @@ module.exports = plugin.defineWindow((ctx) => {
         return value != null && typeof value === "object" && Array.isArray(value.visits) ? value.visits : [];
     }
 
-    const device = (App.Channel === "local" || App.Channel === "dev") ? createDevice(ctx, I18n, Popover, refresh) : null;
+    // Direct single-UI-thread writes to the shared global history store (replaces the former
+    // process-wide `browser.history` app_half contract).
+    function rememberVisit(url, title, icon) {
+        if (history.recordable(url)) {
+            stored.Set({ visits: history.remember(visits(), { url, title, icon }) });
+        }
+    }
+
+    function forgetVisit(url) {
+        stored.Set({ visits: history.forget(visits(), url) });
+    }
+
+    function clearVisits() {
+        stored.Set({ visits: [] });
+    }
+
+    const device = (App.Channel === "local" || App.Channel === "dev") ? require("./device.js")(ctx, I18n, Popover, refresh) : null;
 
     function pageUrl(tab) {
         const url = tab.Url();
@@ -341,10 +365,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 if (typeof Browser.HistoryForget === "function") {
                     Browser.HistoryForget(effect.url);
                 }
-                const keeper = recorder.Get();
-                if (keeper != null && typeof keeper.forget === "function") {
-                    keeper.forget(effect.url);
-                }
+                forgetVisit(effect.url);
             } else if (effect.type === "navigate") {
                 if (effect.tab === address.NEW_TAB_ID) {
                     const targetSid = newTabTarget.sessionId;
@@ -702,14 +723,11 @@ module.exports = plugin.defineWindow((ctx) => {
             const liveFav = typeof tab.Favicon === "function" ? tab.Favicon() : null;
             const visit = `${url}\n${title}`;
             const visitWithIcon = `${visit}\n${liveFav || ""}`;
-            const keeper = recorder.Get();
             if (recorded[id] !== visit) {
                 const sameUrl = recordedUrl[id] === url;
                 recorded[id] = visit;
                 recordedUrl[id] = url;
-                if (keeper != null) {
-                    keeper.remember(url, title, liveFav);
-                }
+                rememberVisit(url, title, liveFav);
                 ensureAdopted();
                 if (sameUrl) {
                     if (typeof Browser.HistoryRetitle === "function") {
@@ -732,9 +750,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 }
             } else if (liveFav != null && liveFav !== "" && recorded[`icon:${id}`] !== visitWithIcon) {
                 recorded[`icon:${id}`] = visitWithIcon;
-                if (keeper != null) {
-                    keeper.remember(url, title, liveFav);
-                }
+                rememberVisit(url, title, liveFav);
             }
         }
         // Sync saved tabs for immediate restore & loading hold (`UP-100` `#65067`).
@@ -777,27 +793,6 @@ module.exports = plugin.defineWindow((ctx) => {
     });
 
     // Picked elements open the native spotlight + comment editor (`surfaces/browser/comment.rs`).
-
-    // A loopback address opens on the machine that runs the server; the system browser here
-    // reaches it only when the server runs here too (authoritative Rust policy via CanOpenExternally).
-    function reachable(url, tab) {
-        if (tab != null && typeof tab.CanOpenExternally === "function") {
-            return tab.CanOpenExternally() === true;
-        }
-        const [scheme, host] = address.parts(url);
-        const lower = scheme.toLowerCase();
-        if (lower !== "http://" && lower !== "https://") {
-            return false;
-        }
-        if (host.includes("@")) {
-            return false;
-        }
-        const bracketMatch = host.match(/^\[[^\]]*\]/);
-        const colonMatch = host.match(/^[^:]*/);
-        let name = bracketMatch ? bracketMatch[0] : (colonMatch ? colonMatch[0] : host);
-        name = name.replace(/\.+$/, "");
-        return Server.IsLocal() || !address.loopback(name);
-    }
 
     // Where the keyboard goes when a new blank tab opens ("address" | "kept").
     const kept = {};
@@ -932,6 +927,9 @@ module.exports = plugin.defineWindow((ctx) => {
             return null;
         },
         canClearCache: () => engineHas("clearCache"),
+        openSettings: () => {
+            act("settings", null, "settings-browser-sites");
+        },
     };
 
     if (Browser.SiteBack != null) {
@@ -954,7 +952,7 @@ module.exports = plugin.defineWindow((ctx) => {
     function act(what, tab, arg) {
         if (what === "settings") {
             Popover.Close();
-            Layout.OpenSettings("browser");
+            Layout.OpenSettings(typeof arg === "string" && arg !== "" ? `browser#${arg}` : "browser");
             return;
         }
         if (tab == null) {
@@ -997,12 +995,7 @@ module.exports = plugin.defineWindow((ctx) => {
             }
         } else if (what === "external") {
             Popover.Close();
-            const url = pageUrl(tab);
-            if (reachable(url, tab)) {
-                System.OpenExternal(url);
-            } else {
-                Toast.Error(I18n.T("menu.failed"));
-            }
+            tab.OpenExternally();
         } else if (what === "reveal") {
             Popover.Close();
             const path = localFilePath(pageUrl(tab));
@@ -1032,10 +1025,7 @@ module.exports = plugin.defineWindow((ctx) => {
             }
         } else if (what === "history.clear") {
             Popover.Close();
-            const keeper = recorder.Get();
-            if (keeper != null) {
-                keeper.clear();
-            }
+            clearVisits();
             // The list empties at once; a history the app could not clear is said, and the item
             // stays to try again (`panel.tsx` `history.clear.failed`). The web has only the list.
             if (typeof Browser.HistoryClear === "function" && Browser.HistoryClear() === false && App.Platform !== "web") {
@@ -1093,7 +1083,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 suspended: tab.Refusal() === "browser.proxy.required",
                 failed: tab.LoadError() != null,
                 serverFile: isServerFile(url),
-                canOpenExternal: reachable(url, tab),
+                canOpenExternal: tab.CanOpenExternally(),
                 canRevealFile: localPath != null && Server.IsLocal(),
                 canViewSource: canSource,
                 canFind,
@@ -1148,13 +1138,13 @@ module.exports = plugin.defineWindow((ctx) => {
     ctx.AddPopover({
         id: "options",
         title: I18n.T("options"),
-        render: (view, props) => options.renderMain(optionsCb, view, (props && props.data) || {}),
+        render: (view, props) => getOptions().renderMain(optionsCb, view, (props && props.data) || {}),
     });
 
     ctx.AddPopover({
         id: "more-tools",
         title: I18n.T("menu.more"),
-        render: (view, props) => options.renderMore(optionsCb, view, (props && props.data) || {}),
+        render: (view, props) => getOptions().renderMore(optionsCb, view, (props && props.data) || {}),
     });
 
     function enabledExtActions() {
@@ -1180,7 +1170,7 @@ module.exports = plugin.defineWindow((ctx) => {
         title: I18n.T("settings.extensions.title"),
         render: (view, props) => {
             const tabId = (props != null && props.data != null && typeof props.data === "object") ? props.data.tabId : null;
-            return extensions.renderToolbarMenu(
+            return getExtensions().renderToolbarMenu(
                 enabledExtActions(),
                 I18n,
                 view,
@@ -1217,7 +1207,6 @@ module.exports = plugin.defineWindow((ctx) => {
         state: () => state,
         epoch,
         visits,
-        reachable,
         siteOpen: () => Popover.IsOpen("site"),
         optionsOpen: () => Popover.IsOpen("options"),
         hasExtensions: () => enabledExtActions().length > 0,
@@ -1246,7 +1235,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     },
                 };
             }
-            if (reachable(url, tab)) {
+            if (tab.CanOpenExternally()) {
                 return {
                     text: I18n.T("video.unsupportedCodec"),
                     actionLabel: I18n.T("external.open"),
@@ -1288,7 +1277,7 @@ module.exports = plugin.defineWindow((ctx) => {
             return untilMs != null && System.Now() < untilMs;
         },
         act,
-        signIns: (view, tab, variant) => (signInOffer != null ? signInOffer(view, tab, variant) : null),
+        signIns: (view, tab, variant, width) => (signInOffer != null ? signInOffer(view, tab, variant, width) : null),
     };
 
     // A tab's label: "New tab" for a blank or unnamed link-opened page, else live/saved title, else host/URL.
@@ -1872,7 +1861,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 return;
             }
         }
-        const choices = signins.choices(importSources);
+        const choices = getSignins().choices(importSources);
         let at = -1;
         for (let i = 0; i < choices.length; i++) {
             const choice = choices[i];
@@ -1984,7 +1973,7 @@ module.exports = plugin.defineWindow((ctx) => {
         // The "From" picker only where the dialog has several profiles to offer, as the pane's offer
         // and a passkey notice do; a Settings row has picked its profile already
         // (`settings.tsx:72` `choices={[choice]}`, `site-chooser.tsx:380`).
-        const choices = signins.choices(importSources);
+        const choices = getSignins().choices(importSources);
         let profiles = null;
         if (choices.length > 1 && (importOffer != null || importSite != null)) {
             const profileOptions = [];
@@ -2188,7 +2177,7 @@ module.exports = plugin.defineWindow((ctx) => {
     });
 
     function reloadExtCandidates() {
-        const choice = extensions.findChoice(extDialogState.choices, extDialogState.selectedKey);
+        const choice = getExtensions().findChoice(extDialogState.choices, extDialogState.selectedKey);
         if (choice == null) {
             extDialogState.candidates = [];
             extDialogState.candidatesLoaded = true;
@@ -2211,12 +2200,13 @@ module.exports = plugin.defineWindow((ctx) => {
                 sources.push({ id: browser.id, name: browser.name, profiles: browser.profiles });
             }
         }
-        const choices = extensions.flattenChoices(sources);
+        const ext = getExtensions();
+        const choices = ext.flattenChoices(sources);
         extDialogState = {
             busy: null,
             installingId: null,
             choices,
-            selectedKey: choices.length > 0 ? extensions.choiceKey(choices[0]) : null,
+            selectedKey: choices.length > 0 ? ext.choiceKey(choices[0]) : null,
             candidates: [],
             candidatesLoaded: false,
             review: null,
@@ -2241,7 +2231,7 @@ module.exports = plugin.defineWindow((ctx) => {
             // User dismissed folder dialog or superseded an older stage.
         } else if (res != null && typeof res === "object" && res.type === "failed") {
             extDialogState.message = {
-                text: extensions.failureMessage(I18n, res.reason),
+                text: getExtensions().failureMessage(I18n, res.reason),
                 error: true,
                 compatibility: null,
             };
@@ -2342,14 +2332,14 @@ module.exports = plugin.defineWindow((ctx) => {
                     Browser.ExtSync(res.records, true);
                 }
                 if (res.extension != null && typeof res.extension === "object") {
-                    extDialogState.message = extensions.installedMessage(I18n, res.extension);
+                    extDialogState.message = getExtensions().installedMessage(I18n, res.extension);
                 }
                 reloadExtCandidates();
                 refreshSettings();
             } else {
                 const reason = (ok && res != null && typeof res === "object") ? res.reason : null;
                 extDialogState.message = {
-                    text: extensions.failureMessage(I18n, reason),
+                    text: getExtensions().failureMessage(I18n, reason),
                     error: true,
                     compatibility: null,
                 };
@@ -2370,7 +2360,7 @@ module.exports = plugin.defineWindow((ctx) => {
     ctx.AddPopover({
         id: "ext-browser-profile",
         title: I18n.T("settings.extensions.browser.select"),
-        render: (view) => extensions.renderProfileMenu(extDialogState.choices, extDialogState.selectedKey, view, (key) => {
+        render: (view) => getExtensions().renderProfileMenu(extDialogState.choices, extDialogState.selectedKey, view, (key) => {
             Popover.Close();
             extDialogState.selectedKey = key;
             reloadExtCandidates();
@@ -2382,7 +2372,7 @@ module.exports = plugin.defineWindow((ctx) => {
         id: "add-extension",
         title: I18n.T("settings.extensions.add.title"),
         size: "normal",
-        render: (view) => extensions.renderAddDialog({
+        render: (view) => getExtensions().renderAddDialog({
             I18n,
             linkEditor: extLinkEditor,
             state: extDialogState,
@@ -2462,10 +2452,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (typeof Browser.HistoryClear === "function") {
             histOk = Browser.HistoryClear() === true;
         }
-        const keeper = recorder.Get();
-        if (keeper != null) {
-            keeper.clear();
-        }
+        clearVisits();
         clearing = false;
         if (!profOk) {
             clearNoticeText = I18n.T("settings.failed.clear");
@@ -2583,13 +2570,13 @@ module.exports = plugin.defineWindow((ctx) => {
     async function openImportSite(name, choose, tab) {
         // The host lists the browsers off the UI thread, and the first ask in a run only starts that:
         // the dialog waits for the listing as official's does (`site-chooser.tsx:758`), up to 5 s.
-        let choices = signins.choices(listImportSources());
+        let choices = getSignins().choices(listImportSources());
         for (let i = 0; i < 50; i++) {
             if (choices.length > 0) {
                 break;
             }
             await task.wait(0.1);
-            choices = signins.choices(listImportSources());
+            choices = getSignins().choices(listImportSources());
         }
         const first = choices[0];
         if (first == null) {
@@ -2687,7 +2674,7 @@ module.exports = plugin.defineWindow((ctx) => {
             }
             const rawList = typeof Browser.ExtList === "function" ? Browser.ExtList(storedExtensions()) : [];
             const list = Array.isArray(rawList) ? rawList : [];
-            return extensions.renderSettingsSection({
+            return getExtensions().renderSettingsSection({
                 I18n,
                 available: Browser.Available(),
                 busy: extDialogState.busy != null || extDialogState.approving,
@@ -3001,7 +2988,7 @@ module.exports = plugin.defineWindow((ctx) => {
         refreshSettings();
     }
 
-    signInOffer = (view, tab, variant) => {
+    signInOffer = (view, tab, variant, width) => {
         if (typeof Browser.ImportSignInsAsync !== "function" || !Browser.Available()) {
             return null;
         }
@@ -3009,10 +2996,11 @@ module.exports = plugin.defineWindow((ctx) => {
         if (!offering && signInConfirmed == null) {
             return null;
         }
-        return signins.render({
+        const mod = getSignins();
+        return mod.render({
             I18n,
             Menu,
-            choices: () => signins.choices(listImportSources()),
+            choices: () => mod.choices(listImportSources()),
             icon: importIcon,
             blocked: () => signInRunning != null || offerImporting,
             importing: (choice) => signInRunning != null && signInRunning.sourceId === choice.sourceId && signInRunning.profileId === choice.profileId,
@@ -3032,7 +3020,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 Layout.OpenSettings("browser");
             },
             close: closeSignInConfirmation,
-        }, view, variant, offering);
+        }, view, variant, offering, width);
     };
 
     settingsHandle = ctx.AddSettingsPage({

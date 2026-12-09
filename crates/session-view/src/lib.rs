@@ -7,9 +7,11 @@
 //! reveal, Working/Copy/Interrupted tail), linear bottom fade, two-layer live overlay scroll bar,
 //! and "Jump to latest", with no OpenCode (Rune)-only shell or side-panel assumptions inside.
 
+#![forbid(unsafe_code)]
+
 pub use opencode_runtime::detail;
 pub use opencode_ui::keymap::base as keymap;
-pub use opencode_ui::{dialog, focus, inline, keycap, odometer, palette, roll, scroller, sheet, themes};
+pub use opencode_ui::{dialog, focus, inline, keycap, odometer, palette, portal, roll, scroller, sheet, themes};
 
 pub mod activity;
 pub mod agent_start;
@@ -50,6 +52,7 @@ pub mod turn_diff;
 pub mod turn_errors;
 pub mod turns;
 pub mod usage;
+pub use timeline::user_markdown;
 pub mod user_parts;
 pub mod user_quotes;
 pub mod working;
@@ -137,8 +140,19 @@ pub trait TimelineHost: Sized + 'static {
     fn smooth_timeline(&self) -> bool {
         false
     }
+    /// Settings › Experimental › Timeline icon tiles: draw standalone subagents, background
+    /// scripts, shells, and notices on unified 22 pt outline icon tiles.
+    fn timeline_tiles(&self) -> bool {
+        false
+    }
 
     fn active_session_id(&self) -> Option<&str>;
+    /// Whether `active_session_id()`'s timeline is currently visible on screen (not covered by a
+    /// full-page surface such as Settings), so streaming pacers pause wakes and snap unwatched
+    /// bytes cleanly while occluded.
+    fn is_timeline_visible(&self) -> bool {
+        true
+    }
     fn transcript(&self, _session: &str) -> Option<&Transcript> {
         None
     }
@@ -210,6 +224,12 @@ pub trait TimelineHost: Sized + 'static {
 
     fn is_session_live(&self, session: &str) -> bool {
         Self::with_transcript(self, session, Transcript::busy).unwrap_or(false)
+    }
+    /// Whether `session`'s own server execution is currently active (matching official
+    /// `data.session.status(id) === "running"`), excluding undelivered local inbox prompts and
+    /// descendant subagents.
+    fn is_session_executing(&self, session: &str) -> bool {
+        !self.is_session_stopped(session) && self.is_session_live(session)
     }
     fn is_session_stopped(&self, _session: &str) -> bool {
         false
@@ -390,6 +410,15 @@ pub trait TimelineHost: Sized + 'static {
     }
     fn subagent_run(&self, _parent: &str, _call: &str, _child: Option<&str>, status: &ToolStatus) -> subagent_card::Run {
         subagent_card::Run::from_status(status)
+    }
+    /// Whether child session `child` (or a subagent below it) has an open permission or question
+    /// waiting on the user.
+    fn subagent_waiting(&self, _child: &str) -> bool {
+        false
+    }
+    /// Whether background shell `shell` is currently running on the server.
+    fn shell_running(&self, _shell: &str) -> bool {
+        false
     }
     fn prefetch_subagent(&self, _child: &str) {}
     fn open_subagent(&mut self, _parent: &str, _child: &str, _title: &str, _agent: &str, _tx: &mut Tx) {}
@@ -616,9 +645,11 @@ pub fn poll_math<S: TimelineHost>(s: &S) -> bool {
     changed
 }
 
-/// All ⌘⇧K knob groups owned by `session-view`.
+/// All ⌥⇧⌘K knob groups owned by `session-view`.
 pub const KNOB_GROUPS: &[rune_knobs::Group] = &[
     knobs::TIMELINE_GROUP,
+    knobs::TILES,
+    knobs::TABLES,
     disclosure::GROUP,
     knobs::WORKING,
     compaction::GROUP,

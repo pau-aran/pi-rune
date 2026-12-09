@@ -191,7 +191,7 @@ pub fn step_of(name: &str, input: &Value) -> String {
 pub fn step_of_summary(name: &str, sum: &opencode_kit::model::ToolSummary) -> String {
     let base;
     let target = match name {
-        "shell" | "bash" => sum.input.description.as_deref().or(sum.input.command.as_deref()),
+        "shell" | "bash" => sum.input.description().or_else(|| sum.input.command()),
         "read" | "write" | "edit" => match sum.input.raw_file_or_path() {
             Some(p) => {
                 base = opencode_kit::path::basename(p).to_owned();
@@ -199,10 +199,10 @@ pub fn step_of_summary(name: &str, sum: &opencode_kit::model::ToolSummary) -> St
             }
             None => None,
         },
-        "grep" | "glob" => sum.input.pattern.as_deref(),
-        "task" | "subagent" => sum.input.description.as_deref(),
-        "webfetch" => sum.input.url.as_deref(),
-        "skill" => sum.input.input_name.as_deref(),
+        "grep" | "glob" => sum.input.pattern(),
+        "task" | "subagent" => sum.input.description(),
+        "webfetch" => sum.input.url(),
+        "skill" => sum.input.input_name(),
         _ => None,
     };
     format_step_target(name, target)
@@ -291,7 +291,7 @@ pub fn agent_run(host: &dyn AgentRowsHost, parent: &str, call: &str, child: Opti
     let (running, ended) = (running || waking, ended.filter(|_| !waking));
     let failed = *status == ToolStatus::Error
         || ended.is_some_and(|(_, o)| o.is_failed())
-        || info.and_then(|i| i.outcome.as_deref()) == Some("failed");
+        || info.and_then(|i| i.outcome_str()) == Some("failed");
     let state = if running { State::Running } else if failed { State::Failed } else { State::Done };
     // Its steps start with its own call or the child's latest run, whichever came later.
     let began = child.and_then(|c| host.agent_rows().began.get(c).copied());
@@ -323,7 +323,7 @@ pub fn agent_run(host: &dyn AgentRowsHost, parent: &str, call: &str, child: Opti
 pub fn run_started(host: &dyn AgentRowsHost, child: &str, call: Option<i64>) -> i64 {
     let info = host.session_info(child);
     let created = info.map_or(0, |i| i.created);
-    let idle = info.and_then(|i| i.idle).unwrap_or(0);
+    let idle = info.and_then(|i| i.idle.get()).unwrap_or(0);
     let seen = host.agent_rows().started_at(child).unwrap_or(0);
     created.max(idle).max(call.unwrap_or(0)).max(seen)
 }

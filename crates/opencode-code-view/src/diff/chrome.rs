@@ -326,7 +326,7 @@ impl<S: 'static> Inner<S> {
         let notes = self.d.notes.clone();
         // Capture the row's stable key, not its index `i`: expanding or collapsing a fold above
         // shifts `st.rows` while the row's memo reuses this handler (`rune::memo` contract).
-        let row_key = st.keys[i].clone();
+        let row_key = st.row_key(st.rows[i]);
         c.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
             tx.instant();
             let st = get_mut(s);
@@ -338,7 +338,7 @@ impl<S: 'static> Inner<S> {
                     false
                 }
                 Phase::Move => {
-                    let Some(row_at) = st.keys.iter().position(|k| k == &row_key).and_then(|r| u32::try_from(r).ok()) else {
+                    let Some(row_at) = st.find_row_key(row_key).and_then(|r| u32::try_from(r).ok()) else {
                         return;
                     };
                     let Some(r_idx) = st.row_from(row_at, d.y) else { return };
@@ -407,7 +407,7 @@ impl<S: 'static> Inner<S> {
         });
         if let (Some(notes), Some(at)) = (self.d.notes.clone(), at) {
             let get_mut = self.d.get_mut.clone();
-            code = code.on_background_press_tx(move |s: &mut S, tx| {
+            code = code.on_background_press(move |s: &mut S, tx: &mut Tx| {
                 if !tx.touch_tap() {
                     return;
                 }
@@ -459,13 +459,13 @@ impl<S: 'static> Inner<S> {
             .into_iter()
             .map(|(how, glyph, label)| {
                 let open = open.clone();
-                gap_step_button_base(p, &self.look, how, glyph, label, w, h, fill).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                gap_step_button_base(p, &self.look, how, glyph, label, w, h, fill).on_press(move |s: &mut S, tx: &mut Tx| {
                     tx.instant();
                     open(s, Reveal::Step(if tx.mods().shift { Expand::All } else { how }));
                 })
             })
             .collect();
-        let words = gap_words_base(p, &count).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        let words = gap_words_base(p, &count).on_press(move |s: &mut S, tx: &mut Tx| {
             tx.instant();
             open(s, Reveal::Around);
         });
@@ -489,7 +489,7 @@ impl<S: 'static> Inner<S> {
             .role("button")
             .label(if collapsed { opencode_i18n::t!("rune.diff.expandFile") } else { opencode_i18n::t!("rune.diff.collapseFile") })
             .expanded(!collapsed)
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            .on_press(move |s: &mut S, tx: &mut Tx| {
                 tx.instant();
                 let st = get_mut(s);
                 let next = !st.collapsed(f);

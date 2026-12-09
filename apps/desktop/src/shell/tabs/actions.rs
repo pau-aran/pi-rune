@@ -1,4 +1,3 @@
-use opencode_kit::model::Message;
 use rune::Tx;
 use serde_json::Value;
 
@@ -37,7 +36,7 @@ impl App {
         let here = crate::servers::runtime::active(self).clone();
         for t in self.tabs.iter_mut().filter(|t| t.kind == TabKind::Session && t.server == here) {
             if let Some(s) = self.sessions.iter().find(|s| s.id == t.id) {
-                t.title = s.title.clone();
+                t.title = s.title.to_string();
                 t.directory = s.directory.clone();
             }
         }
@@ -62,7 +61,7 @@ impl App {
     pub(crate) fn note_tab_titles(&mut self) {
         let here = crate::servers::runtime::active(self).clone();
         let stale = self.tabs.iter().filter(|t| t.kind == TabKind::Session && t.server == here).any(|t| {
-            self.sessions.iter().find(|s| s.id == t.id).is_some_and(|s| s.title != t.title || s.directory != t.directory)
+            self.sessions.iter().find(|s| s.id == t.id).is_some_and(|s| &*s.title != t.title.as_str() || s.directory != t.directory)
         });
         if stale {
             self.save_tabs();
@@ -196,7 +195,7 @@ impl App {
         }
         let info = self.session(id).filter(|_| marks.unread)?;
         // As in the inbox, an unread run that failed gets the danger dot.
-        Some(if info.outcome.as_deref() == Some("failed") { TabStatus::Failed } else { TabStatus::Unread })
+        Some(if info.outcome_str() == Some("failed") { TabStatus::Failed } else { TabStatus::Unread })
     }
 
     /// Where the tab `key` names is: its `Tab::uid`, else the draft or session with that id, the
@@ -546,7 +545,7 @@ impl App {
     /// `TabInfo.prompted`). One whose messages never loaded counts when the server has it.
     fn prompted(&self, id: &str) -> bool {
         match self.transcripts.get(id) {
-            Some(t) => t.messages.iter().any(|m| matches!(m, Message::User { .. })),
+            Some(t) => t.has_user_message(),
             None => self.session(id).is_some(),
         }
     }

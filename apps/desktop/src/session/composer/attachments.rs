@@ -109,8 +109,8 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     }),
 ]);
 
-fn agent_shown(s: &App) -> bool {
-    s.has_composer() && s.picker_show_agent()
+fn agent_enabled(s: &App) -> bool {
+    s.has_composer() && s.picker_agent_enabled()
 }
 
 /// Live Shift key state for `Shift+Click` on the composer's Send button.
@@ -154,7 +154,8 @@ impl Feature<App> for ComposerInputFeature {
             .bind_id(Bind::Variant.id())
             .when(|s| s.has_composer() && s.has_effort()),
         );
-        // Offered while the agent shows, as Desktop's `disabled: !local.agent.visible()` (`composer/commands.tsx:145-161`).
+        // Offered whenever agent switching is on (`settings.show_agent` or a subagent page), even while `Build`
+        // hides with no custom agents, so ⌘. and `/agent` can still switch to `Plan` (`composer/commands.tsx:145-161`).
         builder.add_command(
             CommandEntry::<App>::from_key(
                 "agent",
@@ -165,7 +166,7 @@ impl Feature<App> for ComposerInputFeature {
             .describe(opencode_i18n::key!("command.agent.cycle.description"))
             .slash("agent")
             .bind_id(Bind::Agent.id())
-            .when(agent_shown),
+            .when(agent_enabled),
         );
         builder.add_command(
             CommandEntry::<App>::from_key(
@@ -176,7 +177,7 @@ impl Feature<App> for ComposerInputFeature {
             )
             .describe(opencode_i18n::key!("command.agent.cycle.reverse.description"))
             .bind_id(Bind::AgentBack.id())
-            .when(agent_shown),
+            .when(agent_enabled),
         );
         builder.add_command(
             CommandEntry::<App>::from_key(
@@ -254,7 +255,7 @@ impl Feature<App> for ComposerInputFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new("overlay.slash")
                 .with_render(crate::overlays::layer::SURFACE_POPOVER, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     crate::slash::commands_view(s, p, cx).into_iter().collect()
                 })
                 .above("overlay.mentions"),
@@ -262,7 +263,7 @@ impl Feature<App> for ComposerInputFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new("overlay.directory")
                 .with_render(crate::overlays::layer::SURFACE_POPOVER, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     opencode_feature_composer_input::suggestions::directory::view::<App>(s, p, cx).into_iter().collect()
                 })
                 .above("overlay.slash"),
@@ -270,7 +271,7 @@ impl Feature<App> for ComposerInputFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new("overlay.history_suggestions")
                 .with_render(crate::overlays::layer::SURFACE_POPOVER, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     crate::suggestions::history::view(s, p, cx).into_iter().collect()
                 })
                 .above("overlay.directory"),
@@ -278,7 +279,7 @@ impl Feature<App> for ComposerInputFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new("overlay.add_menu")
                 .with_render(crate::overlays::layer::SURFACE_POPOVER, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     crate::add_menu::menu(s, p).into_iter().flatten().collect()
                 })
                 .above("overlay.history_suggestions"),
@@ -286,7 +287,7 @@ impl Feature<App> for ComposerInputFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new("overlay.attachments.viewer")
                 .with_render(crate::overlays::layer::MEDIA_LIGHTBOX, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     viewer(s, p, cx)
                 }),
         );

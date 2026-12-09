@@ -85,21 +85,21 @@ pub fn dialog<H: SettingsHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> 
         }
         _ => return Vec::new(),
     };
-    let k = kit(p);
+    let k = &kit(p);
     let cancel = widgets::button(t!("common.cancel"), ButtonVariant::Neutral)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| cancel_confirm(s, attempt, tx))
+        .on_press(move |s: &mut H, tx: &mut Tx| cancel_confirm(s, attempt, tx))
         .build(k)
         .key("worktree-delete-cancel")
         .autofocus();
     let again = retry.then(|| {
         widgets::button(t!("common.retry"), ButtonVariant::Neutral)
-            .on_press_tx(move |s: &mut H, tx: &mut Tx| retry_inspect(s, attempt, tx))
+            .on_press(move |s: &mut H, tx: &mut Tx| retry_inspect(s, attempt, tx))
             .build(k)
             .key("worktree-delete-retry")
     });
     let delete = opencode_ui::widgets::not_allowed(widgets::button(label, ButtonVariant::Danger)
         .disabled(!can_delete)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| accept_confirm(s, attempt, tx))
+        .on_press(move |s: &mut H, tx: &mut Tx| accept_confirm(s, attempt, tx))
         .build(k)
         .key("worktree-delete-confirm"), !can_delete);
     let inner = col()
@@ -140,7 +140,7 @@ fn close<H: SettingsHost + 'static>(p: &Pal, attempt: u64) -> El {
         .focus_default(p)
         .hover(p.hover)
         .press(p.pressed)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| cancel_confirm(s, attempt, tx))
+        .on_press(move |s: &mut H, tx: &mut Tx| cancel_confirm(s, attempt, tx))
         .child(rune::icon(&widgets::DIALOG_CLOSE, 16.0).color(p.icon_muted))
 }
 

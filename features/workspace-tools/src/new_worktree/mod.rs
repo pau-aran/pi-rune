@@ -78,8 +78,8 @@ pub struct NewWorktree {
     /// The existing worktree a draft of each project last ran in, where Cycle session location
     /// goes after New worktree (`state.existing` in `workspace/controller.ts`).
     existing: HashMap<String, String>,
-    /// `(server, project)` keys for which `POST /api/worktree/refresh` has already been requested.
-    refreshed: HashSet<String>,
+    /// `(server, target)` pairs for which worktree refresh or draft location resolution ran.
+    refreshed: HashSet<(String, String)>,
     pub picker: BranchPicker,
 }
 
@@ -88,12 +88,17 @@ impl NewWorktree {
         self.listed.contains_key(project)
     }
 
-    pub fn mark_refreshed(&mut self, key: String) -> bool {
-        self.refreshed.insert(key)
+    pub fn has_refreshed(&self, server: &str, target: &str) -> bool {
+        self.refreshed.iter().any(|(s, t)| s == server && t == target)
     }
 
-    pub fn forget_refreshed(&mut self, server_prefix: &str) {
-        self.refreshed.retain(|k| !k.starts_with(server_prefix));
+    pub fn mark_refreshed(&mut self, server: &str, target: &str) -> bool {
+        !self.has_refreshed(server, target)
+            && self.refreshed.insert((server.to_owned(), target.to_owned()))
+    }
+
+    pub fn forget_refreshed(&mut self, server: &str) {
+        self.refreshed.retain(|(s, _)| s != server);
     }
 }
 
@@ -349,14 +354,6 @@ pub fn list_worktrees(host: &dyn NewWorktreeHost, project: &str) {
     host.send_request(Request::Worktrees { project: project.to_owned(), root });
 }
 
-/// Asks for the worktrees of each Git project not listed yet, so a folder in one resolves
-/// to its project (`project_at`), as Desktop's location lookup does.
-pub fn list_unlisted_worktrees(host: &dyn NewWorktreeHost) {
-    for p in host.projects().iter().filter(|p| project_git(&p.id) && !host.new_worktree().listed.contains_key(&p.id)) {
-        list_worktrees(host, &p.id);
-    }
-}
-
 pub fn worktrees_listed(host: &mut dyn NewWorktreeHost, project: String, directories: Vec<String>, managed: Vec<String>) {
     // Match official `withWorktreeInventory` (`packages/app/src/workspaces/inventory.ts:17-27`):
     // project metadata arrives without worktrees, so the loaded `/api/worktree` inventory supplies
@@ -570,7 +567,7 @@ fn trigger_shell(host: &dyn NewWorktreeHost, p: &Pal, current: &str) -> El {
 /// branch-out glyph and before a small chevron, muted until the pointer is over it or its
 /// picker is open, its 4 pt corners lit with the hover overlay (the pressed one while open).
 pub fn trigger<H: NewWorktreeHost + 'static>(s: &H, p: &Pal, current: &str) -> El {
-    trigger_shell(s, p, current).on_press_tx(|s: &mut H, tx: &mut Tx| toggle_branch_picker(s, tx))
+    trigger_shell(s, p, current).on_press(|s: &mut H, tx: &mut Tx| toggle_branch_picker(s, tx))
 }
 
 fn picker_input_shell(edit: &TextEdit, p: &Pal) -> El {
@@ -624,7 +621,7 @@ pub fn picker<H: NewWorktreeHost + 'static>(s: &H, p: &Pal) -> Option<[El; 2]> {
                 .on_input_change(|s: &mut H, tx: &mut Tx| branch_search_changed(s, tx))
                 .on_input_key(|s: &mut H, ev, tx| branch_picker_key(s, ev, tx)),
         )
-        .children((!picker.search.text.is_empty()).then(|| picker_clear_shell(p).on_press_tx(|s: &mut H, tx: &mut Tx| clear_branch_search(s, tx))));
+        .children((!picker.search.text.is_empty()).then(|| picker_clear_shell(p).on_press(|s: &mut H, tx: &mut Tx| clear_branch_search(s, tx))));
     let mut list = col().key("branch-picker-rows").w_full().padding(4.0);
     let list_h = 8.0 + if rows.is_empty() { 36.0 } else { 28.0 * rows.len() as f32 };
     if rows.is_empty() {
@@ -636,7 +633,7 @@ pub fn picker<H: NewWorktreeHost + 'static>(s: &H, p: &Pal) -> Option<[El; 2]> {
         list = list.child(
             picker_row_shell(p, b, active.as_deref(), stale, selected.as_deref(), checkout_branch)
                 .on_hover_change(move |s: &mut H, inside, tx: &mut Tx| hover_branch(s, &hover, inside, tx))
-                .on_press_tx(move |s: &mut H, tx: &mut Tx| choose_branch(s, pick.clone(), tx)),
+                .on_press(move |s: &mut H, tx: &mut Tx| choose_branch(s, pick.clone(), tx)),
         );
     }
     // `w-[243px] rounded-lg bg-layer-01`, `--v2-elevation-floating`, 4 pt under the trigger.
@@ -651,6 +648,6 @@ pub fn picker<H: NewWorktreeHost + 'static>(s: &H, p: &Pal) -> Option<[El; 2]> {
         .child(opencode_ui::scroller::scroller("branch-picker-scroll").bar(opencode_ui::scroller::Bar::MenuScroll).build::<H>(p, col().w_full().h(list_h.min(224.0)), list));
     let scrim = el()
         .key("branch-picker-scrim").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none())
-        .on_background_press_tx(|s: &mut H, tx: &mut Tx| close_branch_picker_outside(s, tx));
+        .on_background_press(|s: &mut H, tx: &mut Tx| close_branch_picker_outside(s, tx));
     Some([scrim, surface.anchored_fit(TRIGGER.to_owned(), Side::Bottom, Align::Start, 4.0)])
 }

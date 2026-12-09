@@ -74,7 +74,7 @@ fn about_other_contributors(s: &App) -> u32 {
         ABOUT_ASKED.call_once(|| {
             let waker = (*s.waker).clone();
             rune::task::spawn("about-contributors", move || {
-                let agent: ureq::Agent = net_trust::agent_config().build().into();
+                let agent = net_trust::build_agent(net_trust::agent_config().build());
                 let link = agent
                     .get("https://api.github.com/repos/anomalyco/opencode/contributors?anon=1&per_page=1")
                     .header("Accept", "application/vnd.github+json")
@@ -230,6 +230,10 @@ impl SettingsHost for App {
         self.set_code_font_named(index, custom_name, tx);
     }
 
+    fn apply_terminal_font(&mut self, index: usize, custom_name: &str) {
+        App::apply_terminal_font(self, index, custom_name);
+    }
+
     fn set_terminal_font(&mut self, index: usize, custom_name: &str, tx: &mut Tx) {
         App::set_terminal_font(self, index, custom_name, tx);
     }
@@ -349,7 +353,7 @@ impl SettingsHost for App {
             .into_iter()
             .map(|(id, in_about_group)| {
                 let title = crate::plugin_host::settings_page_title(self, &id).unwrap_or_else(|| id.clone());
-                let icon = crate::plugin_host::settings_page_icon(self, &id).unwrap_or(&rune_theme_opencode::icons::EXTENSIONS);
+                let icon = crate::plugin_host::settings_page_icon(self, &id).unwrap_or_else(|| (&rune_theme_opencode::icons::EXTENSIONS).into());
                 let in_server_group = !in_about_group && id == pairing;
                 PluginPageMeta { id, title, icon, in_about_group, in_server_group }
             })
@@ -439,6 +443,11 @@ impl SettingsHost for App {
 
     fn touch_project(&mut self, id: &str) {
         App::touch_project(self, id);
+    }
+
+    fn hide_project(&mut self, id: &str, tx: &mut Tx) {
+        let server = crate::servers::runtime::active(self).clone();
+        App::close_project(self, &server, id, tx);
     }
 
     fn project_has_unread(&self, project: &Project) -> bool {

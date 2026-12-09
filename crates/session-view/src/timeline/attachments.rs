@@ -64,7 +64,7 @@ fn thumb<S: TimelineHost>(s: &S, p: &Pal, message: &str, files: &std::sync::Arc<
             tile.role("button")
                 .label(opencode_i18n::t!("ui.fileMedia.state.error", kind = opencode_i18n::t!("ui.fileMedia.kind.image")))
                 .center()
-                .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                .on_press(move |s: &mut S, tx: &mut Tx| {
                     tx.instant();
                     s.media_store().retry(&retry);
                 })
@@ -85,7 +85,7 @@ fn file_card<S: TimelineHost>(p: &Pal, i: usize, f: &Attachment) -> El {
         .role("button")
         .focusable(true)
         .help(f.name.clone())
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| open(s, &file, tx))
+        .on_press(move |s: &mut S, tx: &mut Tx| open(s, &file, tx))
 }
 
 fn open<S: TimelineHost>(s: &mut S, f: &Attachment, tx: &mut Tx) {
@@ -113,7 +113,7 @@ pub(super) fn group_tool_image_ids(steps: &[crate::turns::Step<'_>]) -> Vec<Stri
         if let Some(t) = st.tool_ref()
             && crate::images::shows(t.files)
         {
-            let call_id = t.summary().source_call_id.as_deref().filter(|s| !s.is_empty()).unwrap_or(t.id);
+            let call_id = t.summary().raw_source_call_id().filter(|s| !s.is_empty()).unwrap_or(t.id);
             if !tools.iter().any(|existing: &String| existing == call_id) {
                 tools.push(call_id.to_owned());
             }

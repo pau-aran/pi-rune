@@ -82,14 +82,14 @@ fn collapse_ws(s: &str) -> String {
 
 /// What a pending steer's bubble says: its words, or its quote/attachment count when it has none.
 pub fn pending_label(item: &InboxItem) -> String {
-    let files = model::user_files(&item.id).len().max(item.files.len());
+    if !item.text.trim().is_empty() {
+        return item.text.clone();
+    }
+    let files = item.files.len() + opencode_kit::mention::user_path_attachments(&item.id).len();
     let quotes = model::user_comments(&item.id)
         .iter()
         .filter(|c| matches!(c, PromptComment::Quote(_) | PromptComment::Note(_)))
         .count();
-    if !item.text.trim().is_empty() {
-        return item.text.clone();
-    }
     format_counts(false, quotes, files)
 }
 
@@ -105,11 +105,7 @@ pub(crate) fn row_label(item: &InboxItem) -> RowLabel {
         .collect();
     let preview = if text.is_empty() { queue_preview(&quotes) } else { None };
     let extra_quotes = quotes.len().saturating_sub(usize::from(preview.is_some()));
-    let files = model::inbox_payload(&item.id)
-        .map(|p| model::parse_user_attachments(&p["files"]).len())
-        .unwrap_or(0);
-    let files = files.max(model::user_files(&item.id).len()).max(item.files.len())
-        + opencode_kit::mention::user_path_attachments(&item.id).len();
+    let files = item.files.len() + opencode_kit::mention::user_path_attachments(&item.id).len();
     RowLabel { text, preview, quotes: extra_quotes, files }
 }
 
@@ -345,7 +341,7 @@ fn alternate_hint_el<H: QueueHost + 'static>(p: &Pal, word: &'static str, labels
         .hover(p.hover)
         .press(p.pressed)
         .transition(rune::Transition::opacity())
-        .on_press_tx(|s: &mut H, tx: &mut Tx| on_alternate_press(s, tx))
+        .on_press(|s: &mut H, tx: &mut Tx| on_alternate_press(s, tx))
         .child(text(word).font(UI_MED).color(p.faint))
         .children((!labels.is_empty()).then(|| keycap::chord(p, &labels, KeycapSize::Sm, KeycapTone::Row)));
     // `inactive={delivery !== "steer" && !view.submit.queue?.count()}` (`editor.tsx:1474`).
@@ -537,7 +533,7 @@ fn queue_row<H: QueueHost + 'static>(p: &Pal, session: &str, r: &QueueRow, ids: 
         .radius(4.0)
         .hover(p.hover)
         .press(p.pressed)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| {
+        .on_press(move |s: &mut H, tx: &mut Tx| {
             // Smooth timeline flies the row into its bubble from the key it shows under, its
             // prompt's as first queued (`row_key`), so a row edited since still launches.
             if s.queue_flights(&ss) {
@@ -576,7 +572,7 @@ fn queue_row<H: QueueHost + 'static>(p: &Pal, session: &str, r: &QueueRow, ids: 
             .min_w(0.0)
             // `rounded-sm`: the app's `--radius-sm` is 0.25rem.
             .radius(4.0)
-            .on_press_tx(move |s: &mut H, tx: &mut Tx| on_edit_press(s, &se, &ie, tx)),
+            .on_press(move |s: &mut H, tx: &mut Tx| on_edit_press(s, &se, &ie, tx)),
     )
     .child(marker(format!("edit-{}", st.index)));
     // `queue-panel.tsx:228-230`: `cursor-progress` while the message is being sent, `cursor-text`
@@ -601,7 +597,7 @@ fn queue_row<H: QueueHost + 'static>(p: &Pal, session: &str, r: &QueueRow, ids: 
     let left = row().grow(1.0).shrink().min_w(0.0).gap(8.0).center_y().child(handle::<H>(p, session, &r.id, ids, st.index, st.changing || r.pending)).child(words);
     let actions = if r.pending {
         // `Loader class="size-3.5 text-v2-text-text-faint"` (`queue-panel.tsx`).
-        row().key("actions").gap(4.0).center_y().child(rune_kit::Loader::new().size(14.0).color(p.faint).build(opencode_ui::palette::kit(p)))
+        row().key("actions").gap(4.0).center_y().child(rune_kit::Loader::new().size(14.0).color(p.faint).build(&opencode_ui::palette::kit(p)))
     } else {
         let mut actions = reveal(row().key("actions").gap(4.0).center_y());
         if !st.editing {

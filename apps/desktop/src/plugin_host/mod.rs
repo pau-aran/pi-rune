@@ -66,8 +66,9 @@ pub use surfaces::{
     home_main_slots, message_footer_slots, message_footer_version, message_menu_slots, pill_views, popover_view,
     settings_page, settings_page_actions, settings_page_icon, settings_page_ids, settings_page_key,
     settings_page_title, settings_pages, sidebar_header_slots, sidebar_items, sidebar_section_slots, slot_with, titlebar_items,
-    window_overlay_slots, window_slot,
+    invalidate_perf_window_slots, window_overlay_slots, window_slot,
 };
+pub(crate) use surfaces::WINDOW_SLOT_REGIONS;
 pub use trust::dialog as trust_dialog;
 pub use ui::view::settings_section;
 
@@ -149,7 +150,7 @@ fn surfaces_version_for(app: &App, scope: SurfaceScope, include_titlebar_hover: 
         crate::files::view::tree_width_generation().hash(&mut h);
     }
     if include_titlebar_hover {
-        (&plugins.titlebar_hover, &plugins.titlebar_drops, &plugins.titlebar_focus, &plugins.titlebar_popovers, ui::titlebar_pill::overlay_owner(plugins)).hash(&mut h);
+        (&plugins.titlebar_hover, &plugins.titlebar_focus, &plugins.titlebar_popovers, ui::titlebar_pill::overlay_owner(plugins), ui::titlebar_pill::attention_version(app)).hash(&mut h);
     }
     let active_sid = app.active_session_id();
     let shown_sid = active_sid.and_then(|id| app.displayed_session(id));
@@ -192,7 +193,7 @@ fn surfaces_version_for(app: &App, scope: SurfaceScope, include_titlebar_hover: 
     }
     if scope == SurfaceScope::Composer {
         let open_pill = match &plugins.overlay {
-            Overlay::PillMenu { plugin, id, .. } => Some((plugin.as_ref(), id.as_str())),
+            Overlay::PillMenu { plugin, id, anchor, .. } => Some((plugin.as_ref(), id.as_str(), anchor.as_str())),
             _ => None,
         };
         open_pill.hash(&mut h);
@@ -365,8 +366,6 @@ pub struct PluginHost {
     pub dialog: Option<OpenDialog>,
     /// The titlebar item the pointer is over, whose pill opens to show its label.
     pub titlebar_hover: Option<&'static str>,
-    /// How many times each titlebar item's arrow has dropped in, which keys the arrow it shows.
-    pub titlebar_drops: BTreeMap<&'static str, u32>,
     /// The titlebar item holding keyboard focus; non-popover pills open to show their label.
     pub titlebar_focus: Option<String>,
     /// Titlebar item keys known to back a plugin popover (expanded by popover state, not focus).

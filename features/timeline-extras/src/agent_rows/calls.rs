@@ -28,7 +28,7 @@ pub fn calls_to<'a>(host: &'a dyn AgentRowsHost, parent: &str, child: &str) -> V
                 && matches!(name.as_str(), "task" | "subagent")
                 && payload.summary().subagent_session() == Some(child)
             {
-                let began = payload.summary().ran.or_else(|| host.agent_rows().called.get(id).copied());
+                let began = payload.summary().ran().or_else(|| host.agent_rows().called.get(id).copied());
                 out.push((id.as_str(), began));
             }
         }
@@ -81,7 +81,7 @@ fn finished(host: &dyn AgentRowsHost, child: &str, from: Option<i64>, to: Option
     let answered = last.parts.iter().any(|p| matches!(p, Part::Text { text } if !text.trim().is_empty()));
     let called = last.parts.iter().any(|p| matches!(p, Part::Tool { .. }));
     let at = last.completed.filter(|_| answered && !called && (from.is_some() || to.is_some()))?;
-    Some((at, last.error.is_some()))
+    Some((at, last.has_error()))
 }
 
 fn tool_step(p: &Part) -> Option<String> {

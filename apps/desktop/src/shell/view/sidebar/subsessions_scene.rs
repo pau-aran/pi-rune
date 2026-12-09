@@ -43,7 +43,7 @@ fn scene(s: &mut App) {
         s.sessions.push(parse_session(&info));
     }
     if let Some(info) = s.sessions.iter_mut().find(|i| i.id == IN_WORKTREE) {
-        info.directory = WORKTREE.to_owned();
+        info.directory = WORKTREE.into();
     }
     s.running.insert(WORKING.to_owned());
     s.running.insert("ses_fxsub05aaaaaaaaaaaaaaaaa".to_owned());

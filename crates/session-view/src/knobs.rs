@@ -33,6 +33,62 @@ pub const JUMP_OUT: Knob = Knob::new("Jump out", 0.05, 0.5, 0.11).about("Seconds
 pub const JUMP_RISE: Knob = Knob::new("Jump rise", 0.0, 12.0, 4.0).step(1.0).about("Points Jump to latest rises on enter");
 /// An image flying out of its thumbnail into the viewer and back, as a spring.
 pub const IMAGE_FLIGHT: Knob = Knob::new("Image flight", 0.1, 0.8, 0.20).about("Spring duration for opening image viewer");
+/// How 22 pt timeline icon tiles frame their glyph when Settings › Experimental › Timeline icon
+/// tiles is enabled.
+pub const TILE_STYLE: Knob = Knob::choice("Tile style", &["Whisper outline", "Border outline"], 0)
+    .about("Frame style for 22 pt timeline icon tiles")
+    .hints(&["Quiet whisper surface fill without a ring", "Hairline 1 pt border ring without a fill"]);
+
+/// Monochrome running indicator for 22 pt timeline icon tiles.
+pub const TILE_RUNNING: Knob = Knob::choice(
+    "Tile running",
+    &["Corner spinner", "Sheen sweep", "Border breath", "Soft dot", "Micro grid", "Calm"],
+    0,
+)
+.about("How running timeline icon tiles show activity")
+.hints(&[
+    "Spinning monochrome arc on the bottom-right corner",
+    "Soft light sweep across the tile face",
+    "Hairline 1 pt outline breathes in brightness",
+    "Quiet 5 pt corner dot gently breathes",
+    "Tiny 2x2 corner grid steps one dot",
+    "No tile badge; elapsed timer carries liveness",
+]);
+
+/// How running subagent elapsed times update in the trailing metadata column.
+pub const SUBAGENT_TIMER: Knob = Knob::choice(
+    "Subagent timer",
+    &["Snap", "Rolling", "Coarse", "Hidden"],
+    0,
+)
+.about("How running subagent elapsed times update")
+.hints(&[
+    "Jump directly on every whole second",
+    "Roll only changing digits with tabular odometer",
+    "Update every 10 s under a minute",
+    "Hide while running; show on hover",
+]);
+
+/// How settled and updated subagent tile lifecycle states read (monochrome; amber/red stay semantic).
+pub const TILE_STATUS: Knob = Knob::choice(
+    "Tile status",
+    &["Today", "Right label", "Inline verb", "Check pip"],
+    0,
+)
+.about("How settled subagent tile states read")
+.hints(&[
+    "Bare tile and title without extra words",
+    "Muted state label in the right column",
+    "Muted verb before the row title",
+    "Monochrome corner check or update pip",
+]);
+
+pub const TILES: Group = Group::new(
+    "Tiles",
+    "timeline",
+    &[TILE_STYLE, TILE_RUNNING, SUBAGENT_TIMER, TILE_STATUS],
+)
+.under("Timeline");
 
 /// Desktop's Sources experiment (`sources/experiment.ts`, Knobs › Experiments › Sources): a
 /// "N sources" chip under a reply that searched the web, opening the turn's searches in a tab.
@@ -44,12 +100,185 @@ pub const SOURCES_ICONS: Knob = Knob::choice("Site icons", &["Letters", "Site ic
     .hints(&["Show initials without contacting the site", "Fetch the icon from the site"]);
 pub const EXPERIMENTS: Group = Group::new("Experiments", "sources-chip", &[SOURCES_ENABLED, SOURCES_ICONS]);
 
+/// Render Markdown syntax in user message bubbles while leaving plain human prompts unchanged.
+pub const USER_MARKDOWN: Knob = Knob::choice("User message Markdown", &["Off", "On"], 1)
+    .about("Render Markdown in user message bubbles")
+    .hints(&[
+        "Plain text user bubbles as typed",
+        "Render Markdown syntax in user bubbles",
+    ]);
+
 pub const TIMELINE: &[Knob] = &[
-    GLOW_LENGTH, GLOW_RISE, GLOW_DECAY, GLOW_TAIL, GLOW_FADE, ROW_GROWTH,
+    USER_MARKDOWN, GLOW_LENGTH, GLOW_RISE, GLOW_DECAY, GLOW_TAIL, GLOW_FADE, ROW_GROWTH,
     ACTIONS_TAIL, JUMP_IN, JUMP_OUT, JUMP_RISE, IMAGE_FLIGHT,
 ];
 
 pub const TIMELINE_GROUP: Group = Group::new("Timeline", "timeline", TIMELINE);
+
+/// Markdown table card surface in assistant replies (`opencode_ui::style::markdown_style`).
+/// Defaults to `Console Tray v2` (`1`), matching current `dev` (`#2695`).
+pub const TABLE_SURFACE: Knob = Knob::choice(
+    "Surface",
+    &["Flat card", "Console Tray v2", "Tonal tray", "Hairline"],
+    1,
+)
+.about("Card chrome around reply Markdown tables")
+.hints(&[
+    "Single bordered card with tinted header",
+    "Tinted bezel with one inner wall",
+    "Pure tonal bezel with zero strokes",
+    "Floating horizontal rules with no card",
+]);
+
+/// Horizontal breakout width for top-level reply Markdown tables.
+pub const TABLE_WIDTH: Knob = Knob::choice(
+    "Width",
+    &["In column", "Bleed right", "Bleed symmetric"],
+    0,
+)
+.about("How wide reply tables expand horizontally")
+.hints(&[
+    "Stay inside the reply prose column",
+    "Extend from column into right gutter",
+    "Break out evenly on both sides",
+]);
+
+/// Whether narrow Markdown tables hug their content width instead of stretching across the column.
+pub const TABLE_HUG: Knob = Knob::choice("Hug short tables", &["Off", "On"], 1)
+    .about("Shrink narrow tables to fit content")
+    .hints(&[
+        "Stretch every table across the column",
+        "Size narrow tables to their columns",
+    ]);
+
+/// Horizontal scroll edge-fade width on overflowing Markdown tables.
+pub const TABLE_FADE: Knob = Knob::choice("Edge fade", &["16 pt", "36 pt", "56 pt"], 2)
+    .about("Soft fade width on scrolling edges")
+    .hints(&[
+        "Tight 16 pt horizontal scroll fade",
+        "Medium 36 pt horizontal scroll fade",
+        "Wide 56 pt horizontal scroll fade",
+    ]);
+
+pub const TABLES: Group = Group::new(
+    "Tables",
+    "timeline",
+    &[TABLE_SURFACE, TABLE_WIDTH, TABLE_HUG, TABLE_FADE],
+)
+.under("Timeline");
+
+/// Pushes the 4 `Tables` knobs into [`opencode_ui::readability`] for this frame's Markdown builds
+/// and row memo stamps.
+pub fn sync_tables(k: &Knobs) {
+    use opencode_ui::readability::{TableFade, TableLook, TableWidth, sync_table_knobs};
+    let look = match k.get(&TABLE_SURFACE).round() as usize {
+        0 => TableLook::Flat,
+        2 => TableLook::TonalTray,
+        3 => TableLook::Hairline,
+        _ => TableLook::ConsoleV2,
+    };
+    let width = match k.get(&TABLE_WIDTH).round() as usize {
+        1 => TableWidth::BleedRight,
+        2 => TableWidth::BleedSymmetric,
+        _ => TableWidth::Column,
+    };
+    let hug = k.get(&TABLE_HUG) > 0.5;
+    let fade = match k.get(&TABLE_FADE).round() as usize {
+        0 => TableFade::Pt16,
+        1 => TableFade::Pt36,
+        _ => TableFade::Pt56,
+    };
+    sync_table_knobs(look, width, hug, fade);
+    opencode_ui::readability::set_user_markdown(k.get(&USER_MARKDOWN) > 0.5);
+}
+
+/// Composer chrome (`rune-chrome-live`): the model button's provider icon, path, caret and Go
+/// badge, the session header's crumb and the context ring's spacing to its cost. Every default
+/// but the Go badge is `dev`'s look.
+/// The provider's glyph before the model's name: none (C0), bare (C1), or in a 20 pt box (C2–C7).
+pub const PROVIDER_ICON: Knob = Knob::choice("Provider icon", &["None", "Bare", "Whisper", "Hairline", "Dome", "Well", "Chip", "Tint"], 0)
+    .about("Provider glyph before the model name")
+    .hints(&[
+        "No glyph, as today (C0)",
+        "The glyph alone, muted (C1)",
+        "Quiet squircle box (C2)",
+        "Hairline outline box, as timeline tiles (C3)",
+        "Soft candy dome, as sidebar tiles (C4)",
+        "Recessed inset well (C5)",
+        "Inverted monochrome chip (C6)",
+        "Box tinted in the maker's hue (C7)",
+    ]);
+/// How the model button names the model.
+pub const MODEL_PATH: Knob = Knob::choice("Model path", &["Provider / model", "Model only", "Provider after", "Provider › model"], 0)
+    .about("How the model button names it")
+    .hints(&[
+        "Provider, slash, model, as today",
+        "The model's name alone",
+        "The model, then its maker faint (C8)",
+        "Maker, chevron, model (C9)",
+    ]);
+/// What sits between the session header's project and title.
+pub const HEADER_CRUMB: Knob = Knob::choice("Header crumb", &["Slash", "Chevron", "Chevron, title menu", "Middle dot", "Badge"], 0)
+    .about("What joins the header's project and title")
+    .hints(&[
+        "A slash, and ••• after the title (H0)",
+        "A chevron, keeping ••• (H1)",
+        "A chevron; the title opens the menu (H2)",
+        "A middle dot (H4)",
+        "The project in a whisper badge (H5)",
+    ]);
+/// The context ring, its token count and its cost in the header.
+pub const USAGE_SPACING: Knob = Knob::choice("Ring and cost", &["Dot", "Airy", "Hairline", "Wide", "Pill"], 0)
+    .about("Spacing between context count and cost")
+    .hints(&[
+        "A faint dot between, as today (X0)",
+        "Tight count, 10 pt to the cost (X1)",
+        "A hairline rule between (X2)",
+        "12 pt of breathing room (X3)",
+        "The cost in a faint pill (X4)",
+    ]);
+/// How the down chevron after the composer's agent, model and effort picker labels shows.
+pub const CARET: Knob = Knob::choice("Caret", &["Always", "On hover", "Never"], 0)
+    .about("Down chevron on composer pickers")
+    .hints(&[
+        "Always shown after the label, as today",
+        "Hidden at rest; appears on hover without shifting",
+        "No chevron; width collapses",
+    ]);
+
+/// Choice for [`CARET`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Caret {
+    Always,
+    Hover,
+    Never,
+}
+
+impl Caret {
+    pub fn from_knob(v: f32) -> Self {
+        match v.round() as u8 {
+            1 => Self::Hover,
+            2 => Self::Never,
+            _ => Self::Always,
+        }
+    }
+
+    /// Whether the trigger reserves the chevron's width (`Always` and `Hover`).
+    pub const fn takes_room(self) -> bool {
+        !matches!(self, Self::Never)
+    }
+}
+
+/// The OpenCode Go nameplate after a Go model's name (`pickers::go_badge`), on by default.
+pub const GO_BADGE: Knob = Knob::choice("Go badge", &["Off", "On"], 1)
+    .about("GO nameplate after Go model names")
+    .hints(&["Name alone for Go models", "GO nameplate after the model name"]);
+/// Kit's lean from the artifact: C2 with the model alone, H2 and X1.
+const CHROME_LEAN: rune_knobs::Preset = rune_knobs::Preset {
+    name: "C2 H2 X1",
+    values: &[("Provider icon", 2.0), ("Model path", 1.0), ("Header crumb", 2.0), ("Ring and cost", 1.0)],
+};
+pub const CHROME: Group = Group::new("Composer chrome", "composer-dock", &[PROVIDER_ICON, MODEL_PATH, CARET, GO_BADGE, HEADER_CRUMB, USAGE_SPACING]).presets(&[CHROME_LEAN]);
 
 /// The Working row's sweep (`working.rs`): a wide soft band at a steady speed.
 /// Seconds per pass in "Fixed period".
@@ -74,10 +303,16 @@ pub const WORKING_DIRECTION: Knob = Knob::choice("Direction", &["Left to right",
 /// Seconds of rest between passes.
 pub const WORKING_PAUSE: Knob = Knob::new("Pause", 0.0, 3.0, 0.0).step(0.05).about("Seconds of rest between Working sweeps");
 
+/// The status line's steadiness (`working::steady`): a new activity shows once it has read steady
+/// this long, so a 10 ms thought between two calls never flashes Thinking.
+pub const STATUS_SETTLE: Knob = Knob::new("Status settle", 0.0, 1.0, 0.25).step(0.05).about("Seconds a new status must hold first");
+/// The least a status shows before the next replaces it.
+pub const STATUS_DWELL: Knob = Knob::new("Status dwell", 0.0, 1.5, 0.5).step(0.05).about("Least seconds a status stays shown");
+
 pub const WORKING: Group = Group::new(
     "Working",
     "working",
-    &[WORKING_PACE, WORKING_SPEED, WORKING_PERIOD, WORKING_BAND, WORKING_UNIT, WORKING_INTENSITY, WORKING_SOFTNESS, WORKING_DIRECTION, WORKING_PAUSE],
+    &[WORKING_PACE, WORKING_SPEED, WORKING_PERIOD, WORKING_BAND, WORKING_UNIT, WORKING_INTENSITY, WORKING_SOFTNESS, WORKING_DIRECTION, WORKING_PAUSE, STATUS_SETTLE, STATUS_DWELL],
 );
 
 /// Bit-exact stamp of all 9 `WORKING_*` shimmer knobs for `TurnTail` memo invalidation.

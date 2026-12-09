@@ -60,11 +60,13 @@ pub struct Projection {
 impl Projection {
     /// `same`: the rows' keys are the previous projection's (`generation`), in the same order.
     /// `older`: messages are still to land above the first row.
+    #[allow(clippy::too_many_arguments)]
     fn new(
         spans: Vec<Rc<[RowSpec]>>,
         turns: Vec<TurnMeta>,
         prev: Option<&Projection>,
         t: &Transcript,
+        tiles: bool,
         same: Option<u64>,
         older: bool,
         heights: (u64, usize),
@@ -81,7 +83,7 @@ impl Projection {
             g
         });
         let mut p = Projection { spans, starts, len, seams: Vec::new(), turns, older, generation, heights_generation: heights.0, stable_rows: heights.1 };
-        p.seams = p.space_seams(t, prev);
+        p.seams = p.space_seams(t, tiles, prev);
         // The first row with messages still to land above takes no room over it: the row that
         // lands above it brings the room between them (`rhythm::space_at`), so the first row is
         // the same row before and after (official `packages/app/AGENTS.md`, "Rows that load
@@ -143,7 +145,7 @@ impl Projection {
     /// Where two chunks meet, each chunk spaced its rows among themselves: the last row of the one
     /// above and the first of the one below learn what's beside them (`dividers`, `rhythm`).
     /// Unchanged `Rc::ptr_eq` chunk pairs reuse their previously computed seam rows directly.
-    fn space_seams(&self, t: &Transcript, prev: Option<&Projection>) -> Vec<(usize, Rc<RowSpec>)> {
+    fn space_seams(&self, t: &Transcript, tiles: bool, prev: Option<&Projection>) -> Vec<(usize, Rc<RowSpec>)> {
         let mut out: Vec<(usize, Rc<RowSpec>)> = Vec::new();
         for (k, &seam) in self.starts.iter().enumerate().skip(1).filter(|&(_, &s)| s > 0 && s < self.len) {
             if seam >= 2
@@ -169,7 +171,7 @@ impl Projection {
             let mut window: Vec<RowSpec> = (from..to).filter_map(|i| self.base(i).cloned()).collect();
             let at = seam - 1 - from..seam + 1 - from;
             dividers::stack_at(t, &mut window, at.clone());
-            rhythm::space_at(t, &mut window, at.clone());
+            rhythm::space_at(t, tiles, &mut window, at.clone());
             // A chunk of one row meets a chunk on both sides: the seam under it knows its room.
             if out.last().is_some_and(|(i, _)| *i == seam - 1) {
                 out.pop();
@@ -188,6 +190,7 @@ struct Global {
     turn_diffs: bool,
     full_codemode: bool,
     flatten_code_mode: bool,
+    timeline_tiles: bool,
     fold_user: bool,
     revert: Option<String>,
     /// The Sources experiment, whose chip leads finished turns' footers (`RowContent::TurnFooter`).
@@ -203,7 +206,7 @@ struct Global {
 struct Tail {
     older: bool,
     busy: bool,
-    stopped: bool,
+    flags: [bool; 7],
     actions: Option<usize>,
     queued: Option<String>,
     inbox: u64,
@@ -254,8 +257,9 @@ impl Session {
     }
 }
 
-/// The sessions whose projections are kept: the open one, and tabs/subagents visited beside it.
+/// The sessions whose projections are kept hot, and the subset preserved across idle rest.
 const KEPT: usize = 12;
+const REST_KEPT: usize = 4;
 
 #[derive(Clone)]
 struct OwnedSessionKey(u64, String);
@@ -311,7 +315,7 @@ pub fn rows<S: TimelineHost>(s: &S, t: &Transcript) -> Rc<Projection> {
     let whole = |s: &S| {
         let inp = Inputs::read(s, t);
         let out = span::project(s, t, &inp, 0..inp.shown, true);
-        Rc::new(Projection::new(out.chunks, out.turns, None, t, None, s.more_above(&t.session), (next_heights_generation(), usize::MAX)))
+        Rc::new(Projection::new(out.chunks, out.turns, None, t, inp.timeline_tiles, None, s.more_above(&t.session), (next_heights_generation(), usize::MAX)))
     };
     let Some(version) = s.transcript_version(&t.session) else { return whole(s) };
     let fold_user = s.fold_user_messages();
@@ -322,6 +326,7 @@ pub fn rows<S: TimelineHost>(s: &S, t: &Transcript) -> Rc<Projection> {
         turn_diffs: inp.turn_diffs,
         full_codemode: inp.full_codemode,
         flatten_code_mode: inp.flatten_code_mode,
+        timeline_tiles: inp.timeline_tiles,
         fold_user,
         revert: inp.revert.map(str::to_owned),
         sources: s.knobs().get(&crate::knobs::SOURCES_ENABLED) > 0.5,
@@ -347,6 +352,7 @@ pub fn rows<S: TimelineHost>(s: &S, t: &Transcript) -> Rc<Projection> {
         None => first(s, t, &inp, global, version, tail, partial),
     };
     let rows = session.rows.clone();
+    super::lru::ensure_rest_hook();
     SESSIONS.with_borrow_mut(|m| {
         m.insert_or_evict(OwnedSessionKey(source_id, t.session.clone()), session);
     });
@@ -354,14 +360,9 @@ pub fn rows<S: TimelineHost>(s: &S, t: &Transcript) -> Rc<Projection> {
 }
 
 fn tail_of<S: TimelineHost>(s: &S, t: &Transcript, inp: &Inputs) -> Tail {
-    Tail {
-        older: inp.older,
-        busy: inp.busy,
-        stopped: inp.stopped,
-        actions: inp.actions,
-        queued: inp.queued.map(str::to_owned),
-        inbox: inbox_hash(s, &t.session),
-    }
+    let sid = &t.session;
+    let flags = [inp.stopped, inp.executing, inp.turn_busy, !inp.pending.is_empty(), s.working_label_for(sid).is_some(), s.session_waiting(sid).is_some(), s.subagents_awaited(sid) > 0];
+    Tail { older: inp.older, busy: inp.busy, flags, actions: inp.actions, queued: inp.queued.map(str::to_owned), inbox: inbox_hash(s, sid) }
 }
 
 /// A session's projection afresh: its newest span, then older ones, all of them, or (`partial`)
@@ -492,22 +493,24 @@ fn update<S: TimelineHost>(s: &S, t: &Transcript, inp: &Inputs, mut k: Session, 
 pub(super) fn shifted(r: &RowSpec, by: usize) -> RowSpec {
     use super::RowContent::*;
     let mut r = r.clone();
+    let by32 = u32::try_from(by).unwrap_or(u32::MAX);
     match &mut r.content {
-        User { message, .. } | Error { message, .. } | Compaction { message, .. } | TurnText { message, .. } => *message += by,
+        User { message, .. } | Error { message, .. } | TurnText { message, .. } => *message += by,
+        Compaction { message, .. } => *message = message.saturating_add(by32),
         TurnTail { reply, anchor, .. } | TurnFooter { reply, anchor, .. } => {
             if let Some(r) = reply { *r += by; }
             *anchor += by;
         }
         Notice { message, alongside, from, .. } => {
-            *message += by;
-            if let Some(j) = alongside { *j += by; }
-            if let Some(j) = from { *j += by; }
+            *message = message.saturating_add(by32);
+            if let Some(j) = alongside { *j = j.saturating_add(by32); }
+            if let Some(j) = from { *j = j.saturating_add(by32); }
         }
         Turn { start, end, .. } | ToolImages { start, end, .. } => {
             *start += by;
             *end += by;
         }
-        TurnDiff { idle, .. } => *idle += by,
+        TurnDiff { detail, .. } => detail.idle = detail.idle.saturating_add(by32),
         Pending { .. } | PendingFooter | PendingNotice(..) | CompactionQueued(_) | TurnDivider(_) | UserImages { .. } => {}
     }
     r
@@ -606,7 +609,7 @@ fn assemble(t: &Transcript, inp: &Inputs, mut k: Session) -> Session {
     } else {
         new_len
     };
-    k.rows = Rc::new(Projection::new(spans, turns, prev, t, same, older, (k.heights_generation, stable_rows)));
+    k.rows = Rc::new(Projection::new(spans, turns, prev, t, inp.timeline_tiles, same, older, (k.heights_generation, stable_rows)));
     k
 }
 
@@ -680,8 +683,8 @@ fn shape(m: &Message, detail: &crate::detail::Detail, script_diffs: bool, flatte
     let execute_block = script_diffs && !flatten_cm;
     let mut h = hasher();
     let step = |h: &mut _, a: &model::Assistant| {
-        (&a.id, a.completed.is_some(), a.error.is_some(), a.retry.is_some(), a.failure.as_ref().map(|f| super::interrupted(&f.kind)), &a.changed, a.parts.len()).hash(h);
-        a.text_phases.hash(h);
+        (&a.id, a.completed.is_some(), a.has_error(), a.retry().is_some(), a.failure().map(|f| super::interrupted(&f.kind)), a.changed(), a.parts.len()).hash(h);
+        a.text_phases().hash(h);
         crate::sources_chip::hash_assistant_sources(a, h);
         for p in &a.parts {
             match p {
@@ -701,7 +704,7 @@ fn shape(m: &Message, detail: &crate::detail::Detail, script_diffs: bool, flatte
                 Part::Reasoning { text, started, completed } => (1u8, text.trim().is_empty(), started, completed).hash(h),
                 Part::Tool { id, name, status, payload, files, .. } => {
                     let sum = payload.summary();
-                    (2u8, id, name, std::mem::discriminant(status), crate::detail::failed_summary(name, status, sum), sum.job_id.as_str(), crate::images::shows(files)).hash(h);
+                    (2u8, id, name, std::mem::discriminant(status), crate::detail::failed_summary(name, status, sum), sum.job_id_str(), crate::images::shows(files)).hash(h);
                     (sum.input.input_hash, sum.metadata_hash).hash(h);
                     if name == "execute" {
                         crate::turns::codemode::hash_execute_flattened_signature(id, status, payload, script_diffs, execute_block, h);
@@ -709,7 +712,7 @@ fn shape(m: &Message, detail: &crate::detail::Detail, script_diffs: bool, flatte
                     if script_diffs && detail.placement(crate::detail::Category::Edit) != crate::detail::Placement::Hidden {
                         crate::activity::rules::script_change_summaries(name, status, sum).count().hash(h);
                     }
-                    (sum.input.path(), sum.loaded_len, sum.input.input_name.as_deref()).hash(h);
+                    (sum.input.path(), sum.loaded_len(), sum.input.input_name()).hash(h);
                 }
             }
         }
@@ -749,6 +752,10 @@ fn inbox_hash<S: TimelineHost>(s: &S, session: &str) -> u64 {
         }
     }
     h.finish()
+}
+
+pub(super) fn rest_trim() -> Vec<(u64, String)> {
+    SESSIONS.with(|c| c.try_borrow_mut().map(|mut m| { m.trim_to(REST_KEPT); m.keys().map(|k| (k.0, k.1.clone())).collect() }).unwrap_or_default())
 }
 
 /// Where the timeline's region learns a partial projection was filled in: an input of the

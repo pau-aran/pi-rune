@@ -69,7 +69,7 @@ fn open(s: &mut App, tx: &mut Play<App>) {
     if working {
         let id = sid(s);
         if let Some(Message::Assistant(a)) = s.transcripts.get_mut(&id).and_then(|t| t.messages.last_mut()) {
-            a.completed = None;
+            a.completed = None.into();
         }
         s.running.insert(id);
     }
@@ -151,12 +151,12 @@ fn spawn_as(s: &mut App, tx: &mut Tx, titled: bool) {
     let call_id = format!("call_story_agent_{k:02}");
     let from = s.session(&parent).cloned().unwrap_or_default();
     s.sessions.push(SessionInfo {
-        id: id.clone(),
-        parent: Some(parent.clone()),
+        id: id.as_str().into(),
+        parent: Some(Box::from(parent.as_str())),
         project: from.project,
         directory: from.directory,
         title: title.into(),
-        agent: agent.into(),
+        agent: opencode_kit::model::intern_agent_opt(agent),
         created: *s.now_ms,
         updated: *s.now_ms,
         ..Default::default()
@@ -201,11 +201,11 @@ pub fn finish_oldest(s: &mut App, tx: &mut Tx) {
         let id = all[k].clone();
         let answer = Assistant {
             id: format!("msg_story_answer_{k:02}"),
-            completed: Some(*s.now_ms),
+            completed: Some(*s.now_ms).into(),
             parts: vec![Part::Text { text: ANSWERS[k % ANSWERS.len()].into() }].into(),
             ..Default::default()
         };
-        s.transcripts.entry(id.clone()).or_insert_with(|| Transcript { session: id.clone(), messages: Vec::new() }).messages.push(Message::Assistant(answer));
+        s.transcripts.entry(id.clone()).or_insert_with(|| Transcript::new(id.clone(), Vec::new())).messages.push(Message::Assistant(answer));
         emit(s, "session.execution.succeeded", json!({ "sessionID": id }), tx);
         report(s, k, Outcome::Completed);
     }

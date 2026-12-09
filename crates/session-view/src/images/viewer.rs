@@ -185,7 +185,7 @@ pub fn opens<S: TimelineHost>(s: &S, thumb: El, held: El, strip: Strip, image: I
     let f = &strip.files[strip.at];
     let (name, dragged) = (f.name.clone(), Dragged::File(f.clone()));
     let thumb = super::menu::on_image::<S>(draggable::<S>(thumb, dragged.clone()), dragged.clone(), message);
-    thumb.matched(id.clone()).token_motion(flight(s)).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+    thumb.matched(id.clone()).token_motion(flight(s)).on_press(move |s: &mut S, tx: &mut Tx| {
         let gallery = reply_strip(s, &id).unwrap_or_else(|| GalleryStrip::from_strip(&strip));
         let store = s.media_store();
         let f = &strip.files[strip.at];
@@ -281,15 +281,12 @@ pub(crate) fn reply_strip<S: TimelineHost>(s: &S, target_id: &str) -> Option<Gal
                         }
                     }
                 }
-                crate::timeline::RowContent::Turn {
-                    start,
-                    end,
-                    kind: crate::timeline::TurnRowKind::Calls { kind: crate::turns::Calls::One, .. },
-                    group,
-                    ..
-                } => {
+                crate::timeline::RowContent::Turn { start, end, detail, .. } => {
+                    let crate::timeline::TurnRowKind::Calls { kind: crate::turns::Calls::One, group, .. } = &detail.kind else {
+                        continue;
+                    };
                     let (end, _) = proj.turn_bounds(*start, *end, false);
-                    if let Some(first_loc) = group.as_ref().and_then(|at| at.first()) {
+                    if let Some(first_loc) = group.first() {
                         let slice_end = (*start + first_loc.entry as usize + 1).min(end).min(t.messages.len());
                         if let Some(slice) = t.messages.get(*start..slice_end)
                             && let Some(step) = first_loc.step(slice, script_diffs)
@@ -582,7 +579,7 @@ pub fn viewer<S: TimelineHost>(s: &S, p: &Pal, cx: &Cx<S>) -> Vec<El> {
         })
         // Arrows step the gallery; every other key goes on to the preview's own zoom keys.
         .on_key(arrow::<S>)
-        .build(&store.zoom, crate::palette::kit(p), window, cx.is_reduced_motion())
+        .build(&store.zoom, &crate::palette::kit(p), window, cx.is_reduced_motion())
         .role("dialog")
         .label(v.name.clone());
     vec![scrim, preview]

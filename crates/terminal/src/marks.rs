@@ -6,9 +6,11 @@
 //! prompt's row is the cursor's when `A` arrives. Rows are known by the emulator's row id; a mark
 //! also keeps the text of the row it first showed on, so an id reused for other text loses it.
 
+#![forbid(unsafe_code)]
+
 use std::collections::{HashMap, VecDeque};
 
-use rune::time::Instant;
+use rune_core::time::Instant;
 
 /// Marks kept, oldest dropped first.
 const KEPT: usize = 2_000;

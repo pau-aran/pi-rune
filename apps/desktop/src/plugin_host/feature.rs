@@ -202,14 +202,32 @@ impl PluginHostFeature {
 
     /// Lightweight, non-STW plugin cache pruning shared by the 30-second active sweep
     /// (`full_rest == false`) and full idle rest (`full_rest == true`). Only `full_rest` trims
-    /// source-keyed plugin images or wipes `> 256` `slot:session.message.*` surface entries;
+    /// source-keyed plugin images or wipes `> 256` `slot:session.message.footer:` surface entries;
     /// full all-VM JS GC, VM dormancy, and `session_sweep` clearing remain in `plugin_host.rest`
     /// (active sweeps stagger shrinking GC and step dirty VMs via `Self::step_active_gc`). Returns `true` when any
     /// memo, resource, or surface entry was evicted.
     pub(crate) fn prune_caches(s: &mut App, keep: &dyn Fn(&str) -> bool, full_rest: bool) -> bool {
-        if !s.popup.is_open() {
+        let mode = if full_rest { CachePruneMode::FullRest } else { CachePruneMode::Active };
+        Self::prune_caches_with_mode(s, keep, mode)
+    }
+
+    /// Quiet 5-minute maintenance prune: runs active session retention and also drops
+    /// `slot:session.message.menu:` entries from `reads` when more than 256 menu entries exist and
+    /// no popup/context menu is open. Preserves `failed` (suppresses failing renderers until reload,
+    /// `surfaces.rs:33-36`) and `empty` (avoids bumping `half.epoch` and invalidating visible footer
+    /// memos); keeps source-keyed plugin images (`trim_sources` lacks frame pins) and
+    /// `slot:session.message.footer:` entries strictly on `full_rest`.
+    pub(crate) fn prune_caches_maintenance(s: &mut App, keep: &dyn Fn(&str) -> bool) -> bool {
+        Self::prune_caches_with_mode(s, keep, CachePruneMode::QuietMaintenance)
+    }
+
+    fn prune_caches_with_mode(s: &mut App, keep: &dyn Fn(&str) -> bool, mode: CachePruneMode) -> bool {
+        let popup_open = s.popup.is_open();
+        if !popup_open {
             crate::popup::context::clear_message_menu_snapshot(s);
         }
+        let full_rest = mode == CachePruneMode::FullRest;
+        let prune_menu_reads = mode == CachePruneMode::QuietMaintenance && !popup_open;
         let plugins = rune::Tracked::untracked(&s.plugins);
         if full_rest {
             plugins.shared.images.borrow_mut().rest();
@@ -273,6 +291,11 @@ impl PluginHostFeature {
             reads.retain(|key, _| keep_surface(key));
             if full_rest && reads.len() > 256 {
                 reads.retain(|key, _| !key.starts_with("slot:session.message."));
+            } else if prune_menu_reads
+                && reads.len() > 256
+                && reads.keys().filter(|k| k.starts_with("slot:session.message.menu:")).count() > 256
+            {
+                reads.retain(|key, _| !key.starts_with("slot:session.message.menu:"));
             }
             if reads.len() != reads_before {
                 pruned = true;
@@ -302,6 +325,13 @@ impl PluginHostFeature {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CachePruneMode {
+    Active,
+    QuietMaintenance,
+    FullRest,
+}
+
 impl opencode_kernel::Feature<App> for PluginHostFeature {
     fn id(&self) -> &'static str {
         "feature.plugin-host"
@@ -310,6 +340,10 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
     fn register(&self, builder: &mut opencode_kernel::KernelBuilder<App>) {
         builder.register_slot(&services::notifications::PLUGIN_NOTIFICATIONS);
         builder.register_slot(&ui::tooltip::TOOLTIP);
+        builder.register_slot(&ui::titlebar_pill::PILL_ATTENTION);
+        builder.schedule(crate::tick::stage::REACT_SHELL, "plugin_host.pill_attention", |s, _, tx| {
+            ui::titlebar_pill::poll(s, tx)
+        });
         builder.register_slot(&ui::dnd::DRAG);
         builder.register_slot(&ui::split_pane::SPLIT_PANE);
         builder.register_slot(&services::ui::LAYOUT_SCROLL);
@@ -324,7 +358,6 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_slot(&runtime::lifecycle::WINDOW_DISPOSE);
         builder.register_slot(&memory::GC_CURSOR);
         builder.register_slot(&services::timeline::TIMELINE_NAV);
-        builder.register_slot(&ui::virtual_list::VIRTUAL_LIST_SCROLL);
         builder.register_slot(&services::composer_state::COMPOSER_GHOST);
         builder.register_slot(&services::composer_state::COMPOSER_ATTACHMENTS);
         builder.register_slot(&services::comments::COMMENTS_BRIDGE);
@@ -362,14 +395,14 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.window_overlay")
                 .with_render(crate::overlays::layer::PLUGIN_TOP, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     window_overlay_slots(s, p)
                 }),
         );
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.popover")
                 .with_render(crate::overlays::layer::PLUGIN_TOP, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     popover_view(s, p)
                 })
                 .above("plugin.window_overlay")
@@ -378,7 +411,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.tooltip")
                 .with_render(crate::overlays::layer::PLUGIN_TOP, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     ui::tooltip::overlay(s, p)
                 })
                 .above("plugin.popover")
@@ -387,7 +420,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.dnd")
                 .with_render(crate::overlays::layer::PLUGIN_TOP, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     ui::dnd::overlay(s, p)
                 })
                 .above("plugin.tooltip")
@@ -396,7 +429,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.dialog.standard")
                 .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     dialog_view_in(s, p, cx, opencode_plugin_spec::DialogLayer::Standard)
                 })
                 .above(crate::mcp::SIGN_IN_OVERLAY_ID),
@@ -404,7 +437,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new(ui::inspector::OVERLAY_ID)
                 .with_render(crate::overlays::layer::ELEVATED_DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     ui::inspector::view(s, p, cx)
                 })
                 .above("dialog.move_recovery")
@@ -414,7 +447,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.dialog")
                 .with_render(crate::overlays::layer::ELEVATED_DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     dialog_view_in(s, p, cx, opencode_plugin_spec::DialogLayer::Elevated)
                 })
                 .above(ui::inspector::OVERLAY_ID)
@@ -425,7 +458,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new(ui::prompt_dialog::OVERLAY_ID)
                 .with_render(crate::overlays::layer::ELEVATED_DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     ui::prompt_dialog::view(s, p, cx)
                 })
                 .above("plugin.dialog")
@@ -435,7 +468,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.trust")
                 .with_render(crate::overlays::layer::PLUGIN_TOP, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     trust_dialog(s, p, cx)
                 })
                 .above("plugin.tooltip"),
@@ -444,7 +477,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
             opencode_kernel::OverlayRegistration::<App>::new(ui::install_dialog::OVERLAY_ID)
                 .with_render(crate::overlays::layer::ELEVATED_DIALOG, |s, cx| {
                     let p = crate::palette::pal(s.dark(cx));
-                    ui::install_dialog::view(s, p, cx)
+                    ui::install_dialog::view(s, &p, cx)
                 })
                 .above(ui::prompt_dialog::OVERLAY_ID)
                 .with_key(ui::install_dialog::key)

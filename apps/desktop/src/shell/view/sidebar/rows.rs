@@ -3,6 +3,7 @@
 //! `sidebar-customized.tsx:543-644`), a section's title and the small ghost buttons.
 
 use super::*;
+use crate::popup::{self, Item, Menu, MenuButton as _};
 use crate::session_menu::{Spot, Target};
 use opencode_i18n::t;
 use session_view::style::{DOT, Dot, status_dot};
@@ -60,7 +61,7 @@ pub(super) fn session_row(s: &App, p: &Pal, key: String, r: SessionRow) -> El {
         .radius(6.0)
         .focus_inset(p)
         .hover(if r.active { Color::TRANSPARENT } else { p.hover })
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| s.open(&open, tx));
+        .on_press(move |s: &mut App, tx: &mut Tx| s.open(&open, tx));
     // Rename from its menu opens the Rename dialog (`project-session-row.tsx:185-197`).
     let target = Target::on(r.server, &id, Spot::Row);
     row = row.child(text(title).key("title").font(UI_MED).color(if r.active { p.text } else { p.faint }).grow(1.0).shrink().min_w(0.0).truncate().dir(rune::Direction::Auto));
@@ -92,7 +93,7 @@ pub(super) enum Lead<'a> {
 /// The label toggles the group; at its end a collapsed group counts its open tabs, and a
 /// project's pencil (shown on hover, over the count) starts a session there.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lead, section: bool, first: bool, collapsed: bool, open: usize, new_session: Option<(String, opencode_kit::servers::ServerKey)>) -> El {
+pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lead, section: bool, first: bool, collapsed: bool, open: usize, new_session: Option<(String, opencode_kit::servers::ServerKey)>, project_menu: Option<(String, opencode_kit::servers::ServerKey)>) -> El {
     let toggle_key = key.to_owned();
     let glyph = match lead {
         Lead::Project(proj) => crate::icons::badge(s, p, Some(proj), &proj.name),
@@ -114,7 +115,7 @@ pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lea
         .center_y()
         .radius(6.0)
         .focus_inset(p)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.instant();
             let c = &mut s.project_state.customize.collapsed;
             let next = !c.get(&toggle_key).copied().unwrap_or(false);
@@ -122,25 +123,57 @@ pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lea
         })
         .child(el().size(16.0, 16.0).center().child(glyph))
         .child(text(label).font(font).color(ink).group_color(hover_ink).grow(1.0).shrink().truncate().dir(rune::Direction::Auto));
+    let menu_anchor = format!("{key}-menu");
+    let menu_open = project_menu.is_some() && s.popup.open_at(&menu_anchor);
+    let opts_btn = project_menu.map(|(pid, server)| {
+        let anchor = menu_anchor.clone();
+        let b = super::super::home::projects::icon_button(p, &anchor, t!("common.moreOptions"), &ic::OUTLINE_DOTS, menu_open)
+            .menu_button(anchor.clone(), move |s: &mut App, tx: &mut Tx| {
+                let menu = Menu::new(t!("common.moreOptions"))
+                    .align(rune::Align::End)
+                    .gap(4.0)
+                    .item(Item::new("edit", t!("dialog.project.edit.title")))
+                    .separator()
+                    .item(Item::new("close", t!("common.close")));
+                let (srv, id) = (server.clone(), pid.clone());
+                popup::open_drawn(s, menu, anchor.clone(), tx, move |s: &mut App, picked, tx| match picked {
+                    Some("edit") => s.open_project_settings(&srv, &id, tx),
+                    Some("close") => s.close_project(&srv, &id, tx),
+                    _ => {}
+                });
+            });
+        if menu_open { b } else { b.group_opacity(0.0, 1.0) }
+    });
     let mut end = el().key("end").size(20.0, 20.0).center();
     if collapsed && open > 0 {
         let count = text(open.to_string()).key("count").font(LABEL).color(p.faint);
-        end = end.child(if new_session.is_some() { count.group_opacity(1.0, 0.0) } else { count });
+        end = end.child(if new_session.is_some() { if menu_open { count.opacity(0.0) } else { count.group_opacity(1.0, 0.0) } } else { count });
     }
     if let Some((dir, server)) = new_session {
         let b = super::super::home::projects::icon_button(p, &format!("{key}-new"), t!("command.session.new"), &ic::EDIT, false)
             .absolute(0.0, 0.0)
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            .on_press(move |s: &mut App, tx: &mut Tx| {
                 if server != *crate::servers::runtime::active(s) {
                     crate::servers::runtime::switch(s, &server);
                 }
                 s.new_session_in(&dir, tx)
             });
-        end = end.child(b.group_opacity(0.0, 1.0));
+        end = end.child(if menu_open { b } else { b.group_opacity(0.0, 1.0) });
     }
-    let r = row().key(format!("head-{key}")).w_full().pr(4.0).center_y().radius(6.0).hover_group().child(button).child(end);
+    let r = row()
+        .key(format!("head-{key}"))
+        .w_full()
+        .pr(4.0)
+        .center_y()
+        .radius(6.0)
+        .hover_group()
+        .child(button)
+        .children(opts_btn)
+        .child(end);
     if section {
         r.h(24.0).mt(if first { 0.0 } else { 8.0 })
+    } else if menu_open {
+        r.h(28.0).fill(p.hover).hover(p.hover)
     } else {
         r.h(28.0).hover(p.hover)
     }
@@ -233,7 +266,6 @@ pub(super) struct RecentTabRow<'a> {
     pub mark: Option<rune_kit::shell::TabItemStatus>,
     pub subtitle: Option<String>,
     pub editor: Option<El>,
-    pub dragging: bool,
     pub hide_avatar: bool,
     pub show_hints: bool,
 }
@@ -268,12 +300,9 @@ pub(super) fn recent_tab_row(
             .grow(1.0)
             .shrink()
             .min_w(0.0)
-            .py(2.0)
-            .mt(-2.0)
-            .mb(-2.0)
             .mr(24.0)
             .dir(rune::Direction::Auto)
-            .clip_fade_linear(0.0, 0.0, 16.0, 0.0)
+            .clip_fade_x_linear(0.0, 16.0)
             .child(text(title.clone()).key("label").font(font).color(ink).grow(1.0).shrink().truncate_fade_width(0.0).a11y_hidden()),
         None => row()
             .key("title")
@@ -316,7 +345,7 @@ pub(super) fn recent_tab_row(
     if !editing {
         let (open_id, hover_id) = (id.clone(), id.clone());
         r = r
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            .on_press(move |s: &mut App, tx: &mut Tx| {
                 s.open(&open_id, tx);
                 tx.scroll_into_view_in("recent-scroll", format!("rg-row-{open_id}"));
             })
@@ -341,10 +370,6 @@ pub(super) fn recent_tab_row(
             None => r.description_static(""),
         }
     };
-    let renaming = editing || crate::view::tab_strip::is_renaming_tab(s, crate::servers::runtime::active(s), id, false);
-    if row_data.show_hints && row_data.shortcut.is_none() && !renaming && !row_data.dragging {
-        r = r.layer_opacity(0.38);
-    }
     // After the handlers, which would make it a button.
     r.role("tab")
 }

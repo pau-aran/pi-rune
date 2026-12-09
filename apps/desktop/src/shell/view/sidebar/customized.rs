@@ -72,12 +72,17 @@ fn gather(s: &App, show_subagents: bool) -> (Vec<Row>, Vec<Item<'_>>) {
             continue;
         }
         let project = s.project_for_session(info);
+        let active = !s.settings_open() && *s.route == Route::here(info.id.to_string());
+        // A closed project's recent sessions stay out of the list until used again (`opencode#69108`).
+        if project.is_some_and(|p| s.is_project_closed(&p.id)) && !active {
+            continue;
+        }
         rows.push(Row {
             key,
             server: here.as_str().to_owned(),
             project: project.map(|p| p.id.clone()),
             open: false,
-            active: !s.settings_open() && *s.route == Route::here(info.id.clone()),
+            active,
             parent: info.parent.as_deref().map(|p| super::state::key(here.as_str(), p)),
             status: m::status_of(s.tab_status(&info.id)),
             updated: s.recent_page.active_ms(info),
@@ -261,7 +266,7 @@ pub(crate) fn customized(s: &App, p: &Pal) -> El {
     }
     let server_opts: Vec<(String, String)> = servers.iter().map(|e| (e.key().as_str().to_owned(), crate::servers::registry::label(&e.conn))).collect();
     let here = crate::servers::runtime::active(s).clone();
-    let unread: Vec<String> = listed.iter().filter_map(|&i| items[i].session.filter(|ses| items[i].server == here && (ses.unread() || crate::session_menu::unread::manual(s, &here, &ses.id))).map(|ses| ses.id.clone())).collect();
+    let unread: Vec<String> = listed.iter().filter_map(|&i| items[i].session.filter(|ses| items[i].server == here && (ses.unread() || crate::session_menu::unread::manual(s, &here, &ses.id))).map(|ses| ses.id.to_string())).collect();
 
     let header = header(s, p, server_opts, projects, unread);
     let viewport = col().grow(1.0).shrink().min_h(0.0);
@@ -276,7 +281,7 @@ fn header(s: &App, p: &Pal, servers: Vec<(String, String)>, projects: Vec<(Strin
         let o = super::menu::Options { servers: servers.clone(), projects: projects.clone(), can_mark_read: !unread.is_empty(), unread: unread.clone() };
         super::menu::open(s, o, tx)
     });
-    let new = super::super::home::projects::icon_button(p, "customize-new", t!("command.session.new"), &ic::PLUS, false).on_press_tx(|s: &mut App, tx: &mut Tx| s.new_session(tx));
+    let new = super::super::home::projects::icon_button(p, "customize-new", t!("command.session.new"), &ic::PLUS, false).on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx));
     row()
         .key("customize-header")
         .w_full()
@@ -300,7 +305,7 @@ fn no_match(p: &Pal) -> El {
         .gap(4.0)
         .child(text(t!("sidebar.view.noMatch")).font(UI_SMALL).color(p.faint).shrink())
         .child(
-            row().key("reset").role("button").label(t!("sidebar.view.resetFilters")).focus_inset(p).hover_group().on_press_tx(|s: &mut App, tx: &mut Tx| {
+            row().key("reset").role("button").label(t!("sidebar.view.resetFilters")).focus_inset(p).hover_group().on_press(|s: &mut App, tx: &mut Tx| {
                 tx.instant();
                 s.project_state.customize.filters = Default::default();
             }).child(text(t!("sidebar.view.resetFilters")).font(UI_SMALL).color(p.faint).group_color(p.text)),
@@ -384,12 +389,14 @@ impl Ctx<'_, '_> {
             (_, Some(proj)) => (proj.name.clone(), Lead::Project(proj)),
             _ => (t!("sidebar.view.other").to_owned(), Lead::Other),
         };
-        // A group's server, or the first of its rows' servers, takes its new sessions.
-        let new_session = project.map(|proj| {
+        // A group's server, or the first of its rows' servers, takes its new sessions and actions.
+        let owner_server = project.map(|_| {
             let server = g.server.clone().or_else(|| g.rows.first().map(|&i| self.rows[i].server.clone())).unwrap_or_else(|| crate::servers::runtime::active(s).as_str().to_owned());
-            (proj.directory.clone(), opencode_kit::servers::ServerKey::new(&server))
+            opencode_kit::servers::ServerKey::new(&server)
         });
-        group_header(s, self.p, &g.key, label, lead, section, first, g.collapsed, g.open, new_session)
+        let new_session = project.zip(owner_server.clone()).map(|(proj, srv)| (proj.directory.clone(), srv));
+        let project_menu = project.zip(owner_server).map(|(proj, srv)| (proj.id.clone(), srv));
+        group_header(s, self.p, &g.key, label, lead, section, first, g.collapsed, g.open, new_session, project_menu)
     }
 
     /// The sessions under each open tab in the section: its subagents (`tabFooter`), after them.
@@ -407,7 +414,7 @@ impl Ctx<'_, '_> {
         let out: Vec<El> = indices.into_iter().filter_map(|i| self.session(i, false)).collect();
         let key = g.key.clone();
         let more = has_more.then(|| {
-            ghost_button(self.p, &format!("cz-more-{}", g.key), t!("sidebar.organize.showMore"), true).on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            ghost_button(self.p, &format!("cz-more-{}", g.key), t!("sidebar.organize.showMore"), true).on_press(move |s: &mut App, tx: &mut Tx| {
                 tx.instant();
                 s.project_state.customize.limits.insert(key.clone(), limit + step);
             })

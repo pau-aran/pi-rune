@@ -2,6 +2,8 @@
 
 pub mod chrome;
 pub mod find;
+pub(crate) mod full_texts;
+mod highlight;
 pub mod nav;
 pub mod state;
 pub mod view;

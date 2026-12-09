@@ -240,7 +240,7 @@ pub fn frame<S: TimelineHost>(p: &Pal, card: El, d: &DiagramFrame<'_>, style: &R
             }
             tx.live_only();
         })
-        .on_double_press_tx(move |s: &mut S, tx| {
+        .on_double_press(move |s: &mut S, tx: &mut Tx| {
             open(s, id, tx);
         })
         .child(button::<S>(p, id).pin(None, Some(8.0), Some(8.0), None))
@@ -261,7 +261,7 @@ fn button<S: TimelineHost>(p: &Pal, id: u64) -> El {
             .role("button")
             .label_static(opencode_i18n::t!("rune.diagram.openFullSize"))
             .help(opencode_i18n::t!("rune.diagram.openFullSize"))
-            .on_press_tx(move |s: &mut S, tx| {
+            .on_press(move |s: &mut S, tx: &mut Tx| {
                 open(s, id, tx);
             })
             .child(icon(&EXPAND_ICON, 13.0).color(p.icon_muted)),

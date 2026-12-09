@@ -91,8 +91,8 @@ pub fn settings_section(s: &App, p: &Pal) -> Option<El> {
         .flex_wrap()
         .justify_end()
         .child(action(p, "plugins-open-folder", t!("rune.plugins.openFolder")).on_press(|_: &mut App| install::open_folder()))
-        .child(action(p, "plugins-install", t!("rune.plugins.install")).on_press_tx(|app: &mut App, tx: &mut Tx| install::dispatch(app, Event::Install, tx)))
-        .child(action(p, "plugins-install-link", t!("rune.plugins.installLink")).on_press_tx(|app: &mut App, tx: &mut Tx| install::dispatch(app, Event::InstallLink, tx)));
+        .child(action(p, "plugins-install", t!("rune.plugins.install")).on_press(|app: &mut App, tx: &mut Tx| install::dispatch(app, Event::Install, tx)))
+        .child(action(p, "plugins-install-link", t!("rune.plugins.installLink")).on_press(|app: &mut App, tx: &mut Tx| install::dispatch(app, Event::InstallLink, tx)));
     let content = col().w_full().gap(16.0).children(install_ready.then_some(actions)).children(list);
     Some(col().key("plugins-settings").w_full().gap(32.0).child(crate::settings::section(p, "Plugins", content)).children(own))
 }
@@ -125,27 +125,27 @@ fn controls(p: &Pal, lp: &Plugin) -> El {
     let switchable = matches!(lp.life, Life::Running(_) | Life::Reloading(_) | Life::Disabled | Life::Errored { .. } | Life::AwaitingTrust | Life::Dormant);
     let toggle = switchable.then(|| {
         let id = id.clone();
-        crate::settings::switch(p, &format!("plugin-switch-{id}"), lp.life.listed()).on_press_tx(move |app: &mut App, tx: &mut Tx| toggle(app, &id, tx))
+        crate::settings::switch(p, &format!("plugin-switch-{id}"), lp.life.listed()).on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &id, tx))
     });
     let uninstall = lp.origin.dir().filter(|_| lp.tier == Tier::User).map(|dir| {
         let (id, name, dir) = (id.clone(), lp.manifest.name.clone(), dir.to_path_buf());
         action(p, &format!("plugin-uninstall-{id}"), t!("rune.plugins.uninstall"))
-            .on_press_tx(move |app: &mut App, tx: &mut Tx| install::dispatch(app, Event::Uninstall { id: id.clone(), name: name.clone(), dir: dir.clone() }, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| install::dispatch(app, Event::Uninstall { id: id.clone(), name: name.clone(), dir: dir.clone() }, tx))
     });
     let update = lp.origin.dir().filter(|dir| lp.tier == Tier::User && git_link::linked(dir)).map(|dir| {
         let (id, name, dir) = (id.clone(), lp.manifest.name.clone(), dir.to_path_buf());
         action(p, &format!("plugin-update-{id}"), t!("rune.plugins.update"))
-            .on_press_tx(move |app: &mut App, tx: &mut Tx| install::dispatch(app, Event::Update { id: id.clone(), name: name.clone(), dir: dir.clone() }, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| install::dispatch(app, Event::Update { id: id.clone(), name: name.clone(), dir: dir.clone() }, tx))
     });
     let inspect = {
         let id = id.clone();
-        action(p, &format!("plugin-inspect-{id}"), t!("rune.plugins.inspect")).on_press_tx(move |app: &mut App, tx: &mut Tx| {
+        action(p, &format!("plugin-inspect-{id}"), t!("rune.plugins.inspect")).on_press(move |app: &mut App, tx: &mut Tx| {
             super::inspector::open(app, id.clone(), tx);
         })
     };
     let reload = matches!(lp.life, Life::Running(_) | Life::Errored { .. } | Life::Dormant).then(|| {
         action(p, &format!("plugin-reload-{id}"), t!("rune.plugins.reload"))
-            .on_press_tx(move |app: &mut App, tx: &mut Tx| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.instant();
                 // A dormant one starts: what Reload gives a running one, its files' current setup.
                 if dormant::wake(app, &id, dormant::Why::Use) {

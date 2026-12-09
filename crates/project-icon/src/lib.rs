@@ -13,6 +13,8 @@
 //! premultiplied alpha, so 16 pt at 2× uses an exact mip; SVGs and marks are drawn at the size
 //! they show at.
 
+#![forbid(unsafe_code)]
+
 mod find;
 mod finish;
 mod funky;
@@ -21,6 +23,7 @@ mod retro;
 mod sprites;
 mod pixels;
 mod styles;
+mod tint;
 mod unread;
 
 use std::cell::{Cell, RefCell};
@@ -131,8 +134,8 @@ fn trim_found(found: &mut HashMap<String, Found>, incoming: &str) {
 /// Seed (empty for Desktop), dark, colour, pixels, look, finish, and whether its ring is left off.
 type MarkKey = (String, bool, usize, u32, (Style, i32, i32), Finish, bool);
 
-/// Content-addressed identity for theme-adapted monochrome icons (`Image::id()` BLAKE3 digest for
-/// rasters, precomputed byte digest for SVGs) so frames never hash pixel buffers.
+/// Content-addressed identity for theme-adapted monochrome icons and icon hues (`Image::id()`
+/// BLAKE3 digest for rasters, precomputed byte digest for SVGs) so frames never hash pixel buffers.
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 enum AdaptedKey {
     Raster([u8; 32]),
@@ -151,6 +154,7 @@ pub struct Icons {
     marks: RefCell<HashMap<MarkKey, Image>>,
     lights: RefCell<HashMap<(Finish, bool, u32, u32), Image>>,
     adapted: RefCell<HashMap<(AdaptedKey, bool), Option<Image>>>,
+    hues: RefCell<HashMap<AdaptedKey, Option<f32>>>,
     vectors: RefCell<HashMap<(u64, u32), Image>>,
     unread: RefCell<unread::Tiles>,
 }

@@ -138,6 +138,9 @@ fn pick(host: &mut dyn ConnectHost, id: &str, tx: &mut Tx) {
 }
 
 fn close_on_backdrop(host: &mut dyn ConnectHost, authorizing: bool, tx: &mut Tx) {
+    if crate::steps::accounts::close_menu(host, tx.by_keys(), tx) {
+        return;
+    }
     if !authorizing {
         crate::close(host, tx);
         tx.animated();
@@ -259,7 +262,7 @@ fn build_focus_host(label: String, body: El) -> El {
 }
 
 fn close_button<H: ConnectHost + 'static>(p: &Pal) -> El {
-    close_button_shell(p).on_press_tx(|s: &mut H, tx: &mut Tx| { crate::close(s, tx); tx.animated(); })
+    close_button_shell(p).on_press(|s: &mut H, tx: &mut Tx| { crate::close(s, tx); tx.animated(); })
 }
 
 fn close_button_shell(p: &Pal) -> El {
@@ -278,7 +281,7 @@ fn crumb<H: ConnectHost + 'static>(content: El, key: &'static str, name: String,
     let el = content.key(key);
     match target {
         None => el,
-        Some(target) => el.role("button").label(name).on_press_tx(move |s: &mut H, tx: &mut Tx| navigate(s, target, tx)),
+        Some(target) => el.role("button").label(name).on_press(move |s: &mut H, tx: &mut Tx| navigate(s, target, tx)),
     }
 }
 
@@ -368,10 +371,10 @@ fn picker<H: ConnectHost + 'static>(s: &H, open: &Open, p: &Pal) -> El {
         .width(None)
         .height(32.0)
         .plain()
-        .on_edit(|s: &mut H| s.connect_mut().search_mut())
+        .on_edit_opt(|s: &mut H| s.connect_mut().search_mut())
         .on_change(|s: &mut H, tx: &mut Tx| clear_active(s, tx))
         .on_key(|s: &mut H, ev, tx| crate::key(s, ev, tx))
-        .build(kit(p))
+        .build(&kit(p))
         .key("connect-search");
     let groups = groups(s);
     let sections: Vec<El> = groups
@@ -431,7 +434,7 @@ fn provider_row<H: ConnectHost + 'static>(p: &Pal, r: &Row, active: bool) -> El 
     }
     let (id, hover_id) = (r.id.clone(), r.id.clone());
     base.on_hover_change(move |s: &mut H, inside, tx: &mut Tx| set_active_on_hover(s, &hover_id, inside, tx))
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| pick(s, &id, tx))
+        .on_press(move |s: &mut H, tx: &mut Tx| pick(s, &id, tx))
 }
 
 fn build_provider_row_shell(p: &Pal, r: &Row, active: bool) -> El {

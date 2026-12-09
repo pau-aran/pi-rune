@@ -244,7 +244,7 @@ pub(super) fn open(s: &App, w: Window, frame: Option<Frame>, inactive: bool) -> 
 
 /// Window `w`'s spec: the app, at `frame` when it has one.
 fn window(mut w: Window, frame: Option<Frame>) -> WindowSpec<App> {
-    w.placement = super::placement::Placement::opening(frame.as_ref());
+    w.placement.set(super::placement::Placement::opening(frame.as_ref()));
     w.scale = display_scale(frame.as_ref()).unwrap_or(0.0);
     let (id, life, is_settings) = (w.id.clone(), w.life, w.is_settings());
     // What this window's view read from layout when it last rested or closed: its first view
@@ -310,7 +310,7 @@ fn window(mut w: Window, frame: Option<Frame>) -> WindowSpec<App> {
             if let Some((sid, msgs)) = rt.state.painted_session()
                 && msgs > 0
                 && !crate::launch::waiting(&rt.state)
-                && rt.state.launch.cold_transcript.is_none()
+                && !rt.state.launch.cold_transcripts.contains_key(sid)
                 && rt.state.pages.first_read_done(sid)
             {
                 crate::launch::last_exit::mark_restore_settled(sid);

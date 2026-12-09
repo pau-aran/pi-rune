@@ -45,20 +45,15 @@ pub fn land<S: TimelineHost>(s: &mut S, session: &str, local: &str, from: &str, 
         let gate = s.working_state().fades.launch(local);
         tx.launch_gated(from, format!("u-{local}/bubble"), gate);
     } else {
-        // Re-attach follow immediately alongside the instant scroll jump so a same-tick settle
-        // cannot snap back to the old scrolled-up anchor (`interaction.ts:183-199`), while keeping
-        // the commit animated so a multi-line composer shrinks smoothly on `SLIDE` and
-        // `Fades::cut` keeps `working-status` from flying across the scroll cut.
+        // Re-attach follow immediately alongside an instant jump to the end (`interaction.ts:183-199`).
+        // `scroll_to_y(..., f32::MAX)` under `tx.instant()` clamps to `st.max`, pins `stick_bottom`,
+        // and remounts culled tail rows under `Commit::Instant`, whereas `scroll_to_bottom_instant`
+        // remounts with `Tx::default()` (`cut = false`) while `keys_fresh` is set and would re-grow
+        // offscreen settled rows from 0.
         s.ends_mut().set_at_end(session, true);
-        tx.scroll_to_bottom_instant(format!("scroll-{session}"));
-        if s.smooth_timeline() && !s.reduced_motion() {
-            s.working_state().fades.cut();
-            tx.animated();
-            tx.motion(opencode_ui::roll::SLIDE);
-            tx.follow_edge();
-        } else {
-            tx.instant();
-        }
+        s.working_state().fades.cut();
+        tx.instant();
+        tx.scroll_to_y(format!("scroll-{session}"), f32::MAX);
     }
 }
 
@@ -127,25 +122,37 @@ pub fn ghost(p: &Pal, key: &str, label: &str, chevron: bool, color: Color) -> El
 }
 
 /// [`ghost`] around any label: `button-v2` ghost-muted at size normal (`button.css:41-44,
-/// 247-283`), 28 tall with 6 pt corners and 11 in from its start. The chevron
-/// (`editor.tsx:1108`, `-ms-0.5 -me-1` on the 6 pt gap) sits 4 after the label and 7 in
-/// from the end, in `icon-icon-muted`, or `icon-icon-base` while its menu is `open`. Its
-/// keyboard ring sits 2 inside it, where the toolbar's clip can't cut it (`editor.css:70-73`).
+/// 247-283`), 28 tall with 6 pt corners and 11 in from its start.
 pub fn ghost_with(p: &Pal, key: &str, label: El, chevron: bool, open: bool) -> El {
-    row()
+    ghost_caret(p, key, label, if chevron { crate::knobs::Caret::Always } else { crate::knobs::Caret::Never }, open)
+}
+
+/// [`ghost_with`] with a [`Caret`](crate::knobs::Caret) mode. The chevron (`editor.tsx:1108`,
+/// `-ms-0.5 -me-1` on the 6 pt gap) sits 4 after the label and 7 in from the end, in
+/// `icon-icon-muted` (`icon-icon-base` while `open`); in `Hover` its 16 pt box stays in layout so
+/// hovering never shifts neighbours. Its keyboard ring sits 2 inside it (`editor.css:70-73`).
+pub fn ghost_caret(p: &Pal, key: &str, label: El, caret: crate::knobs::Caret, open: bool) -> El {
+    let room = caret.takes_room();
+    let chevron = room.then(|| {
+        let g = icon(&ic::CHEVRON_DOWN, 16.0).key("chevron").color(if open { p.icon } else { p.icon_muted }).opacity_motion(crate::style::INSTANT);
+        if caret == crate::knobs::Caret::Hover && !open && !crate::style::hover_none() { g.group_opacity(0.0, 1.0) } else { g }
+    });
+    let b = row()
         .key(key)
         .role("button")
         .h(28.0)
         .pl(11.0)
-        .pr(if chevron { 7.0 } else { 11.0 })
+        .pr(if room { 7.0 } else { 11.0 })
         .gap(4.0)
         .center_y()
         .radius(6.0)
         .hover(p.hover)
         .press(p.pressed)
+        .hover_motion(crate::style::INSTANT, crate::style::INSTANT)
         .focus_inset(p)
         .child(label)
-        .children(chevron.then(|| icon(&ic::CHEVRON_DOWN, 16.0).key("chevron").color(if open { p.icon } else { p.icon_muted })))
+        .children(chevron);
+    if caret == crate::knobs::Caret::Hover { b.hover_group() } else { b }
 }
 
 /// The `/` between a provider and its model (`slash.css`): the neighbouring text's size and
@@ -174,7 +181,7 @@ pub fn attach_button<S: ComposerHost>(p: &Pal) -> El {
         .hover(p.hover)
         .press(p.pressed)
         .focus_inset(p)
-        .on_press_tx(S::composer_pick_attachment)
+        .on_press(S::composer_pick_attachment)
         .child(icon(&ic::PLUS, 16.0).color(p.icon_muted))
 }
 
@@ -571,7 +578,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
         // `tabIndex={mode === "normal" ? undefined : -1}` (`editor.tsx:1546-1569`).
         if live {
             let b = if s.composer_shell_mode() { b.tab_index(-1) } else { b };
-            b.help(label).help_above().on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            b.help(label).help_above().on_press(move |s: &mut S, tx: &mut Tx| {
                 if stop {
                     stop_from_click(s, tx);
                 } else {
@@ -634,7 +641,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
             // instead of blurring it so typing enters via `type_to_compose` as a stray keyboard focus.
             .preserve_focus_on_press(true)
             .press_on_down()
-            .on_press_tx(|s: &mut S, tx: &mut Tx| {
+            .on_press(|s: &mut S, tx: &mut Tx| {
                 if !s.composer_edit().focused {
                     let end = s.composer_edit().text.len();
                     let e = s.composer_edit_mut();

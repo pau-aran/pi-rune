@@ -6,14 +6,14 @@
 use std::hash::{Hash, Hasher};
 
 use rune::{El, Tx, col, el, row, text};
-use rune_psychoscript::{Data, JsFn, Script};
+use rune_psychoscript::{Data, JsFn, LogLevel, Script};
 use session_view::palette::Elevate as _;
 
 use crate::App;
 use crate::palette::Pal;
 use crate::plugin_host::plugin::{Contrib, Contribs};
 use crate::plugin_host::services::{self, map};
-use crate::plugin_host::{Flyout, FlyoutEvent, Life, OpenDialog, Overlay, cx, dormant, epoch, icons, reload, requests};
+use crate::plugin_host::{Flyout, FlyoutEvent, Life, OpenDialog, Overlay, console, cx, dormant, epoch, icons, reload, requests};
 use crate::view::UI_MED;
 
 pub(crate) use super::slots::{PillAnswerCache, TitlebarAnswerCache};
@@ -73,17 +73,13 @@ pub(super) fn render_opt_lazy(
         reads.get(surface).map_or_else(|| stamp_surface_deps(app, plugins, &[]), |deps| stamp_surface_deps(app, plugins, deps))
     };
     let mut h = std::hash::DefaultHasher::new();
-    (half.surface_version(Some(script)), epoch(), p.theme, p.generation, p.dark, reduced_motion, dep_stamp, props_hash).hash(&mut h);
+    (half.surface_version(Some(script)), f.vm_id(), epoch(), p.theme, p.generation, p.dark, reduced_motion, dep_stamp, props_hash).hash(&mut h);
     let version = h.finish();
-    let (mut executed, mut failed, mut slot_nil, mut read) = (false, false, false, Vec::new());
+    enum Miss { Hit, Present, Absent, LoggedError, Errored }
+    let (mut executed, mut outcome, mut read) = (false, Miss::Hit, Vec::new());
     let run_miss = || {
         struct Restore(bool, u32);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                FAILED.set(self.0);
-                RENDER_DEPTH.set(self.1);
-            }
-        }
+        impl Drop for Restore { fn drop(&mut self) { FAILED.set(self.0); RENDER_DEPTH.set(self.1); } }
         let restore = Restore(FAILED.replace(false), RENDER_DEPTH.replace(RENDER_DEPTH.get() + 1));
         script.set_reduced_motion(reduced_motion);
         let props = build_props();
@@ -93,59 +89,73 @@ pub(super) fn render_opt_lazy(
         let trace_args = trace_on.then(|| format!("{props:?}"));
         let t0 = trace_on.then(rune::time::Instant::now);
         let id = half.id.clone();
-        let _ = opencode_plugin_runtime::contribs::take_last_slot_returned_nil();
         let embed_guard = crate::plugin_host::native::embeds::begin_surface_render();
         let dnd_guard = super::dnd::begin_surface_render(surface);
         let _split_guard = super::split_pane::begin_surface_render();
         let perf_spans = crate::shell::perf::active_span_handle(app);
         let perf_label = perf_spans.as_ref().map(|_| crate::shell::perf::spans::bundled_plugin_label(plugin.tier, &plugin.manifest.id));
-        let (built, rec) = crate::shell::perf::spans::record_opt(
+        let (res, rec) = crate::shell::perf::spans::record_opt(
             perf_spans.as_ref(), crate::shell::perf::spans::VIEW_PLUGIN_SURFACE, perf_label,
-            || cx::recording(|| cx::rendering_as(&id, || super::tooltip::with_surface(surface, || {
-                cx::enter(app, || script.render_fn::<App>(surface, version, p.dark, f, &[props]))
+            || cx::recording(|| cx::rendering_surface(&id, surface, &props, || super::tooltip::with_surface(surface, || {
+                cx::enter(app, || script.render_fn::<App>(surface, version, p.dark, f, std::slice::from_ref(&props)))
             }))),
         );
         let ran = script.metrics().renders > before;
         dnd_guard.finish(app, &id, surface, ran);
         embed_guard.finish(app, id, surface, ran);
-        failed = FAILED.get();
+        let logged_error = FAILED.get();
         drop(restore);
+        let err_or_empty = || if settings_page { page_error_card(p, &plugin.manifest.id, &plugin.manifest.name, None) } else { el() };
+        let built = match res {
+            Ok(Some(node)) if !logged_error => { outcome = Miss::Present; node }
+            Ok(None) if !logged_error => { outcome = Miss::Absent; el() }
+            Ok(node) => { outcome = Miss::LoggedError; if chrome || settings_page { err_or_empty() } else { node.unwrap_or_else(el) } }
+            Err(err) => {
+                outcome = Miss::Errored;
+                // Pre-flight errors (`failed`/stopped/stale `JsFn`/`with_ui(false)`) return `Err`
+                // before the memo lookup without firing the script log hook (`FAILED`).
+                if !logged_error { console::push(&half.id, LogLevel::Error, &err.message); }
+                if chrome || settings_page { err_or_empty() } else { script.error_card::<App>(&err, p.dark) }
+            }
+        };
         if ran {
             executed = true;
-            slot_nil = chrome && opencode_plugin_runtime::contribs::take_last_slot_returned_nil();
             read = rec;
             if let (Some(t0), Some(args_str)) = (t0, trace_args) {
                 crate::files::trace::plugin(&plugin.manifest.id, "render", surface, &args_str, t0.elapsed().as_micros() as u64);
             }
-            bench(app, p, script, surface, f, &props_for_bench);
+            if !matches!(outcome, Miss::Errored) { bench(app, p, script, surface, f, &props_for_bench); }
         }
         built
     };
-    let built = if surface.starts_with("window:") {
-        run_miss()
-    } else {
+    let built = if surface.starts_with("window:") { run_miss() } else {
         let mut memo_key = String::with_capacity(script.memo_prefix().len() + surface.len());
         memo_key.push_str(script.memo_prefix());
         memo_key.push_str(surface);
         rune::memo::memo_with_hash(memo_key, version, run_miss)
     };
-    if failed && (chrome || settings_page) {
+    if matches!(outcome, Miss::LoggedError | Miss::Errored) && (chrome || settings_page) {
         half.failed.borrow_mut().insert(surface.to_owned());
-        return settings_page.then(|| page_error_card(p, &plugin.manifest.id, &plugin.manifest.name, None));
+        if chrome { half.empty.borrow_mut().remove(surface); }
+        return settings_page.then_some(built);
+    }
+    if chrome && matches!(outcome, Miss::Absent | Miss::Present) {
+        let mut empty = half.empty.borrow_mut();
+        if matches!(outcome, Miss::Absent) { empty.insert(surface.to_owned()); } else { empty.remove(surface); }
     }
     if executed {
-        if chrome {
-            if slot_nil { half.empty.borrow_mut().insert(surface.to_owned()); } else { half.empty.borrow_mut().remove(surface); }
-        }
         // Subscribe the enclosing `region_with` to non-PluginHost `Tracked` deps on Frame 1
         // (outside `memo_with_hash`'s `Tracked::Paused`).
         if !read.is_empty() { let _ = stamp_surface_deps(app, plugins, &read); }
-        half.reads.borrow_mut().insert(surface.to_owned(), read);
+        let mut reads = half.reads.borrow_mut();
+        if matches!(outcome, Miss::Errored) {
+            let entry = reads.entry(surface.to_owned()).or_default();
+            for dep in read { if !entry.contains(&dep) { entry.push(dep); } }
+        } else { reads.insert(surface.to_owned(), read); }
+        drop(reads);
         services::timeline::invalidate_reader_cache();
         plugins.renders.set(plugins.renders.get() + 1);
-    } else {
-        plugins.hits.set(plugins.hits.get() + 1);
-    }
+    } else if !matches!(outcome, Miss::Errored) { plugins.hits.set(plugins.hits.get() + 1); }
     // Nested renders (a file viewer inside `ui.codeView`) propagate reads to the enclosing surface.
     if RENDER_DEPTH.get() > 0 {
         half.reads.borrow().get(surface).into_iter().flatten().for_each(|dep| cx::read(dep.clone()));
@@ -256,16 +266,17 @@ fn bench(app: &App, p: &Pal, script: &Script, surface: &str, f: &JsFn, props: &O
     }
     let id = format!("bench:{surface}");
     for (name, seed, warm) in [("rebuild", 0x5eed_0000u64, false), ("warm", 0x3eed_0000, true)] {
-        let mut times: Vec<f64> = (0..1000u64)
-            .map(|n| {
-                let start = rune::time::Instant::now();
-                let run = || cx::enter(app, || script.render_fn::<App>(&id, n ^ seed, p.dark, f, std::slice::from_ref(props)));
-                let built = if warm { rune::memo::as_next_build(run) } else { run() };
-                let us = start.elapsed().as_secs_f64() * 1e6;
-                drop(built);
-                us
-            })
-            .collect();
+        let mut times = Vec::with_capacity(1000);
+        for n in 0..1000u64 {
+            let start = rune::time::Instant::now();
+            let run = || cx::enter(app, || script.render_fn::<App>(&id, n ^ seed, p.dark, f, std::slice::from_ref(props)));
+            let built = if warm { rune::memo::as_next_build(run) } else { run() };
+            let us = start.elapsed().as_secs_f64() * 1e6;
+            match built {
+                Ok(node) => { drop(node); times.push(us); }
+                Err(err) => { eprintln!("plugin bench: {} {surface}: {name}#{nth} error: {}", script.name(), err.message); return; }
+            }
+        }
         times.sort_by(f64::total_cmp);
         eprintln!("plugin bench: {} {surface}: {name}#{nth} p50 {:.1} us p99 {:.1} us max {:.1} us (n 1000)", script.name(), times[499], times[989], times[999]);
     }
@@ -300,11 +311,13 @@ fn take<S: Clone>(list: &[Contrib<S>], f: &str) -> Vec<(&'static str, S, Option<
 // ---- Slots, titlebar, composer -----------------------------------------------------------------
 
 pub use super::slots::{
-    WindowSlotRender, draft_composer_after_slots, has_running_slot, has_slot, home_main_slots,
+    draft_composer_after_slots, has_running_slot, has_slot, home_main_slots,
     message_footer_slots, message_footer_version, message_menu_slots, pill_views,
     sidebar_header_slots, sidebar_items, sidebar_section_slots, slot_with, titlebar_items,
-    window_overlay_slots, window_slot,
+    window_overlay_slots,
 };
+pub(crate) use super::window_slots::WINDOW_SLOT_REGIONS;
+pub use super::window_slots::{WindowSlotRender, invalidate_perf_window_slots, window_slot};
 
 // ---- Popovers and dialogs ----------------------------------------------------------------------
 
@@ -347,7 +360,7 @@ pub fn popover_view(app: &App, p: &Pal) -> Vec<El> {
         // plugin's, and the view's title (else its label) names it (`plugin-pills.tsx`).
         let name = view.title.unwrap_or(view.label);
         let card = col()
-            .key(format!("plugin-pill-popover-{key}"))
+            .key(if sid.is_empty() { format!("plugin-pill-popover-{key}") } else { format!("plugin-pill-popover-{sid}-{key}") })
             .role("dialog")
             .label(name)
             .w(320.0)
@@ -364,36 +377,34 @@ pub fn popover_view(app: &App, p: &Pal) -> Vec<El> {
     let found = half.contribs.borrow().popovers.iter().find(|c| c.spec.id == *id).map(|c| (c.key, c.f("render").cloned()));
     let Some((key, Some(f))) = found else { return Vec::new() };
     let content = render(app, p, i, &format!("popover:{id}"), &f, map([("data", data.clone())]));
-    let content = col().key(format!("plugin-popover-{key}")).on_press(|_: &mut App| {}).child(content);
+    let mut content = col().key(format!("plugin-popover-{key}")).on_press(|_: &mut App| {}).child(content);
+    if key == "browser.site" {
+        content = content.motion(rune::Spring::NONE).instant_changes();
+    }
     let mut out = vec![scrim, crate::popover::place(&app.diag.knobs, content, anchor, *side, *align, *gap)];
     out.extend(flyout_view(app, p, i, flyout));
     wrap_popover_modal(app, out)
 }
 
-/// Wraps a plugin popover's scrim and surface in a raised modal scope when another Rune modal sits
-/// beneath `PLUGIN_TOP` and no `CHROME_POPUP` menu is open above the dialog, so outside clicks and
-/// the popover surface are not blocked by the modal underneath.
+/// Portals an imperative plugin popover into `POPOVERS` under a raised modal scope when another
+/// Rune modal sits beneath `PLUGIN_TOP` and no `CHROME_POPUP` menu is open above the dialog,
+/// preserving paint order, active-modal hit filtering, and `EscapeBand::POPOVER` dismissal order.
 fn wrap_popover_modal(app: &App, out: Vec<El>) -> Vec<El> {
     if !crate::popup::modal_open_below_popup(app) || app.popup.is_open() {
         return out;
     }
-    vec![
-        el().key("plugin-popover-modal")
-            .role("none")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .transition(rune::Transition::none())
-            .modal_tx(false, requests::close_popover)
-            .children(out)
-            .raise(),
-    ]
+    let modal = el().key("plugin-popover-modal").role("none")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .transition(rune::Transition::none())
+        .escape_band(rune::EscapeBand::POPOVER)
+        .modal_tx(false, requests::close_popover)
+        .children(out)
+        .raise();
+    vec![el().key("plugin-popover-portal").role("none").absolute(0.0, 0.0).portal(crate::overlays::target::POPOVERS, modal)]
 }
 
-/// The list a popover row opened, hung beside its row (drawn after the popover that holds the
-/// row): its top 2 above the row's, so its first row lines up with it across the list's 2 inset
-/// (`session-service-flyout`, `translateY(row - 2)`), 2 out from the row, which sits 2 inside
-/// the card, so it meets the card's edge.
+/// Popover submenu flyout (`session-service-flyout`, `translateY(row - 2)`), anchored 6 pt past
+/// the row (2 pt card inset + 4 pt air gap) so adjacent `p.floating` outer rings never collide.
 fn flyout_view(app: &App, p: &Pal, i: usize, flyout: &Flyout) -> Option<El> {
     let list = flyout.list()?;
     let half = &app.plugins.list[i].half;
@@ -416,7 +427,7 @@ fn flyout_view(app: &App, p: &Pal, i: usize, flyout: &Flyout) -> Option<El> {
             requests::step_flyout(s, None, FlyoutEvent::Settled, tx);
         })
         .child(content);
-    Some(col().key(format!("plugin-flyout-{key}")).anchored(list.row.clone(), list.side, rune::Align::Start, 2.0).on_press(|_: &mut App| {}).child(body))
+    Some(col().key(format!("plugin-flyout-{key}")).anchored(list.row.clone(), list.side, rune::Align::Start, 6.0).on_press(|_: &mut App| {}).child(body))
 }
 
 /// The open plugin dialog's card sized for `win`, without its modal scrim or focus trap (for
@@ -519,9 +530,14 @@ pub fn dialog_view_in(app: &App, p: &Pal, cx: &rune::Cx<App>, target: opencode_p
 /// Settings › Servers, with its latest health check.
 pub fn server_row(app: &App, p: &Pal, key: &str, rec: &crate::plugin_host::ServerRec) -> Option<El> {
     let plugin = key.split_once(':')?.0;
-    let (i, f) = app.plugins.running().find_map(|(i, pl)| {
+    let Some((i, f)) = app.plugins.running().find_map(|(i, pl)| {
         (pl.manifest.id == plugin).then(|| pl.half.contribs.borrow().server_sources.iter().find(|c| c.spec.id == rec.source).and_then(|c| c.f("row").cloned())).flatten().map(|f| (i, f))
-    })?;
+    }) else {
+        if crate::plugin_host::dormant::recorded_fn(app, plugin, "server_sources", &format!("{plugin}.{}", rec.source), "row") {
+            crate::plugin_host::dormant::want_now(app, plugin);
+        }
+        return None;
+    };
     let health = health_data(crate::servers::health::get(&opencode_kit::servers::ServerKey::new(key)).as_ref());
     let props = map([("id", Data::String(rec.id.clone())), ("key", Data::String(key.to_owned())), ("health", health)]);
     Some(render(app, p, i, &format!("server:{key}"), &f, props))
@@ -645,7 +661,7 @@ pub fn settings_page_actions(app: &App, p: &Pal, key: &str) -> Option<El> {
 }
 
 /// A plugin page's rail icon: one of the plugin's own (`icons/<name>.svg`) or a host icon by name.
-pub fn settings_page_icon(app: &App, key: &str) -> Option<&'static rune::Icon> {
+pub fn settings_page_icon(app: &App, key: &str) -> Option<rune::IconSource> {
     own_page(app, key).and_then(|(i, _, spec, _)| Some(icons::resolve(&app.plugins.list[i].manifest.id, &spec.icon?)))
 }
 
@@ -668,7 +684,7 @@ fn page_error_card(p: &Pal, id: &str, name: &str, why: Option<&str>) -> El {
         .border(0.5, p.border)
         .hover(p.hover)
         .press(p.pressed)
-        .on_press_tx(move |app: &mut App, tx: &mut Tx| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             tx.instant();
             if dormant::wake(app, &plugin_id, dormant::Why::Use) {
                 return;
@@ -740,11 +756,7 @@ pub fn code_block(app: &App, p: &Pal, language: &str, key: &str, code: &str, str
     let mut ph = std::hash::DefaultHasher::new();
     (code, language, sid, streaming, version).hash(&mut ph);
     struct RestoreNative(Option<El>);
-    impl Drop for RestoreNative {
-        fn drop(&mut self) {
-            NATIVE.set(self.0.take());
-        }
-    }
+    impl Drop for RestoreNative { fn drop(&mut self) { NATIVE.set(self.0.take()); } }
     let _restore_native = RestoreNative(NATIVE.replace(Some(native)));
     let built = render_lazy(app, p, i, &format!("code:{}:{}:{key}", spec.id, sid.unwrap_or_default()), &f, ph.finish(), || {
         map([

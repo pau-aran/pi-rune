@@ -5,6 +5,7 @@
 
 pub(crate) mod calls_scan;
 pub mod codemode;
+mod input;
 pub mod summary;
 pub(crate) mod wire_scan;
 
@@ -43,10 +44,17 @@ pub(crate) struct ToolPayloadInner {
     pub(crate) content_output: Option<Box<str>>,
     pub(crate) meta_output: Option<Box<str>>,
     pub(crate) wire_error: Option<Box<str>>,
-    pub(crate) wire_ran: Option<i64>,
 }
 
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<ToolPayloadInner>() <= 192);
+
 impl ToolPayloadInner {
+    #[inline]
+    fn wire_ran(&self) -> Option<i64> {
+        self.summary.has_wire_ran().then(|| self.summary.ran()).flatten()
+    }
+
     fn materialize_input(&self) -> Value {
         crate::json::from_str(&self.input).unwrap_or(Value::Null)
     }
@@ -66,7 +74,7 @@ impl ToolPayloadInner {
         {
             map.remove("output");
         }
-        if let Some(ran) = self.wire_ran {
+        if let Some(ran) = self.wire_ran() {
             object(&mut m)[TOOL_RAN] = Value::from(ran);
         }
         m
@@ -109,7 +117,7 @@ impl PartialEq for ToolPayload {
             && a.input == b.input
             && a.metadata == b.metadata
             && a.wire_error == b.wire_error
-            && a.wire_ran == b.wire_ran
+            && a.wire_ran() == b.wire_ran()
             && a.content_output == b.content_output
             && a.meta_output == b.meta_output
     }
@@ -165,7 +173,14 @@ impl ToolPayload {
         parent_id: &str,
         call_error: Option<String>,
     ) -> Self {
-        let mut meta = Map::with_capacity(4);
+        let mut meta = if call.status == ToolStatus::Completed
+            && let Some(raw) = call.metadata.as_deref()
+            && let Ok(Value::Object(map)) = crate::json::from_str::<Value>(raw)
+        {
+            map
+        } else {
+            Map::with_capacity(4)
+        };
         meta.insert("fromExecute".into(), Value::Bool(true));
         meta.insert("sourceCallID".into(), Value::String(parent_id.to_owned()));
         if call.count > 1 {
@@ -223,12 +238,29 @@ impl ToolPayload {
         &self.0.metadata
     }
 
-    /// Approximate heap bytes retained by this payload's raw JSON slices and output/error strings.
+    /// Approximate heap bytes retained by this payload's inline summary, boxed cold summary
+    /// variants, raw JSON slices, and output/error strings.
     #[inline]
     pub fn retained_bytes(&self) -> usize {
         let i = &self.0;
         std::mem::size_of::<ToolPayloadInner>()
+            .saturating_add(i.summary.boxed_bytes())
             .saturating_add(i.input.len())
+            .saturating_add(i.metadata.len())
+            .saturating_add(i.content_output.as_deref().map_or(0, str::len))
+            .saturating_add(i.meta_output.as_deref().map_or(0, str::len))
+            .saturating_add(i.wire_error.as_deref().map_or(0, str::len))
+    }
+
+    /// Full export-time heap bytes owned by this payload (including every owned `Box<str>`,
+    /// `Vec`, `ExecuteSummary`, and `CollapsedCallSummary` slice inside `ToolSummary`), skipping
+    /// shared global `"{}"` / `"null"` input singletons so breakdown export never over-counts.
+    pub fn heap_bytes(&self) -> usize {
+        let i = &self.0;
+        let input_len = if matches!(&*i.input, "{}" | "null") { 0 } else { i.input.len() };
+        std::mem::size_of::<ToolPayloadInner>()
+            .saturating_add(i.summary.heap_bytes())
+            .saturating_add(input_len)
             .saturating_add(i.metadata.len())
             .saturating_add(i.content_output.as_deref().map_or(0, str::len))
             .saturating_add(i.meta_output.as_deref().map_or(0, str::len))
@@ -256,7 +288,7 @@ impl ToolPayload {
         w.os(self.0.content_output.as_deref());
         w.os(self.0.meta_output.as_deref());
         w.os(self.0.wire_error.as_deref());
-        w.oi(self.0.wire_ran);
+        w.oi(self.0.wire_ran());
     }
 
     fn rebuild_metadata(
@@ -307,8 +339,8 @@ impl ToolPayload {
     /// preserving any streamed `"output"` even if `content_output` was already set.
     pub(super) fn replace_metadata(&mut self, new_meta: &Value) {
         let content_out = self.0.content_output.clone();
-        let err = self.0.summary.error.clone();
-        let ran = self.0.summary.ran;
+        let err = self.0.summary.error().map(Box::from);
+        let ran = self.0.summary.ran();
         self.rebuild_metadata(&json_or_null(new_meta), content_out, None, err, ran, true);
     }
 
@@ -321,9 +353,9 @@ impl ToolPayload {
         let err_box = err
             .and_then(|e| e["message"].as_str().or_else(|| e.as_str()))
             .map(Box::from)
-            .or_else(|| self.0.summary.error.clone());
+            .or_else(|| self.0.summary.error().map(Box::from));
         let content_out = extract_tool_output(content).or_else(|| self.0.content_output.clone());
-        let ran = self.0.summary.ran;
+        let ran = self.0.summary.ran();
         match new_meta {
             Some(nm) => self.rebuild_metadata(&json_or_null(nm), content_out, None, err_box, ran, false),
             None => {
@@ -372,7 +404,7 @@ pub(super) fn shell_step(id: &str, m: &Value) -> super::Assistant {
     let title = payload.title("shell");
     super::Assistant {
         id: id.to_owned(),
-        completed: m["time"]["completed"].as_i64(),
+        completed: super::OptTimestamp::from_option(m["time"]["completed"].as_i64()),
         created: m["time"]["created"].as_i64().unwrap_or(0),
         parts: vec![super::Part::Tool {
             id: id.to_owned(),

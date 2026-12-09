@@ -6,9 +6,10 @@
 use std::rc::Rc;
 
 use opencode_code_view::notes::LineNotes;
+use opencode_code_view::prepared::drop_off_ui;
 use opencode_code_view::{DiffDocState, DiffViewer, PreparedDiffDoc, scroll_bar, scroll_gutter};
 use opencode_i18n::t;
-use rune::{Color, Direction, El, Icon, ScrollSpec, Shadow, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Color, Direction, El, Icon, ScrollSpec, Shadow, Span, TextStyle, Tx, col, el, icon, rich, row, text};
 use rune_kit::ScrollBar;
 use rune_kit::diff::{FileDiff, FileStatus};
 use rune_theme_opencode::icons as ic;
@@ -18,6 +19,18 @@ use opencode_ui::style::{HOVER_FADE, INSTANT, UI, UI_MED, UI_SMALL};
 
 use crate::data::{ReviewFileMeta, prepare_narrow_paths};
 use crate::{ReviewHost, SessionReview};
+
+/// Total retained diff bytes across a session's open narrow accordions (`8 MiB`). At least one
+/// (the most recently opened) file always stays open even when it exceeds this budget alone.
+const NARROW_OPEN_MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Baseline structural allocation estimate per open inline `DiffDocState` (rows, keys, maps).
+const NARROW_DOC_BASE_BYTES: usize = 2048;
+
+fn doc_bytes(d: &DiffDocState) -> usize {
+    crate::diff_bytes(d.files())
+        .saturating_add(d.full_text_bytes())
+        .saturating_add(NARROW_DOC_BASE_BYTES)
+}
 
 /// The open files of a session's narrow review, in the order they opened, each with its own
 /// unified diff (`Accordion multiple`).
@@ -40,26 +53,89 @@ impl NarrowReview {
         self.open.iter().any(|(p, _)| p == path)
     }
 
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.open.iter().fold(0usize, |acc, (p, d)| acc.saturating_add(p.len()).saturating_add(doc_bytes(d)))
+    }
+
+    pub(crate) fn has_full_texts(&self) -> bool {
+        self.open.iter().any(|(_, d)| d.full_text_bytes() > 0)
+    }
+
+    pub(crate) fn clear_full_texts(&mut self) -> bool {
+        self.open.iter_mut().fold(false, |cleared, (_, d)| cleared | d.clear_full_texts())
+    }
+
+    pub(crate) fn has_pending_highlights(&self) -> bool {
+        self.open.iter().any(|(_, d)| d.has_pending_highlights())
+    }
+
+    pub(crate) fn poll_highlights(&mut self) -> bool {
+        self.open.iter_mut().fold(false, |any, (_, d)| any | d.poll_highlights())
+    }
+
+    fn shrink_slack(&mut self) {
+        if self.open.is_empty() {
+            self.open.shrink_to_fit();
+        } else if self.open.capacity() > self.open.len().saturating_mul(2).max(8) {
+            self.open.shrink_to(self.open.len());
+        }
+    }
+
+    fn evict_over_budget(&mut self) {
+        let mut total = self.retained_bytes();
+        let mut evicted = Vec::new();
+        while self.open.len() > 1 && total > NARROW_OPEN_MAX_BYTES {
+            let (p, d) = self.open.remove(0);
+            total = total.saturating_sub(p.len().saturating_add(doc_bytes(&d)));
+            evicted.push(d.into_prepared());
+        }
+        if !evicted.is_empty() {
+            drop_off_ui(evicted);
+            self.shrink_slack();
+        }
+    }
+
     /// Opens `path` shut, or shuts it open.
     pub fn toggle(&mut self, files: &[FileDiff], path: &str) {
-        if self.is_open(path) {
-            self.open.retain(|(p, _)| p != path);
+        if let Some(pos) = self.open.iter().position(|(p, _)| p == path) {
+            let (_, doc) = self.open.remove(pos);
+            drop_off_ui(doc.into_prepared());
+            self.shrink_slack();
             return;
         }
         if let Some(f) = files.iter().find(|f| f.path() == path) {
             self.open.push((path.to_owned(), DiffDocState::inline(f.clone())));
+            self.evict_over_budget();
         }
     }
 
-    /// Expand all opens every file that has lines; Collapse all, shown while any is open, shuts
-    /// them all (`handleExpandOrCollapseAll`).
+    /// Expand all opens changed files (in display order, within `NARROW_OPEN_MAX_BYTES`);
+    /// Collapse all, shown while any is open, shuts them all (`handleExpandOrCollapseAll`).
     pub fn toggle_all(&mut self, files: &[FileDiff], meta: &[ReviewFileMeta]) {
         if !self.open.is_empty() {
-            self.open.clear();
+            let prev = std::mem::take(&mut self.open);
+            drop_off_ui(prev.into_iter().map(|(_, d)| d.into_prepared()).collect::<Vec<_>>());
             return;
         }
-        for m in meta.iter().filter(|m| m.additions + m.deletions > 0) {
-            self.toggle(files, &m.path);
+        let mut listed: Vec<_> = meta.iter().filter(|m| m.additions + m.deletions > 0).collect();
+        listed.sort_by_key(|m| m.listed);
+        let mut used = 0usize;
+        for m in listed {
+            let Some(f) = files.iter().find(|f| f.path() == m.path) else { continue };
+            let est = m.path.len()
+                .saturating_add(crate::diff_bytes(std::slice::from_ref(f)))
+                .saturating_add(NARROW_DOC_BASE_BYTES);
+            if !self.open.is_empty() && used.saturating_add(est) > NARROW_OPEN_MAX_BYTES {
+                continue;
+            }
+            let doc = DiffDocState::inline(f.clone());
+            let actual = m.path.len().saturating_add(doc_bytes(&doc));
+            if !self.open.is_empty() && used.saturating_add(actual) > NARROW_OPEN_MAX_BYTES {
+                drop_off_ui(doc.into_prepared());
+                continue;
+            }
+            used = used.saturating_add(actual);
+            self.open.push((m.path.clone(), doc));
         }
     }
 
@@ -80,7 +156,9 @@ impl NarrowReview {
                     .map(|f| (path.clone(), DiffDocState::inline(f.clone())))
             })
             .collect();
-        Self { open }
+        let mut out = Self { open };
+        out.evict_over_budget();
+        out
     }
 
     pub fn prepare_paths(paths: &[String], files: &[FileDiff]) -> Vec<(String, PreparedDiffDoc)> {
@@ -88,9 +166,11 @@ impl NarrowReview {
     }
 
     pub fn from_prepared(open: Vec<(String, PreparedDiffDoc)>) -> Self {
-        Self {
+        let mut out = Self {
             open: open.into_iter().map(|(p, d)| (p, d.into_state())).collect(),
-        }
+        };
+        out.evict_over_budget();
+        out
     }
 
     pub fn into_prepared(self) -> Vec<(String, PreparedDiffDoc)> {
@@ -183,7 +263,7 @@ pub fn view<H: ReviewHost + 'static>(
     let toggle = has.then(|| {
         let sid = id.to_owned();
         toggle_all_button_shell(p, sr.narrow.open.is_empty())
-            .on_press_tx(move |s: &mut H, tx: &mut Tx| toggle_all(s, &sid, tx))
+            .on_press(move |s: &mut H, tx: &mut Tx| toggle_all(s, &sid, tx))
     });
     let head = header_shell(p, has, adds, dels, title, toggle);
     let body = if has { list(s, p, id, sr, notes) } else { empty_state(p, sr) };
@@ -311,7 +391,24 @@ fn list<H: ReviewHost + 'static>(
 }
 
 fn trigger_shell(p: &Pal, m: &ReviewFileMeta, open: bool, last: bool) -> El {
+    let trimmed = opencode_kit::path::trim(&m.path);
     let (dir, name) = opencode_kit::path::split(&m.path);
+    let path_label = if !dir.is_empty() && !name.is_empty() {
+        rich(trimmed.to_owned(), vec![Span::new(dir.len(), trimmed.len()).color(p.standard.text)])
+            .font(ROW)
+            .color(p.v1_text_base)
+            .truncate_head()
+    } else {
+        text(trimmed.to_owned())
+            .font(ROW)
+            .color(if dir.is_empty() { p.standard.text } else { p.v1_text_base })
+            .truncate()
+    }
+    .key("name")
+    .dir(Direction::Ltr)
+    .grow(1.0)
+    .shrink()
+    .min_w(0.0);
     let can = m.additions + m.deletions > 0;
     let r = row()
         .key("trigger")
@@ -338,16 +435,7 @@ fn trigger_shell(p: &Pal, m: &ReviewFileMeta, open: bool, last: bool) -> El {
                 .gap(12.0)
                 .center_y()
                 .child(icon(rune_theme_opencode::file_icons::file(&m.path), 16.0))
-                .child(
-                    row()
-                        .key("name")
-                        .grow(1.0)
-                        .shrink()
-                        .min_w(0.0)
-                        .center_y()
-                        .children((!dir.is_empty()).then(|| text(dir.to_owned()).font(ROW).color(p.v1_text_base).shrink().min_w(0.0).truncate_head()))
-                        .child(text(name.to_owned()).font(ROW).color(p.standard.text).truncate()),
-                ),
+                .child(path_label),
         );
     if !can {
         return r.disabled(true).focusable(false);
@@ -374,7 +462,7 @@ fn trigger<H: ReviewHost + 'static>(p: &Pal, id: &str, m: &ReviewFileMeta, open:
         return r;
     }
     let (sid, path) = (id.to_owned(), m.path.clone());
-    r.on_press_tx(move |s: &mut H, tx: &mut Tx| toggle_file(s, &sid, &path, tx))
+    r.on_press(move |s: &mut H, tx: &mut Tx| toggle_file(s, &sid, &path, tx))
 }
 
 fn open_file_button_shell(p: &Pal) -> El {
@@ -422,7 +510,7 @@ fn summary_shell(p: &Pal, m: &ReviewFileMeta, open: El) -> El {
 /// deleted file), and Open file at its end; a 0.5 pt `border-base` rule under it.
 fn summary<H: ReviewHost + 'static>(p: &Pal, m: &ReviewFileMeta) -> El {
     let path = m.path.clone();
-    let open = open_file_button_shell(p).on_press_tx(move |s: &mut H, tx: &mut Tx| open_file(s, &path, tx));
+    let open = open_file_button_shell(p).on_press(move |s: &mut H, tx: &mut Tx| open_file(s, &path, tx));
     summary_shell(p, m, open)
 }
 
@@ -476,4 +564,35 @@ fn diff<H: ReviewHost + 'static>(
         if d.wraps() { view } else { view.h(d.rows_height()) }
     });
     diff_container(p, last, body)
+}
+
+/// Refreshes any `Pending` incremental syntax highlight chunks across open review diffs.
+pub(crate) fn poll_syntax(host: &mut dyn ReviewHost, tx: &mut Tx) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    if opencode_code_view::step_wasm_slice() {
+        tx.wake_after(std::time::Duration::from_millis(4));
+    }
+    let any = host
+        .review()
+        .sessions
+        .values()
+        .any(|sr| sr.diffs.has_pending_highlights() || sr.narrow.has_pending_highlights());
+    if !any {
+        return false;
+    }
+    let mut changed_sids = Vec::new();
+    for (sid, sr) in &mut host.review_mut().sessions {
+        if sr.diffs.poll_highlights() | sr.narrow.poll_highlights() {
+            sr.stamp += 1;
+            changed_sids.push(sid.clone());
+        }
+    }
+    if changed_sids.is_empty() {
+        return false;
+    }
+    for sid in changed_sids {
+        host.on_review_changed(&sid);
+    }
+    tx.instant();
+    true
 }

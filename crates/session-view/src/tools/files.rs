@@ -9,9 +9,10 @@
 use std::cell::{OnceCell, RefCell};
 use std::hash::{Hash, Hasher};
 
-use rune::{El, col, icon, row, rule, text};
+use rune::{El, Span, col, icon, rich, row, text};
 use rune_kit::diff::{FileDiff, parse};
-use serde_json::Value;
+
+use crate::turn_diff::{TurnDiffFile, TurnDiffStatus};
 
 use super::{Call, Ctx, Display, Press, TEXT_CONTEXT, Trigger, still, sub_key, trigger};
 use crate::TimelineHost;
@@ -79,12 +80,13 @@ impl<'a> Source<'a> {
         }
     }
 
-    fn diff(&self, path: &str) -> FileDiff {
+    fn diff(&self, path: &str) -> std::rc::Rc<FileDiff> {
         match self {
-            Source::Patch(_) | Source::LazyPatch { .. } => self
-                .patch_cow()
-                .and_then(|p| parse(&p).into_iter().next())
-                .unwrap_or_else(|| FileDiff::from_texts_with_context(path, "", "", TEXT_CONTEXT)),
+            Source::Patch(_) | Source::LazyPatch { .. } => std::rc::Rc::new(
+                self.patch_cow()
+                    .and_then(|p| parse(&p).into_iter().next())
+                    .unwrap_or_else(|| FileDiff::from_texts_with_context(path, "", "", TEXT_CONTEXT)),
+            ),
             Source::LazyInput(call) => cached_open_input_diff(call, path),
         }
     }
@@ -122,15 +124,65 @@ fn cached_edit_counts(c: &Call, path: &str) -> Option<(u64, u64)> {
     })
 }
 
-fn cached_open_input_diff(c: &Call, path: &str) -> FileDiff {
-    type DiffKey = (Box<str>, u64, Box<str>);
-    thread_local! {
-        static OPEN_DIFFS: RefCell<Vec<(DiffKey, FileDiff)>> = const { RefCell::new(Vec::new()) };
-    }
+const OPEN_DIFFS_CAP: usize = 4;
+const OPEN_DIFFS_MAX_BYTES: usize = 4 << 20;
+type OpenDiffKey = (Box<str>, u64, Box<str>);
+
+thread_local! {
+    static OPEN_DIFFS: RefCell<Vec<(OpenDiffKey, usize, std::rc::Rc<FileDiff>)>> = const { RefCell::new(Vec::new()) };
+    static OPEN_DIFFS_REST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn rest_open_diffs() {
+    OPEN_DIFFS.with(|cell| {
+        let Ok(mut cache) = cell.try_borrow_mut() else { return };
+        cache.clear();
+        cache.shrink_to_fit();
+    });
+}
+
+pub(super) fn open_diffs_cache_bytes() -> usize {
+    OPEN_DIFFS.with(|cell| {
+        cell.try_borrow().map_or(0, |v| {
+            v.capacity()
+                .saturating_mul(std::mem::size_of::<(OpenDiffKey, usize, std::rc::Rc<FileDiff>)>())
+                .saturating_add(v.iter().fold(0usize, |a, (_, b, _)| a.saturating_add(*b)))
+        })
+    })
+}
+
+fn file_diff_bytes(fd: &FileDiff) -> usize {
+    let hunks = fd.hunks.iter().fold(0usize, |acc, hk| {
+        let lines = hk.lines.iter().fold(0usize, |a, l| {
+            a.saturating_add(std::mem::size_of_val(l))
+                .saturating_add(l.text.len())
+                .saturating_add(l.changes.len().saturating_mul(std::mem::size_of::<std::ops::Range<usize>>()))
+        });
+        acc.saturating_add(std::mem::size_of_val(hk)).saturating_add(hk.section.len()).saturating_add(lines)
+    });
+    let side_bytes = |side: rune_kit::diff::Side| {
+        fd.text(side).map_or(0, |t| {
+            let lines = t.as_bytes().iter().filter(|&&b| b == b'\n').count()
+                + usize::from(!t.is_empty() && !t.ends_with('\n'));
+            t.len().saturating_add(lines.saturating_mul(std::mem::size_of::<(u32, u32)>()))
+        })
+    };
+    std::mem::size_of_val(fd)
+        .saturating_add(hunks)
+        .saturating_add(fd.old_path.as_ref().map_or(0, String::len))
+        .saturating_add(fd.new_path.as_ref().map_or(0, String::len))
+        .saturating_add(side_bytes(rune_kit::diff::Side::Old))
+        .saturating_add(side_bytes(rune_kit::diff::Side::New))
+}
+
+fn cached_open_input_diff(c: &Call, path: &str) -> std::rc::Rc<FileDiff> {
     let hash = c.summary().input.input_hash;
-    super::fifo_cache(
+    super::byte_lru_cache(
         &OPEN_DIFFS,
-        4,
+        &OPEN_DIFFS_REST,
+        rest_open_diffs,
+        OPEN_DIFFS_CAP,
+        OPEN_DIFFS_MAX_BYTES,
         |(id, h, p)| *h == hash && id.as_ref() == c.id && p.as_ref() == path,
         || {
             let inp = c.payload.input();
@@ -139,7 +191,9 @@ fn cached_open_input_diff(c: &Call, path: &str) -> FileDiff {
             } else {
                 (inp["oldString"].as_str().unwrap_or(""), inp["newString"].as_str().unwrap_or(""))
             };
-            ((c.id.into(), hash, path.into()), FileDiff::from_texts_with_context(path, old, new, TEXT_CONTEXT))
+            let fd = FileDiff::from_texts_with_context(path, old, new, TEXT_CONTEXT);
+            let bytes = c.id.len().saturating_add(path.len()).saturating_add(file_diff_bytes(&fd));
+            ((c.id.into(), hash, path.into()), bytes, std::rc::Rc::new(fd))
         },
     )
 }
@@ -202,9 +256,9 @@ impl Item<'_> {
         super::fifo_cache(&CHAINED_COUNTS, 16, |k| *k == key, || (key, self.counts(self.chained().as_ref())))
     }
 
-    fn diffs(&self, chained: Option<FileDiff>) -> Vec<FileDiff> {
+    fn diffs(&self, chained: Option<FileDiff>) -> Vec<std::rc::Rc<FileDiff>> {
         match chained {
-            Some(fd) => vec![fd],
+            Some(fd) => vec![std::rc::Rc::new(fd)],
             None => self.entries.iter().map(|e| e.source.diff(e.path)).collect(),
         }
     }
@@ -246,15 +300,15 @@ fn lazy_patch_entry<'a>(
 /// never re-parse `c.payload.input()` per frame).
 fn entries<'a>(c: &Call<'a>) -> Vec<Entry<'a>> {
     let sum = c.summary();
-    if sum.files_len.is_some_and(|n| n > 0) {
-        return sum.files.iter().filter_map(|f| lazy_patch_entry(*c, f, true)).collect();
+    if sum.files_len().is_some_and(|n| n > 0) {
+        return sum.files().iter().filter_map(|f| lazy_patch_entry(*c, f, true)).collect();
     }
     if !sum.input.input_draws_card {
         return Vec::new();
     }
     let Some(p) = sum.input.path() else { return Vec::new() };
     let counts = if c.name == "write" {
-        sum.input.write_lines.map(|lines| (lines, 0))
+        sum.input.write_lines().map(|lines| (lines, 0))
     } else if matches!(c.name, "edit" | "multiedit") {
         cached_edit_counts(c, p)
     } else {
@@ -274,17 +328,15 @@ fn entries<'a>(c: &Call<'a>) -> Vec<Entry<'a>> {
         .collect()
 }
 
-/// One of `metadata.files`, when it is a change (`changedFileDiff`).
-fn changed<'a>(c: &Call<'a>, f: &'a Value) -> Option<Entry<'a>> {
-    let (path, patch) = (f["file"].as_str()?, f["patch"].as_str()?);
-    // A count is a whole number of lines: `1.0` counts (`rules::count`).
-    let present = |k: &str| f.get(k).filter(|v| v.is_number()).map(crate::activity::rules::count);
-    let (additions, deletions) = (present("additions")?, present("deletions")?);
-    let kind = match f["status"].as_str()? {
-        "added" => Kind::Add,
-        "deleted" => Kind::Delete,
-        "modified" => Kind::Update,
-        _ => return None,
+/// One typed `FileDiff.Info` entry, when it is a change (`changedFileDiff`).
+fn changed<'a>(c: &Call<'a>, f: &'a TurnDiffFile) -> Option<Entry<'a>> {
+    let (path, patch) = (f.file.as_deref()?, f.patch.as_deref()?);
+    let (additions, deletions) = (f.additions_count()?, f.deletions_count()?);
+    let kind = match f.status? {
+        TurnDiffStatus::Added => Kind::Add,
+        TurnDiffStatus::Deleted => Kind::Delete,
+        TurnDiffStatus::Modified => Kind::Update,
+        TurnDiffStatus::Other => return None,
     };
     (additions > 0 || deletions > 0).then_some(Entry {
         call: *c,
@@ -331,9 +383,9 @@ pub fn shut_group<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, calls: &[Call], show
     group_with(s, p, cx, calls, false, (shown, closing), (true, true), false)
 }
 
-/// Like [`shut_group`] directly over a borrowed slice of `FileDiff.Info` JSON objects (for
-/// `turn_diff`), avoiding cloning the slice into a synthetic `serde_json::Value` each frame.
-pub fn shut_files<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, call_id: &str, files: &[Value], shown: usize, closing: bool) -> El {
+/// Like [`shut_group`] directly over a borrowed slice of compact typed [`TurnDiffFile`] entries
+/// (for `turn_diff`), avoiding `serde_json::Value` retention per file.
+pub fn shut_files<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, call_id: &str, files: &[TurnDiffFile], shown: usize, closing: bool) -> El {
     let empty = opencode_kit::model::ToolPayload::default();
     let call = Call::from_payload(
         call_id,
@@ -452,7 +504,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
     let diag_file = owner_sum.input.path().unwrap_or(item.path);
     let errors = first_entry
         .check_diagnostics
-        .then(|| diagnostics(p, &owner_sum.diagnostics, diag_file))
+        .then(|| diagnostics(p, owner_sum.diagnostics(), diag_file))
         .flatten();
     // The card's bottom corners round whichever section ends it: the errors, the change or the row.
     let end = errors.is_none();
@@ -462,13 +514,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
         Some(at) => (&shown[..=at], &shown[at + 1..]),
         None => ("", shown),
     };
-    // A path reads left to right in any window, beside its icon: `src/util/` keeps its slash
-    // last and `format.ts` stays after it.
-    let mut words = row().key("name").dir(rune::Direction::Ltr).shrink().min_w(0.0).center_y();
-    if !dir.is_empty() {
-        words = words.child(text(dir.to_owned()).key("dir").font(PATH).color(p.muted).truncate_head().shrink().min_w(0.0));
-    }
-    words = words.child(text(name.to_owned()).key("file").font(PATH).color(p.text).truncate_fade().shrink().min_w(0.0));
+    let words = file_path_label(p, shown, dir, name);
     let kind = item.kind();
     let (chained, counts) = if open {
         let ch = item.chained();
@@ -522,7 +568,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
         .corners([top, top, bottom, bottom])
         .hover_group_focus()
         .hover_motion(HOVER_FADE, HOVER_FADE)
-        .on_press_tx(toggle())
+        .on_press(toggle())
         .child(info)
         .child(marks);
     // The row sticks over its change as the timeline scrolls, under an open group's label
@@ -559,7 +605,6 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
         let body = col()
             .key("body")
             .w_full()
-            .child(rule(0.5, p.border_muted).key("hairline"))
             .child(readable(p, views));
         let body = if inner > 0.0 {
             body.corners([0.0, 0.0, inner, inner]).clip_corners([0.0, 0.0, inner, inner])
@@ -604,6 +649,25 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
     out
 }
 
+/// A file row's path, reading left to right beside its icon: `dir/` muted and `name` bright.
+///
+/// One head-elided `rich` text element keeps `name` flush against `dir/` and prevents Taffy from
+/// shrinking `name` proportionally beside `+N -M` while directory segments remain visible. Root
+/// files with no directory fade their trailing edge instead.
+fn file_path_label(p: &Pal, shown: &str, dir: &str, name: &str) -> El {
+    let label = if dir.is_empty() {
+        text(name.to_owned()).font(PATH).color(p.text).truncate_fade()
+    } else {
+        let spans = if name.is_empty() {
+            Vec::new()
+        } else {
+            vec![Span::new(dir.len(), shown.len()).color(p.text)]
+        };
+        rich(shown.to_owned(), spans).font(PATH).color(p.muted).truncate_head()
+    };
+    label.key("name").dir(rune::Direction::Ltr).shrink().min_w(0.0)
+}
+
 /// "Created", "Deleted" (13 px medium) or `+N` / `-M`, showing only the side that changed
 /// (`[data-component="diff-changes"] [data-empty] { display: none }`, `timeline-next.css:99-101`).
 fn change_badge(p: &Pal, kind: Kind, counts: (u64, u64)) -> Option<El> {
@@ -643,11 +707,7 @@ pub(super) fn counts_row_summary<S: TimelineHost>(
         Some(at) => (&shown[..=at], &shown[at + 1..]),
         None => ("", shown),
     };
-    let mut words = row().key("name").dir(rune::Direction::Ltr).shrink().min_w(0.0).center_y();
-    if !dir.is_empty() {
-        words = words.child(text(dir.to_owned()).key("dir").font(PATH).color(p.muted).truncate_head().shrink().min_w(0.0));
-    }
-    words = words.child(text(name.to_owned()).key("file").font(PATH).color(p.text).truncate_fade().shrink().min_w(0.0));
+    let words = file_path_label(p, shown, dir, name);
     // Intentionally match `file_item`'s 13 px medium sans "Created"/"Deleted" badge rather than
     // official `ScriptChangeCounts` (`tool-renderer.tsx:1312-1320`), which reused the 14 px mono
     // `diff-changes-*` classes for the words and mismatched adjacent diff rows in the same card.
@@ -683,8 +743,8 @@ pub(super) fn counts_row_summary<S: TimelineHost>(
 
 /// A file's errors after the change (severity 1, the first three), as Desktop's
 /// `DiagnosticsDisplay` lists them (`[data-component="diagnostics"]`): 13/19.5 mono in
-/// `state-fg-danger` on `state-bg-danger`, 8 by 12 in, under a 0.5 pt `state-border-danger`
-/// divider.
+/// `state-fg-danger` on `state-bg-danger`, 8 by 12 in (the enclosing `errors` frame already
+/// paints the 1 pt `border-base` top edge overlapping the header or diff above).
 fn diagnostics(p: &Pal, diags: &[opencode_kit::model::ToolDiagnosticSummary], file: &str) -> Option<El> {
     let mut iter = diags.iter().filter(|d| d.file.as_ref() == file).take(3).peekable();
     iter.peek()?;
@@ -696,9 +756,7 @@ fn diagnostics(p: &Pal, diags: &[opencode_kit::model::ToolDiagnosticSummary], fi
         .gap(4.0)
         .px(12.0)
         .py(8.0)
-        .fill(p.danger_bg)
-        .border_sides([0.5, 0.0, 0.0, 0.0], p.danger_border)
-        .border_layout();
+        .fill(p.danger_bg);
     for d in iter {
         let at = format!("[{}:{}]", d.line + 1, d.character + 1);
         box_ = box_.child(

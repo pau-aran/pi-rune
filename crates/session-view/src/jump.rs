@@ -181,6 +181,11 @@ impl Ends {
         self.far_sessions.borrow().contains(id)
     }
 
+    /// Non-subscribing read of [`Self::far`] for per-frame polls (`line_reveal`).
+    pub(crate) fn is_far_untracked(&self, id: &str) -> bool {
+        self.far_sessions.borrow().contains(id)
+    }
+
     /// Updates `far` while `id` is already detached without taking `&mut self`, avoiding a write
     /// bump on the outer `Tracked<Ends>`. Returns `None` only when `at_end` must also flip.
     pub fn try_set_far_detached(&self, id: &str, far: bool) -> Option<bool> {
@@ -431,22 +436,26 @@ fn at_end<S: TimelineHost>(id: &str) -> impl Fn(&mut S, bool) -> bool + 'static 
     }
 }
 
-/// The button as it stands: frosted glass, the timeline blurred at 2 pt under bg-base at 92%
-/// (`backdrop-blur-[2px]`), raised, with a soft bg-base halo under it (`0 2px 8px`).
+/// The button as it stands: semi-opaque `bg-base` at 92% (`p.frost`), raised, with a soft
+/// `bg-base` halo under it (`0 2px 8px`).
+///
+/// Official OpenCode (`packages/app/src/session/timeline/virtualizer.tsx:1194`) also applies
+/// `backdrop-blur-[2px]` over the 92% `bg-base` fill (`8%` peek-through across `32×28 pt`). We
+/// intentionally omit `.backdrop_blur(2.0)` here: in Rune it flips
+/// `CAMetalLayer.framebufferOnly = NO` (`COPY_SRC`), disabling Apple Silicon AFBC lossless
+/// compression across all swap-chain drawables and allocating Metal's AGX blit pool
+/// (`+42–135 MiB`; `+35–85 MiB` on 5K while scrolled up), plus a per-frame backdrop copy/blur
+/// pass on every platform for an almost imperceptible blur under a 92%-opaque pill.
 pub fn face(p: &Pal, radius: f32) -> El {
     let [far, near, ring, edge] = p.raised;
-    let mut button = el()
+    el()
         .key("jump-latest")
         .role("button")
         .label_static(opencode_i18n::t!("session.messages.jumpToLatest"))
-        // `w-8 h-7 rounded-lg` (`virtualizer.tsx:1141`).
+        // `w-8 h-7 rounded-lg` (`packages/app/src/session/timeline/virtualizer.tsx:1194`).
         .size(32.0, 28.0)
         .radius(radius)
-        .center();
-    if !crate::style::permanent_cpu_canvas() {
-        button = button.backdrop_blur(2.0);
-    }
-    button
+        .center()
         .fill(p.frost)
         // Bottom first: CSS paints its first shadow on top.
         .shadow(2.0, 8.0, p.bg_base)
@@ -483,7 +492,7 @@ pub fn timeline_scroll<S: TimelineHost>(s: &S, p: &Pal, id: &str, scroll: El, ha
 /// The timeline `scroll` with the button and the `pills` (the subagent capsule, the todo pill)
 /// floating over its bottom edge. The timeline runs down to the composer and fades out into its
 /// top edge, under the pills (p248); at its end its last row stands clear over them (t1129), and
-/// they ride up as the docks under it grow. At the right (the ⌘⇧K Composer default) the button
+/// they ride up as the docks under it grow. At the right (the ⌥⇧⌘K Composer default) the button
 /// ends where the composer ends, on the capsule's row; centred, it's Desktop's.
 ///
 /// `top`: the height of the session header stuck over the timeline's top, which the
@@ -514,7 +523,7 @@ pub fn over_scroll<S: TimelineHost>(s: &S, p: &Pal, id: &str, scroll_fade: El, p
     let mut button = face(p, s.knobs().get(&crate::knobs::CAPSULE_RADIUS))
         .live_opacity(look.fade.smooth_with(enter).rest_with(leave))
         .live_offset(look.rise_out.smooth_with(leave))
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        .on_press(move |s: &mut S, tx: &mut Tx| {
             // Hidden, or fading out, it does nothing (`inert`, `virtualizer.tsx:1171`).
             if !s.ends().far(&session) {
                 return;
@@ -523,7 +532,8 @@ pub fn over_scroll<S: TimelineHost>(s: &S, p: &Pal, id: &str, scroll_fade: El, p
             // moves focus to the composer before this button becomes inert (`virtualizer.tsx:1171`).
             if s.reduced_motion() {
                 s.ends_mut().set_at_end(&session, true);
-                tx.scroll_to_bottom_instant(target.clone());
+                tx.instant();
+                tx.scroll_to_y(target.clone(), f32::MAX);
             } else {
                 tx.scroll_to_bottom(target.clone());
             }

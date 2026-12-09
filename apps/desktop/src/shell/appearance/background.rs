@@ -185,7 +185,7 @@ fn last_blocking<'a>(s: &'a App, session: &str) -> Option<(&'a str, Option<i64>)
         Part::Tool { id, name, status: ToolStatus::Running, payload, .. }
             if name == "shell" || (name == "execute" && payload.summary().meta_background == Some(true)) =>
         {
-            Some((id.as_str(), payload.summary().ran))
+            Some((id.as_str(), payload.summary().ran()))
         }
         _ => None,
     })
@@ -308,7 +308,7 @@ pub fn hint(s: &App, p: &Pal, session: &str, lane: bool) -> Option<El> {
         .press(p.pressed)
         .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
         .live_opacity(bg.opacity.smooth_with(rune::Curve::tween(FADE_IN, rune::Easing::EASE_OUT)).rest_with(rune::Curve::tween(FADE_OUT, rune::Easing::EASE_IN)))
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        .on_press(|s: &mut App, tx: &mut Tx| {
             s.move_to_background(tx);
         })
         .child(text(opencode_i18n::t!("session.background.moveRunning")).font(UI_MED).color(p.faint))
