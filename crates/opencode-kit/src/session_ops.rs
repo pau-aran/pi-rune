@@ -142,17 +142,20 @@ impl Server {
 
     /// `session.compact` (`packages/app/src/session/commands/use-session-commands.tsx:256-261`,
     /// `packages/client/src/solid/data.ts:1948-1972`): switches to the selected composer `model`
-    /// first when present, then asks the server to summarize the session with client-minted `id`.
-    pub fn compact(&self, session: &str, id: &str, model: Option<&ModelRef>) -> Result<(), WireError> {
+    /// first when present, then asks the server to summarize the session with client-minted `id`
+    /// and optional compaction `instructions`.
+    pub fn compact(&self, session: &str, id: &str, model: Option<&ModelRef>, instructions: Option<&str>) -> Result<(), WireError> {
         if let Some(m) = model {
             self.switch_model(session, m)?;
         }
-        let body = if id.is_empty() {
-            serde_json::json!({})
-        } else {
-            serde_json::json!({ "id": id })
-        };
-        self.write("POST", &format!("/api/session/{session}/compact"), Some(body)).map(|_| ())
+        let mut body = serde_json::Map::new();
+        if !id.is_empty() {
+            body.insert("id".into(), id.into());
+        }
+        if let Some(text) = instructions.map(str::trim).filter(|s| !s.is_empty()) {
+            body.insert("instructions".into(), text.into());
+        }
+        self.write("POST", &format!("/api/session/{session}/compact"), Some(Value::Object(body))).map(|_| ())
     }
 
     /// What Desktop's Export saves: `{ info, messages }`, the messages oldest first in pages of

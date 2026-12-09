@@ -2,6 +2,6 @@
 id = "pi-toast"
 name = "Pi notifications"
 version = "0.1.0"
-contract = "1.6"
-description = "Show notifications from Pi extensions as Rune toasts"
+contract = "1.14"
+description = "Handle Pi notifications, commands, composer edits, clipboard copies, and messages"
 entry = "init.js"

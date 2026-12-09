@@ -289,7 +289,9 @@ impl App {
 
     /// Runs a `/command` prompt: in the open session (steered or queued while it works, by
     /// the server), or in a new one from a draft.
-    pub fn send_command(&mut self, mut prompt: Prompt, alternate: bool, tx: &mut Tx) {
+    pub fn send_command(&mut self, mut prompt: Prompt, mode: crate::send::SubmitMode, tx: &mut Tx) {
+        let alternate = mode == crate::send::SubmitMode::Alternate;
+        let stay_in_place = mode == crate::send::SubmitMode::InPlace || !self.settings.scroll_to_bottom_on_submit;
         match (*self.route).clone() {
             Route::Session { .. } if matches!(*self.source, Source::Fixture) => {
                 crate::status_toast::say(self, t!("rune.composer.commandsNeedServer"), t!("rune.composer.needServer.description"));
@@ -297,7 +299,8 @@ impl App {
             }
             Route::Session { id, .. } => {
                 if self.busy(&id) {
-                    let queue = alternate != (self.settings.follow_up == crate::settings::FollowUp::Queue);
+                    let queue = mode == crate::send::SubmitMode::QueueFirst
+                        || (alternate != (self.settings.follow_up == crate::settings::FollowUp::Queue));
                     prompt.delivery = Some(if queue { Delivery::Queue } else { Delivery::Steer });
                 }
                 let switched = (prompt.delivery != Some(Delivery::Queue)).then(|| prompt.model.clone()).flatten();
@@ -331,16 +334,19 @@ impl App {
         if session_view::TimelineHost::smooth_timeline(self) {
             tx.animated();
             tx.motion(opencode_ui::roll::SLIDE);
-            tx.follow_edge();
+            if !stay_in_place {
+                tx.follow_edge();
+            }
         } else {
             tx.instant();
         }
         self.composer.clear();
         self.composer_ext.attach.files.clear();
+        crate::plugin_host::services::composer_state::on_composer_edit(self);
     }
 
     /// Sends shell mode's command: now, in the open session, never queued.
-    pub fn submit_shell(&mut self, alternate: bool, tx: &mut Tx) {
+    pub fn submit_shell(&mut self, mode: crate::send::SubmitMode, tx: &mut Tx) {
         let command = self.composer.text.trim().to_owned();
         if command.is_empty() {
             return;
@@ -349,7 +355,9 @@ impl App {
             crate::status_toast::say(self, t!("rune.composer.shell.needsSession"), t!("rune.composer.shell.needsSession.description"));
             return;
         };
-        if alternate && self.busy(&id) {
+        let wants_queue = mode == crate::send::SubmitMode::QueueFirst
+            || (mode == crate::send::SubmitMode::Alternate && self.settings.follow_up != crate::settings::FollowUp::Queue);
+        if wants_queue && self.busy(&id) {
             crate::status_toast::say(self, t!("rune.composer.shell.noQueue"), t!("rune.composer.shell.noQueue.description"));
             return;
         }
@@ -357,17 +365,21 @@ impl App {
             crate::status_toast::say(self, t!("rune.composer.shell.needsServer"), t!("rune.composer.needServer.description"));
             return;
         }
+        let stay_in_place = mode == crate::send::SubmitMode::InPlace || !self.settings.scroll_to_bottom_on_submit;
         let w = Write::Shell { session: id, id: Some(opencode_kit::client::message_id()), command };
         if self.write(w) {
             if session_view::TimelineHost::smooth_timeline(self) {
                 tx.animated();
                 tx.motion(opencode_ui::roll::SLIDE);
-                tx.follow_edge();
+                if !stay_in_place {
+                    tx.follow_edge();
+                }
             } else {
                 tx.instant();
             }
             self.composer.clear();
             self.exit_shell();
+            crate::plugin_host::services::composer_state::on_composer_edit(self);
         }
     }
 }

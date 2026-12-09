@@ -788,7 +788,7 @@ fn folders_read(app: &mut App) {
 pub(crate) fn wake_pi_listener(app: &mut App, ty: &str) {
     let id = match ty {
         "pi.session.open" => "pi-sessions",
-        "tui.toast.show" => "pi-toast",
+        "tui.toast.show" | "tui.command.execute" | "tui.prompt.append" | "pi.editor.set" | "pi.clipboard.copy" | "pi.message" => "pi-toast",
         "pi.widget" => "pi-widget",
         _ => return,
     };
