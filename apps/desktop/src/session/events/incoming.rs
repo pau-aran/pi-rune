@@ -71,7 +71,7 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
                 if e.ty == "session.deleted" && let Some(id) = e.data["sessionID"].as_str() {
                     let server = crate::servers::runtime::active(s).clone();
                     if let Some(archive) = s.sidebar_inbox.archives.get_mut(&server) {
-                        archive.list.retain(|a| a.id != id && !e.done.deleted.iter().any(|d| d == &a.id));
+                        archive.list.retain(|a| a.id != id && !e.done.deleted.iter().any(|d| d == a.id));
                     }
                     s.close_browser_tabs_for_session(id);
                     crate::session_menu::unread::set(s, &server, id, false);
@@ -518,7 +518,7 @@ impl App {
             at += 1;
         }
         let before = self.sessions.len();
-        self.sessions.retain(|s| !gone.iter().any(|id| id == &s.id));
+        self.sessions.retain(|s| !gone.iter().any(|id| id == s.id));
         let mut removed = self.sessions.len() != before;
         for id in &gone {
             removed |= self.running.remove(id);

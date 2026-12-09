@@ -218,6 +218,7 @@ mod pool {
         _fg_guard: Option<FgFlightGuard>,
     }
 
+    #[allow(clippy::large_enum_variant, reason = "Keep the picked job inline rather than allocate it on every dequeue")]
     enum NextWork {
         Ready(Picked),
         Delayed(Instant),
@@ -587,6 +588,7 @@ pub(super) fn read(q: &Shared, fetch: &Fetch, out: &Sender<PageResult>, wake: &W
                 eprintln!("opencode-rune: session read failed, retrying: {error}");
                 #[cfg(not(target_arch = "wasm32"))]
                 {
+                    #[allow(clippy::large_enum_variant, reason = "Return the obsolete job from the queue lock without allocating")]
                     enum Requeue { Requeued, Obsolete(Job), Stopped }
                     let requeued = {
                         let mut state = q.lock().unwrap_or_else(PoisonError::into_inner);

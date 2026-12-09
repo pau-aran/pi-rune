@@ -262,10 +262,10 @@ extern "C" fn on_fatal_signal(
     // fault (positive `si_code`) re-executes its faulting instruction when this handler returns,
     // and the kernel then terminates the process with the real signal and thread state. SIGABRT,
     // SIGTRAP and a signal sent with `kill` have no instruction to return to, so they are raised.
+    let kernel_fault = is_kernel_generated_fault(sig, info);
     // SAFETY: `signal`, `sigemptyset`, `sigaddset`, `sigprocmask` and `raise` are
     // async-signal-safe and act on a disposition this process installed at startup; `SIG_DFL`
     // has no preconditions.
-    let kernel_fault = is_kernel_generated_fault(sig, info);
     unsafe {
         libc::signal(sig, libc::SIG_DFL);
         if !kernel_fault {

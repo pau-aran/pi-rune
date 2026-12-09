@@ -219,7 +219,7 @@ pub(super) fn session_status_for(
     };
     if !has_perm && !has_form {
         for (sid, req_id) in app.requests.iter() {
-            if sid != &info.id && !app.descends(sid, &info.id) {
+            if sid != info.id && !app.descends(sid, &info.id) {
                 continue;
             }
             let (is_form, required) = match app.pending.iter().find(|p| p.id() == req_id) {

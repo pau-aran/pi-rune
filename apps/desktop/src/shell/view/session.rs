@@ -126,7 +126,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
     let composer_hash = composer_dock_hash(s, p, composer_surfaces_ver, pill_tip_ver, Some((id, session_ver_id)));
     let page_inputs = (min_h_zero, &timeline_area_inputs, composer_hash);
     let page = rune::region_with(page_key, page_inputs, || {
-        let timeline = rune::region_with("timeline-area", &timeline_area_inputs, || {
+        let timeline = rune::region_with("timeline-area", timeline_area_inputs, || {
             let area = match displayed {
                 Some(shown) => {
                     let child = s.session(id).is_some_and(|i| i.parent.is_some());

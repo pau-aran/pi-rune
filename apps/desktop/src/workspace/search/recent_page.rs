@@ -432,14 +432,14 @@ impl App {
                 }
                 family_roots[cur] = true;
             }
-            for i in 0..len {
-                if protected[i] {
+            for (i, keep) in protected.iter_mut().enumerate() {
+                if *keep {
                     continue;
                 }
                 let mut cur = i;
                 for _ in 0..=MAX_FAMILY_DEPTH {
                     if family_roots[cur] {
-                        protected[i] = true;
+                        *keep = true;
                         break;
                     }
                     let Some(p) = parent_idx[cur] else { break };

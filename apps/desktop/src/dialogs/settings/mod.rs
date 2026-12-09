@@ -317,7 +317,7 @@ impl SettingsHost for App {
         let shown: Vec<String> = models.iter().filter(|m| pickers.visible(m)).map(|m| format!("{}/{}", m.provider, m.id)).collect();
         let scope = (shown.len() < models.len()).then_some(shown);
         // The switch already took effect in the app; a build that can't write has nothing to save.
-        let _ = self.write_quiet(opencode_kit::client::Write::ScopedModels(scope));
+        self.write_quiet(opencode_kit::client::Write::ScopedModels(scope)).ok();
     }
 
     fn sync_mcp(&mut self, dir: &str) {

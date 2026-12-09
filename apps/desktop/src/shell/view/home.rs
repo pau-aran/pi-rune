@@ -189,7 +189,7 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
     // one, drawn over it, takes its place; its title fades out as that one comes up
     // (`packages/app/src/home/scroll.ts`: `fadeEnd = stickyTop + 16` over 16, opencode#64665).
     let row_of = |ses: &SessionInfo| {
-        let index = nav_ids.iter().position(|x| x == &ses.id).unwrap_or(0);
+        let index = nav_ids.iter().position(|x| x == ses.id).unwrap_or(0);
         list_row(s, p, ses, &nav_ids, index, show_project, labels_w, tier)
     };
     for (n, group) in groups.iter().enumerate() {

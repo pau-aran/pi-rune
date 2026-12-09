@@ -137,9 +137,12 @@ pub struct BrowserRpcState {
     reconcile_stamp: std::cell::Cell<Option<stamp::ReconcileStamp>>,
     tabs_sync_stamp: std::cell::Cell<Option<stamp::TabsSyncStamp>>,
     session_summary: std::cell::Cell<Option<(u64, stamp::SessionSummary)>>,
-    live_tabs_cache: std::cell::Cell<Option<((u64, u64), (u64, u32))>>,
+    live_tabs_cache: std::cell::Cell<Option<LiveBrowserTabsStamp>>,
     holds_quiet_cache: std::cell::Cell<Option<(stamp::HoldsQuietStamp, Option<Instant>)>>,
 }
+
+/// Browser cell version and the cached `(session hash, count)` for live non-private tabs.
+type LiveBrowserTabsStamp = ((u64, u64), (u64, u32));
 
 impl Default for BrowserRpcState {
     fn default() -> Self {
