@@ -630,7 +630,8 @@ pub(crate) fn mix_lab(a: Color, b: Color, t: f32) -> Color {
 /// The tokens for an appearance in this thread's theme (`themes::active`), cached per theme
 /// generation and released when themes reload or unload.
 pub fn pal(dark: bool) -> Arc<Pal> {
-    static PALS: [[[[OnceLock<Arc<Pal>>; 2]; 2]; 2]; 2] = [const { [const { [const { [const { OnceLock::new() }; 2] }; 2] }; 2] }; 2];
+    type BasePaletteCache = [[[[OnceLock<Arc<Pal>>; 2]; 2]; 2]; 2];
+    static PALS: BasePaletteCache = [const { [const { [const { [const { OnceLock::new() }; 2] }; 2] }; 2] }; 2];
     let srgb = rune::theme::blends_srgb();
     let theme = crate::themes::active();
     let raised = crate::themes::raised_contrast();
