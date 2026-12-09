@@ -307,28 +307,48 @@ pub fn slash_query(host: &dyn SlashHost) -> Option<String> {
     host.slash_suggest().state.commands().map(|l| l.query.clone())
 }
 
-fn server_slash_commands(host: &dyn SlashHost) -> impl Iterator<Item = &Command> {
-    let server_key = host.slash_server_key();
-    let dir = host.slash_directory();
-    host.slash().active_commands(host.slash_is_live(), &server_key, &dir).iter()
-        .filter(|command| !host.shadows_server_slash_command(&command.name))
+fn is_builtin_slash(builtins: &[BuiltinSlashCommand], name: &str) -> bool {
+    builtins.iter().any(|b| b.name.eq_ignore_ascii_case(name))
 }
 
-/// Every `/` command, as Desktop lists them (`composer/model.ts:261-291`): the server's, then
+fn server_slash_commands<'a>(host: &'a dyn SlashHost, builtins: &[BuiltinSlashCommand]) -> Vec<&'a Command> {
+    let server_key = host.slash_server_key();
+    let dir = host.slash_directory();
+    let mut seen: Vec<&'a str> = Vec::new();
+    host.slash()
+        .active_commands(host.slash_is_live(), &server_key, &dir)
+        .iter()
+        .filter(|command| !host.shadows_server_slash_command(&command.name) && !is_builtin_slash(builtins, &command.name))
+        .filter(|command| {
+            if seen.iter().any(|s| s.eq_ignore_ascii_case(&command.name)) {
+                false
+            } else {
+                seen.push(&command.name);
+                true
+            }
+        })
+        .collect()
+}
+
+/// Every `/` command, as Desktop lists them (`composer/model.ts:261-291`): the server's
+/// (excluding any that collide case-insensitively with an enabled built-in UI command), then
 /// the app's in Desktop's order ([`ORDER`]), each with its description only (none for
 /// `/new` and `/terminal`) and its keys.
 pub fn slash_list(host: &dyn SlashHost) -> Vec<Item> {
-    let server = server_slash_commands(host).map(|c| Item {
-        id: c.name.clone(),
-        name: c.name.clone(),
-        title: c.name.clone(),
-        description: c.description.clone(),
-        keys: Vec::new(),
-        builtin: None,
-        args: false,
-    });
-    let mut own: Vec<Item> = host
-        .builtin_slash_commands()
+    let builtins = host.builtin_slash_commands();
+    let server: Vec<Item> = server_slash_commands(host, &builtins)
+        .into_iter()
+        .map(|c| Item {
+            id: c.name.clone(),
+            name: c.name.clone(),
+            title: c.name.clone(),
+            description: c.description.clone(),
+            keys: Vec::new(),
+            builtin: None,
+            args: false,
+        })
+        .collect();
+    let mut own: Vec<Item> = builtins
         .into_iter()
         .map(|c| Item {
             id: format!("builtin.{}", c.id),
@@ -341,7 +361,7 @@ pub fn slash_list(host: &dyn SlashHost) -> Vec<Item> {
         })
         .collect();
     own.sort_by_key(|c| ORDER.iter().position(|n| *n == c.name).unwrap_or(ORDER.len()));
-    server.chain(own).collect()
+    server.into_iter().chain(own).collect()
 }
 
 /// The commands the query finds by name or title, best first, as Desktop's `commandList`
@@ -407,29 +427,27 @@ pub fn pick_command(host: &mut dyn SlashHost, id: &str, menu: bool, tx: &mut Tx)
     composer.insert(&text);
 }
 
-/// A sent `/name` naming an app command and no server one runs it, and the draft clears; a
-/// command that takes words runs with the rest (`parseClientSlashCommand`).
+/// A sent `/name` naming an enabled built-in UI command runs it (with built-in priority over
+/// colliding server commands), and the draft clears; a command that takes words runs with the
+/// rest (`parseClientSlashCommand`).
 pub fn run_slash(host: &mut dyn SlashHost, text: &str, tx: &mut Tx) -> bool {
     let Some((name, words)) = parse_slash(text.trim()) else { return false };
-    if server_slash_commands(host).any(|c| c.name == name) {
-        return false;
-    }
-    let Some(item) = slash_list(host).into_iter().find(|c| c.builtin.is_some() && c.name == name) else {
+    let builtins = host.builtin_slash_commands();
+    let Some(cmd) = builtins.iter().find(|c| c.name.eq_ignore_ascii_case(name)) else {
         return false;
     };
-    if item.args {
-        let Some(command) = item.builtin else { return false };
-        let composer = host.slash_composer_mut();
-        let len = composer.text.len();
-        composer.set_selection(0, len);
-        composer.insert("");
-        host.run_slash_command(command, words, tx);
-        return true;
-    }
-    if !words.is_empty() {
+    if !cmd.args && !words.is_empty() {
         return false;
     }
-    pick_command(host, &item.id, false, tx);
+    let composer = host.slash_composer_mut();
+    let len = composer.text.len();
+    composer.set_selection(0, len);
+    composer.insert("");
+    if cmd.args {
+        host.run_slash_command(cmd.id, words, tx);
+    } else {
+        host.run_builtin_command(cmd.id, tx);
+    }
     true
 }
 
@@ -500,12 +518,15 @@ pub fn poll_commands(host: &mut dyn SlashHost, tx: &mut Tx) -> bool {
     changed
 }
 
-/// A `/name args` draft naming a known command: the name and the arguments.
+/// A `/name args` draft naming a known server command (excluding any shadowed by a built-in UI
+/// command): the canonical server command name and the arguments.
 pub fn slash_command(host: &dyn SlashHost, text: &str) -> Option<(String, String)> {
-    let (name, args) = parse_slash(text)?;
-    server_slash_commands(host)
-        .any(|c| c.name == name)
-        .then(|| (name.to_owned(), args.to_owned()))
+    let (name, args) = parse_slash(text.trim())?;
+    let builtins = host.builtin_slash_commands();
+    server_slash_commands(host, &builtins)
+        .into_iter()
+        .find(|c| c.name.eq_ignore_ascii_case(name))
+        .map(|c| (c.name.clone(), args.to_owned()))
 }
 
 fn prepare_commands_view(host: &dyn SlashHost, width: f32, boundary: Option<f32>) -> Option<(PopoverSpec, Vec<PopoverRow>, Option<String>, bool)> {
