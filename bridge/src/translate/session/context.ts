@@ -292,3 +292,15 @@ export function contextUsage(context: PiContext, includeText: boolean) {
     },
   };
 }
+
+/** `GET /api/experimental/session/:id/context/raw`: every part in wire order; `includePrompt` adds prompt and tool texts. */
+export function contextRaw(context: PiContext, includePrompt: boolean) {
+  let offset = 0;
+  const parts = context.parts.map(({ id: _id, ...part }, index) => {
+    const offsetTokens = offset;
+    offset += part.tokens;
+    const text = part.slot === "messages" || includePrompt ? part.text : undefined;
+    return { ...part, index, offsetTokens, text };
+  });
+  return { source: "saved", model: context.model, measuredPrompt: context.steps.at(-1)?.prompt ?? 0, throughSeq: context.throughSeq, parts };
+}
