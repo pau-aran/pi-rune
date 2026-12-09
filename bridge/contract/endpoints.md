@@ -114,6 +114,7 @@ Rank: **boot-critical** = read before the first usable screen; **core** = needed
 | `GET /api/experimental/flag` | later | all | `{location, data:{full_codemode:true}}`. |
 | `GET /api/experimental/automation` | later | all | `{data:[]}`; polled every 30 s. |
 | `GET /api/experimental/usage/limits` | later | model | `{location, data:null}`. In this capture set only when the model picker opened; an earlier first-launch run also read it at boot. |
+| `GET /api/experimental/session/{id}/context/usage` | later | context tab | Not in the OpenAPI contract (anomalyco/opencode#68429); shape read by `plugins/context/analyze.js` `snapshotFromServer`. `{data:{buckets, estimatedTotal, steps, window, cache, media, compacted, throughSeq, prompt:{system, tools}}}`; `?includeText=true` adds prompt and tool `text`. The bridge rebuilds Pi's context from the session file (`translate/session/context.ts`). Without it the Context tab says "requires a newer OpenCode server". |
 | `GET /api/integration` | later | model | Long provider catalogue with auth methods; read when the model picker opened. |
 | `GET /api/plugin` | later | project | `{location, data}`; read up to 3 times when a session opens. |
 | `POST /api/rpc/opencode.goal/get` | later | project→ | `{input:{sessionID}}` → `{output:null}`. |
