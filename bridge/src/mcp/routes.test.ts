@@ -149,6 +149,19 @@ describe("MCP catalog routes", () => {
     expect((await call("DELETE", "/api/credential/mcp-snowflake")).status).toBe(204);
   });
 
+  test("Databricks OAuth uses exact http://localhost:8020 without a trailing slash", async () => {
+    const started = await call("POST", "/api/integration/mcp-databricks/connect/oauth", { methodID: "databricks-oauth", answer: { host: "dbc-1234.cloud.databricks.com" } });
+    expect(new URL(started.body.data.url).searchParams.get("redirect_uri")).toBe("http://localhost:8020");
+    const landed = await fetch(started.body.data.url);
+    expect(landed.status).toBe(200);
+    expect(await landed.text()).toContain("Signed in");
+    const attempt = `/api/integration/mcp-databricks/connect/oauth/${started.body.data.attemptID}`;
+    for (let i = 0; i < 50 && (await call("GET", attempt)).body.data.status === "pending"; i++) await Bun.sleep(20);
+    expect((await call("GET", attempt)).body.data.status).toBe("complete");
+    expect(await statusOf("databricks")).toEqual({ status: "connected" });
+    expect((await call("DELETE", "/api/credential/mcp-databricks")).status).toBe(204);
+  });
+
   test.skipIf(process.platform === "win32")("BigQuery connects with gcloud's application-default credentials", async () => {
     const bin = join(dir, "bin");
     mkdirSync(bin);
