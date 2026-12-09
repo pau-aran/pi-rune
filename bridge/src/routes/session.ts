@@ -17,17 +17,17 @@ export function bindSessionRoutes(runtime: BridgeRuntime) {
   return function sessionRoute(
     method: string,
     suffix: string,
-    handle: (session: Session, request: Request, url: URL, messageID?: string) => Response | Promise<Response>,
+    handle: (session: Session, request: Request, url: URL, messageID: string | undefined, server: Parameters<Route["handle"]>[1]) => Response | Promise<Response>,
     prefix = "/api/session",
   ): Route {
     const pattern = new URLPattern({ pathname: `${prefix}/:sessionID${suffix}` });
-    return { method, pattern, async handle(request) {
+    return { method, pattern, async handle(request, server) {
       const url = new URL(request.url);
       const params = pattern.exec(url)?.pathname.groups;
       const id = params?.sessionID ?? "";
       try {
         const session = await runtime.findSession(id, url.searchParams.get("location[directory]") ?? undefined);
-        if (session) return await handle(session, request, url, params?.messageID);
+        if (session) return await handle(session, request, url, params?.messageID, server);
         return Response.json({ _tag: "SessionNotFoundError", sessionID: id, message: "Pi session not found" } satisfies Schemas["SessionNotFoundErrorEncoded"], { status: 404 });
       } catch (error) {
         console.error(`Pi session route failed: ${method} ${suffix || "/"}`, error instanceof Error ? error.name : "unknown error");

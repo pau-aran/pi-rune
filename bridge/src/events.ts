@@ -26,9 +26,9 @@ export class EventBus {
   private counter = 0;
   private replay: () => ExtensionEvent[] = () => [];
 
-  /** Broadcast an OpenCode event, optionally sequenced by durable aggregate and scoped to a directory. */
-  publish<T extends EventType>(type: T, data: EventData<T>, aggregateID?: string, location?: { directory: string }): void {
-    const event: Record<string, unknown> = { id: this.eventId(), created: Date.now(), type, data };
+  /** Broadcast an OpenCode event; a caller-supplied ID can tie its transcript row to a message. */
+  publish<T extends EventType>(type: T, data: EventData<T>, aggregateID?: string, location?: { directory: string }, id = this.eventId()): void {
+    const event: Record<string, unknown> = { id, created: Date.now(), type, data };
     if (location !== undefined) event.location = location;
     if (aggregateID !== undefined) {
       const seq = (this.seq.get(aggregateID) ?? 0) + 1;

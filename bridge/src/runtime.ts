@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { appendFile, mkdir, readFile, rename as renameFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename as renameFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type SessionEntry, type SessionHeader, type SessionInfoEntry } from "@earendil-works/pi-coding-agent";
+import { CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type RpcResponse, type SessionEntry, type SessionHeader, type SessionInfoEntry } from "@earendil-works/pi-coding-agent";
 import { CatalogStore } from "./catalog/store";
 import { EventBus } from "./events";
 import type { components } from "./opencode-api";
@@ -328,6 +328,64 @@ export function createBridgeRuntime(
         }, sessionID, location);
       }
     });
+  }
+
+  // packages/app/src/composer/submit.ts: shell submission settles after the command does.
+  function runSessionShell(session: RuntimeSession, command: string, messageID?: string) {
+    const { id: sessionID, location } = session.info;
+    return startIdleOperation(sessionID, async () => {
+      if (messageID && session.type === "saved" && [...(await readMessageAliases(session.path)).values()].includes(messageID)) return;
+      const { rpc, release } = await acquire(sessionID, location.directory);
+      try {
+        const { sessionFile: path } = await rpc.ready;
+        if (!path) throw new Error("Pi shell session has no transcript path");
+        if (session.type === "draft" && session.info.title) {
+          await rpc.request({ type: "set_session_name", name: session.info.title });
+        }
+        const started = Date.now();
+        const id = messageID ?? newBridgeMessageId(started);
+        const shell: Schemas["Shell.Info"] = {
+          id, command, status: "running", cwd: location.directory, shell: "pi", file: "", metadata: {}, time: { started },
+        };
+        events.publish("session.shell.started", { sessionID, shell }, sessionID, location, `evt_${id.slice(4)}`);
+        let result: Extract<RpcResponse, { command: "bash"; success: true }>["data"] | undefined;
+        try {
+          ({ data: result } = await rpc.request({ type: "bash", command }));
+          await persistSessionShell(session, rpc, path, id);
+        } finally {
+          const output = result?.output ?? "";
+          const size = Buffer.byteLength(output);
+          events.publish("session.shell.ended", {
+            sessionID,
+            shell: {
+              ...shell, status: !result || result.cancelled ? "killed" : "exited", exit: result?.exitCode,
+              time: { started, completed: Date.now() },
+            },
+            output: { output, size, cursor: size, truncated: result?.truncated ?? false },
+          }, sessionID, location);
+        }
+      } finally {
+        release();
+      }
+    });
+  }
+
+  async function persistSessionShell(session: RuntimeSession, rpc: PiRpc, path: string, id: string) {
+    if (session.type === "draft" && !await stat(path).then(() => true, () => false)) {
+      // Pi buffers a shell-only draft in memory. Persist Pi's own entries, then reopen on next use
+      // so its session manager knows the file already exists.
+      const { data } = await rpc.request({ type: "get_entries" });
+      const header: SessionHeader = {
+        type: "session", version: CURRENT_SESSION_VERSION, id: piSessionId(session.info.id),
+        cwd: session.info.location.directory, timestamp: new Date(session.info.time.created).toISOString(),
+      };
+      await pool.retireWorkers(undefined, header.id);
+      await writeFile(path, `${[header, ...data.entries].map(entry => JSON.stringify(entry)).join("\n")}\n`, { flag: "wx", mode: 0o600 });
+    }
+    const entry = (await readPiEntries(path)).findLast(item => item.type === "message" && item.message.role === "bashExecution");
+    if (entry?.type !== "message") throw new Error("Pi did not record the shell command");
+    await saveMessageAliases(path, new Map([[streamedMessageKey(entry.message), id]]));
+    drafts.delete(session.info.id);
   }
 
   /** Starts a run with `item`, or steers the session's run with it (Pi's `steer`); a resent ID is accepted once. */
@@ -743,7 +801,7 @@ export function createBridgeRuntime(
     createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
-    compactSession,
+    compactSession, runSessionShell,
     sessionIsActive: (id: string) => runs.has(id) || sessionOperations.has(id),
     pendingInbox: (id: string): InboxUser[] => runs.get(id)?.inbox.map(input => input.item) ?? [],
     activeSessions: () => Object.fromEntries([...runs.keys()].map(id => [id, { type: "running" }] satisfies [string, Schemas["SessionActive"]])),
