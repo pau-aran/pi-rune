@@ -217,6 +217,11 @@ export function createBridgeRuntime(
       if (at < 0) return;
       entries = entries.slice(0, at);
     }
+    return forkEntries(session, entries);
+  }
+
+  /** Forks `session` into a new one holding `entries`, a root-to-leaf path of its Pi tree. */
+  async function forkEntries(session: RuntimeSession, entries: readonly SessionEntry[]): Promise<SessionInfo> {
     const timestamp = new Date().toISOString();
     const header: SessionHeader = {
       type: "session", version: CURRENT_SESSION_VERSION, id: `ses_${randomBytes(16).toString("hex")}`, timestamp, cwd: session.info.location.directory,
@@ -227,6 +232,17 @@ export function createBridgeRuntime(
       : [];
     const jsonl = `${[header, ...entries, ...named].map(entry => JSON.stringify(entry)).join("\n")}\n`;
     return savePiSession(header, jsonl, new Map());
+  }
+
+  /** Saves a Pi JSONL session file (Pi's `/import`), keeping its ID and working directory. */
+  async function importPiSession(jsonl: string): Promise<SessionInfo> {
+    // SAFETY: the header's fields are checked below before it is used as Pi's `SessionHeader`.
+    const header = JSON.parse(jsonl.split("\n", 1)[0]!) as Partial<SessionHeader>;
+    if (header.type !== "session" || typeof header.id !== "string" || typeof header.cwd !== "string" || typeof header.timestamp !== "string") {
+      throw new Error("Not a Pi session file");
+    }
+    if (await findSession(openCodeSessionId(header.id), header.cwd)) throw new Error(`Pi session ${header.id} already exists`);
+    return savePiSession(header as SessionHeader, jsonl.endsWith("\n") ? jsonl : `${jsonl}\n`, new Map());
   }
 
   /** Writes a new Pi session file and its message-ID aliases, then announces it as `session.created`. */
@@ -712,9 +728,9 @@ export function createBridgeRuntime(
   }
 
   return {
-    events, pool, catalog, extensionUI, catalogPool: { acquire, sessions: pool.sessions },
+    version, events, pool, catalog, extensionUI, catalogPool: { acquire, sessions: pool.sessions },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
-    createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, submitCommand, interruptSession, renameSession, deleteSession,
+    createSession, importSession, importPiSession, forkSession, forkEntries, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, submitCommand, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
     sessionIsActive: (id: string) => runs.has(id),
@@ -745,8 +761,13 @@ function isStopping(run: Run) {
 }
 
 async function readPiEntries(path: string): Promise<SessionEntry[]> {
+  return activePiBranch(await readAllPiEntries(path));
+}
+
+/** Every entry of a Pi session file, on all branches of its tree, in file order. */
+export async function readAllPiEntries(path: string): Promise<SessionEntry[]> {
   const body = await readFile(path, "utf8").catch(() => "");
-  return activePiBranch(body.split("\n").flatMap(line => {
+  return body.split("\n").flatMap(line => {
     if (!line) return [];
     try {
       // SAFETY: Pi owns this JSONL file and its documented entry format. A concurrent append can leave a partial line.
@@ -755,7 +776,7 @@ async function readPiEntries(path: string): Promise<SessionEntry[]> {
     } catch {
       return [];
     }
-  }));
+  });
 }
 
 function aliasPath(path: string) {

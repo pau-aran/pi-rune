@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { requestDirectory } from "../local/git";
 import type { components, paths } from "../opencode-api";
+import { isPiBuiltinCommand, runPiBuiltinCommand } from "../pi-commands";
 import { newBridgeMessageId, type BridgeRuntime } from "../runtime";
 import { parseModelRef } from "./catalog";
 import type { Route } from "./workspace";
@@ -173,6 +174,10 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
         if (!skill) return invalidSessionRequest("Usage: /skill <name> [arguments]");
         name = `skill:${skill}`;
         args = rest?.trimStart() ?? "";
+      }
+      if (!commands.some(command => command.name === name) && isPiBuiltinCommand(name)) {
+        void runPiBuiltinCommand(runtime, session, name, args);
+        return new Response(null, { status: 204 });
       }
       if (!commands.some(command => command.name === name)) {
         return Response.json({ _tag: "CommandNotFoundError", command: name, message: `Pi command not found: /${name}` } satisfies Schemas["CommandNotFoundErrorEncoded"], { status: 404 });

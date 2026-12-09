@@ -14,6 +14,7 @@ import { isThinkingLevel, type ModelRef, type PiThinkingLevel } from "../catalog
 import { CatalogStore } from "../catalog/store";
 import type { PiIntegration } from "../catalog/provider/catalog";
 import { piMissingMessage } from "../pi/download";
+import { piBuiltinCommands } from "../pi-commands";
 import { createIntegrationRoutes } from "./integration";
 
 type Schemas = components["schemas"];
@@ -75,12 +76,12 @@ export function createCatalogRoutes(options: CatalogRouteOptions): CatalogRoute[
     readRoute("/api/model", (directory, s) => ({ location: { directory }, data: s.models })),
     readRoute("/api/model/default", (directory, s) => ({ location: { directory }, data: s.defaultModel })),
     readRoute("/api/agent", (directory, s) => ({ location: { directory }, data: [s.agent] })),
-    readRoute("/api/command", (directory, s) => ({
-      location: { directory },
-      data: s.skills.length && !s.commands.some(command => command.name === "skill")
+    readRoute("/api/command", (directory, s) => {
+      const commands = s.skills.length && !s.commands.some(command => command.name === "skill")
         ? [...s.commands, { name: "skill", description: "Run a Pi skill: /skill <name> [arguments]" }]
-        : s.commands,
-    })),
+        : s.commands;
+      return { location: { directory }, data: [...commands, ...piBuiltinCommands(commands)] };
+    }),
     readRoute("/api/skill", (directory, s) => ({ location: { directory }, data: s.skills })),
     {
       method: "POST",
