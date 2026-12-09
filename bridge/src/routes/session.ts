@@ -18,8 +18,13 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
   const active = new URLPattern({ pathname: "/api/session/active" });
   const importPath = new URLPattern({ pathname: "/api/experimental/session/import" });
 
-  function sessionRoute(method: string, suffix: string, handle: (session: Session, request: Request, url: URL, messageID?: string) => Response | Promise<Response>): Route {
-    const pattern = new URLPattern({ pathname: `/api/session/:sessionID${suffix}` });
+  function sessionRoute(
+    method: string,
+    suffix: string,
+    handle: (session: Session, request: Request, url: URL, messageID?: string) => Response | Promise<Response>,
+    prefix = "/api/session",
+  ): Route {
+    const pattern = new URLPattern({ pathname: `${prefix}/:sessionID${suffix}` });
     return { method, pattern, async handle(request) {
       const url = new URL(request.url);
       const params = pattern.exec(url)?.pathname.groups;
@@ -147,6 +152,8 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       const id = typeof raw.id === "string" ? raw.id : newBridgeMessageId(time.created);
       const metadata = isObject(raw.metadata) ? raw.metadata : undefined;
       const item: Schemas["Session.Inbox.User"] = { id, sessionID: session.info.id, time, type: "user", payload: { text: raw.text, files, metadata }, delivery: "steer" };
+      // packages/core/src/session/session.ts: a prompt commits a staged revert before it is admitted.
+      if (!runtime.sessionIsActive(session.info.id)) await runtime.commitRevert(session);
       // A prompt to a working session steers it (packages/core/src/session/prompt.ts: sending defaults to steer).
       const result = runtime.submitPrompt(session, item);
       return Response.json({ data: result.item } satisfies Json200<"/api/session/{sessionID}/prompt", "post">);
@@ -176,12 +183,42 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       // dispatches extension commands and expands native skill commands and templates.
       const time = { created: Date.now() };
       const text = args ? `/${name} ${args}` : `/${name}`;
+      if (!runtime.sessionIsActive(session.info.id)) await runtime.commitRevert(session);
       runtime.submitPrompt(session, {
         id: newBridgeMessageId(time.created), sessionID: session.info.id, time, type: "user", payload: { text, files }, delivery: "steer",
       });
       return new Response(null, { status: 204 });
     }),
     sessionRoute("POST", "/interrupt", async session => Response.json({ interrupted: await runtime.interruptSession(session.info.id) } satisfies Json200<"/api/session/{sessionID}/interrupt", "post">)),
+    sessionRoute("POST", "/fork", async (session, request) => {
+      const raw: unknown = await request.json().catch(() => undefined);
+      const before = isObject(raw) && typeof raw.before === "string" ? raw.before : undefined;
+      const data = await runtime.forkSession(session, before);
+      if (data) return Response.json({ data } satisfies Json200<"/api/session/{sessionID}/fork", "post">);
+      return Response.json({ _tag: "MessageNotFoundError", sessionID: session.info.id, messageID: before ?? "", message: "Pi message not found" } satisfies Schemas["MessageNotFoundErrorEncoded"], { status: 404 });
+    }),
+    sessionRoute("POST", "/revert/stage", async (session, request) => {
+      const raw: unknown = await request.json().catch(() => undefined);
+      if (!isObject(raw) || typeof raw.messageID !== "string") return invalidSessionRequest("Expected a messageID");
+      if (runtime.sessionIsActive(session.info.id)) return sessionBusy();
+      const data = await runtime.stageRevert(session, raw.messageID);
+      if (data) return Response.json({ data } satisfies Json200<"/api/session/{sessionID}/revert/stage", "post">);
+      return Response.json({ _tag: "MessageNotFoundError", sessionID: session.info.id, messageID: raw.messageID, message: "Pi message not found" } satisfies Schemas["MessageNotFoundErrorEncoded"], { status: 404 });
+    }),
+    sessionRoute("DELETE", "/revert", session => {
+      if (runtime.sessionIsActive(session.info.id)) return sessionBusy();
+      runtime.clearRevert(session);
+      return new Response(null, { status: 204 });
+    }),
+    sessionRoute("POST", "/revert/commit", async session => {
+      if (runtime.sessionIsActive(session.info.id)) return sessionBusy();
+      await runtime.commitRevert(session);
+      return new Response(null, { status: 204 });
+    }),
+    sessionRoute("POST", "/wait", async (session, request) => {
+      await runtime.waitIdle(session.info.id, request.signal);
+      return new Response(null, { status: 204 });
+    }, "/api/experimental/session"),
   ];
 }
 

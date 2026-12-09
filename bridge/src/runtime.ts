@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, rename as renameFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename as renameFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { FileEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type SessionEntry, type SessionHeader, type SessionInfoEntry } from "@earendil-works/pi-coding-agent";
 import { CatalogStore } from "./catalog/store";
 import { EventBus } from "./events";
 import type { components } from "./opencode-api";
@@ -16,7 +16,7 @@ import {
 import { createExtensionEvents } from "./translate/extension-events";
 import { createExtensionUI, type Approval } from "./translate/extension-ui";
 import {
-  activePiBranch, openCodeMessageId, openCodeSessionId, openCodeSessionInfo, openCodeUsage, piSessionId, piSessionModel, transcriptExecutionTimes,
+  activePiBranch, openCodeEntryId, openCodeMessageId, openCodeSessionId, openCodeSessionInfo, openCodeUsage, piSessionId, piSessionModel, transcriptExecutionTimes,
   streamedMessageKey, toOpenCodeMessages, transcriptUsage,
 } from "./translate/session/history";
 import { buildPiSessionImport } from "./translate/session/import";
@@ -26,6 +26,7 @@ type Schemas = components["schemas"];
 type SessionInfo = Schemas["Session.Info"];
 type InboxUser = Schemas["Session.Inbox.User"];
 type Message = Schemas["Session.Message.Info"];
+type Revert = Schemas["Session.Revert"];
 type RuntimeSession = { type: "draft"; info: SessionInfo } | { type: "saved"; info: SessionInfo; path: string };
 // "starting" includes waiting for a free Pi process; aborting `wait` ends that wait.
 type RunPhase = { type: "starting"; wait: AbortController } | { type: "stopping-start" }
@@ -69,6 +70,8 @@ export function createBridgeRuntime(
   const meta = new SessionMetadataStore(options.stateDirectory);
   const lifecycles = new Map<string, SessionLifecycleState>();
   const lifecycleListeners = new Set<(sessionID: string, state: SessionLifecycleState) => void>();
+  // Each session's staged revert boundary (a message ID) until it is cleared or committed.
+  const reverts = new Map<string, string>();
 
   function stepLifecycle(sessionID: string, event: SessionLifecycleEvent): SessionLifecycleState {
     const prev = lifecycles.get(sessionID) ?? { type: "idle" };
@@ -185,21 +188,54 @@ export function createBridgeRuntime(
     const location = await resolveLocation(directory);
     const id = `ses_${randomBytes(16).toString("hex")}`;
     const imported = buildPiSessionImport(id, location.directory, rawInfo, rawMessages);
-    const sessionDir = await pool.sessions.sessionDirectory(location.directory);
+    return savePiSession(imported.header, imported.jsonl, imported.aliases);
+  }
+
+  /**
+   * Forks `session` into a new one holding its active branch before message `before`, or all of it
+   * (packages/core/src/session/projector.ts `projectFork`); undefined when `before` is not in it.
+   * The fork's header has no `parentSession`: the bridge projects that as `parentID`, a subagent's
+   * link, and official forks have no parent.
+   */
+  async function forkSession(session: RuntimeSession, before?: string): Promise<SessionInfo | undefined> {
+    const path = session.type === "saved" ? session.path : undefined;
+    let entries = path ? await readPiEntries(path) : [];
+    if (before !== undefined) {
+      const ids = path ? await readMessageAliases(path) : new Map<string, string>();
+      const at = entries.findIndex(entry => openCodeEntryId(entry, e => ids.get(e.id)) === before);
+      if (at < 0) return;
+      entries = entries.slice(0, at);
+    }
+    const timestamp = new Date().toISOString();
+    const header: SessionHeader = {
+      type: "session", version: CURRENT_SESSION_VERSION, id: `ses_${randomBytes(16).toString("hex")}`, timestamp, cwd: session.info.location.directory,
+    };
+    const title = forkTitle(session.info.title);
+    const named: SessionInfoEntry[] = title
+      ? [{ type: "session_info", id: randomBytes(8).toString("hex"), parentId: entries.at(-1)?.id ?? null, timestamp, name: title }]
+      : [];
+    const jsonl = `${[header, ...entries, ...named].map(entry => JSON.stringify(entry)).join("\n")}\n`;
+    return savePiSession(header, jsonl, new Map());
+  }
+
+  /** Writes a new Pi session file and its message-ID aliases, then announces it as `session.created`. */
+  async function savePiSession(header: SessionHeader, jsonl: string, aliases: Map<string, string>): Promise<SessionInfo> {
+    const { id, cwd } = header;
+    const sessionDir = await pool.sessions.sessionDirectory(cwd);
     await mkdir(sessionDir, { recursive: true, mode: 0o700 });
-    const fileTimestamp = imported.header.timestamp.replace(/[:.]/g, "-");
+    const fileTimestamp = header.timestamp.replace(/[:.]/g, "-");
     const target = join(sessionDir, `${fileTimestamp}_${id}.jsonl`);
     const temp = `${target}.${process.pid}.tmp`;
-    await writeFile(temp, imported.jsonl, { mode: 0o600 });
+    await writeFile(temp, jsonl, { mode: 0o600 });
     await renameFile(temp, target);
-    if (imported.aliases.size) {
+    if (aliases.size) {
       const aliasTarget = aliasPath(target);
       const aliasTemp = `${aliasTarget}.${process.pid}.tmp`;
-      await writeFile(aliasTemp, JSON.stringify(Object.fromEntries(imported.aliases)), { mode: 0o600 });
+      await writeFile(aliasTemp, JSON.stringify(Object.fromEntries(aliases)), { mode: 0o600 });
       await renameFile(aliasTemp, aliasTarget);
     }
-    const saved = await findSession(id, location.directory);
-    if (!saved) throw new Error(`Imported Pi session not indexed: ${id}`);
+    const saved = await findSession(id, cwd);
+    if (!saved) throw new Error(`Saved Pi session not indexed: ${id}`);
     const details = await sessionDetails(saved);
     events.publish("session.created", {
       sessionID: id,
@@ -240,9 +276,11 @@ export function createBridgeRuntime(
     const run = runs.get(session.info.id);
     const viewed = meta.getViewedAt(session.info.id);
     const withTimes = withExecutionTimes(session.info, messages);
+    const revert = reverts.get(session.info.id);
     return {
       ...withTimes,
       ...(model ? { model } : {}),
+      ...(revert ? { revert: { messageID: revert } } : {}),
       time: { ...withTimes.time, ...(viewed !== undefined ? { viewed } : {}) },
       ...transcriptUsage(messages),
       ...(tail?.type === "idle" && !run ? { outcome: tail.outcome } : {}),
@@ -466,6 +504,23 @@ export function createBridgeRuntime(
     return true;
   }
 
+  /** Resolves once `sessionID` has no run (packages/core/src/session/session.ts `wait`: `execution.awaitIdle`). */
+  function waitIdle(sessionID: string, signal?: AbortSignal): Promise<void> {
+    if (!runs.has(sessionID)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        lifecycleListeners.delete(onChange);
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      const onChange = (id: string) => {
+        if (id === sessionID && !runs.has(sessionID)) done();
+      };
+      lifecycleListeners.add(onChange);
+      signal?.addEventListener("abort", done, { once: true });
+    });
+  }
+
   /** The person's approval for a write `sessionID`'s current run asks for; undefined when it has no run going. */
   function approval(sessionID: string): Approval | undefined {
     const run = runs.get(sessionID);
@@ -493,9 +548,54 @@ export function createBridgeRuntime(
     known.delete(id);
     meta.delete(id);
     lifecycles.delete(id);
+    reverts.delete(id);
     extensionEvents.drop(id);
     executionTimes.delete(id);
     events.publish("session.deleted", { sessionID: id }, id, location);
+  }
+
+  /**
+   * Stages a revert at `messageID` (packages/core/src/session/revert.ts `stage`); undefined when the
+   * session has no such message. Pi keeps no file snapshots, so only the transcript boundary is staged.
+   */
+  async function stageRevert(session: RuntimeSession, messageID: string): Promise<Revert | undefined> {
+    const { id, location } = session.info;
+    if (!(await sessionMessages(session)).some(message => message.id === messageID)) return;
+    const revert = { messageID };
+    reverts.set(id, messageID);
+    events.publish("session.revert.staged", { sessionID: id, revert }, id, location);
+    return revert;
+  }
+
+  function clearRevert(session: RuntimeSession) {
+    const { id, location } = session.info;
+    if (!reverts.delete(id)) return;
+    events.publish("session.revert.cleared", { sessionID: id }, id, location);
+  }
+
+  /**
+   * Commits the staged revert. Official deletes the messages from the boundary on
+   * (packages/core/src/session/projector.ts); Pi's session is a tree, so a `custom` entry under the
+   * boundary's parent moves Pi's leaf back and the dropped turns stay on an old branch.
+   */
+  async function commitRevert(session: RuntimeSession) {
+    const { id, location } = session.info;
+    const to = reverts.get(id);
+    if (!to) return;
+    if (session.type === "saved") {
+      const ids = await readMessageAliases(session.path);
+      const boundary = (await readPiEntries(session.path)).find(entry => openCodeEntryId(entry, e => ids.get(e.id)) === to);
+      if (!boundary) throw new Error(`Pi revert boundary not found: ${to}`);
+      // Pi holds its leaf in memory and appends under it, so its process goes before the leaf moves.
+      await children.get(id)?.close();
+      const entry: CustomEntry = {
+        type: "custom", customType: "daisy-bloom.revert", data: { to },
+        id: randomBytes(8).toString("hex"), parentId: boundary.parentId, timestamp: new Date().toISOString(),
+      };
+      await appendFile(session.path, `${JSON.stringify(entry)}\n`);
+    }
+    reverts.delete(id);
+    events.publish("session.revert.committed", { sessionID: id, to }, id, location);
   }
 
   function markSessionViewed(session: RuntimeSession, idle: number): number {
@@ -579,8 +679,9 @@ export function createBridgeRuntime(
   return {
     events, pool, catalog, extensionUI, catalogPool: { acquire, sessions: pool.sessions },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
-    createSession, importSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
-    markSessionViewed, sessionStatus, waitForSessionStatus, openSessionTab, close, approval,
+    createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
+    stageRevert, clearRevert, commitRevert,
+    markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
     sessionIsActive: (id: string) => runs.has(id),
     pendingInbox: (id: string): InboxUser[] => runs.get(id)?.inbox.map(input => input.item) ?? [],
     activeSessions: () => Object.fromEntries([...runs.keys()].map(id => [id, { type: "running" }] satisfies [string, Schemas["SessionActive"]])),
@@ -594,6 +695,14 @@ const processFailure = { type: "unavailable", error: { type: "pi.unavailable", m
 
 function piImages(files: InboxUser["payload"]["files"]) {
   return files?.map(file => ({ type: "image" as const, data: file.data, mimeType: file.mime }));
+}
+
+// packages/core/src/session/projector.ts `forkTitle`.
+function forkTitle(title?: string) {
+  if (title === undefined) return;
+  const match = /^(.+) \(fork #(\d+)\)$/.exec(title);
+  if (match) return `${match[1]} (fork #${Number.parseInt(match[2]!, 10) + 1})`;
+  return `${title} (fork #1)`;
 }
 
 function isStopping(run: Run) {

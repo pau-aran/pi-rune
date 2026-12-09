@@ -21,6 +21,20 @@ Pi 1.7 JSONL and RPC are the source of truth for history and execution. Daisy Bl
 | `model_change`, `thinking_level_change`, `usage`, `context_edit`, `branch_summary`, `custom`, `label` entries | No standalone transcript items. Assistant model and usage are read from the recorded message. Context edits and branch summaries are Pi's model context, not rewrites of what Daisy Bloom shows. |
 | No Pi idle message | Synthesized from the final assistant stop reason on reload. `aborted` maps to interrupted; `error` maps to failed. A tool-only step does not end the run. |
 
+## Fork
+
+`POST /fork` copies the session's active Pi branch before message `before`, or all of it when `before` is omitted, into a new Pi session file (packages/core/src/session/projector.ts `projectFork`). It returns the new session and emits `session.created`. The fork's messages get new IDs, and its title is the parent's with ` (fork #n)`, kept in a `session_info` entry. Its header has no `parentSession`, which the bridge would project as `parentID`, a subagent's link. Official forks have no parent, so the fork lists as a root session and can be rewound and forked again. `before` that is not on the branch answers `404`.
+
+## Revert
+
+Daisy Bloom's Undo and Revert to here call `interrupt`, `wait`, then `revert/stage`, as official does (`packages/core/src/session/revert.ts`).
+
+- `POST /revert/stage` stages the boundary at `messageID` and emits `session.revert.staged`. Session detail and list then carry `revert: {messageID}`, and Daisy Bloom hides that message and everything after it. The bridge keeps the staged boundary in memory, so a bridge restart clears it and the messages show again.
+- `DELETE /revert` clears it and emits `session.revert.cleared`.
+- `POST /revert/commit`, and a prompt or command sent while a revert is staged, commit it and emit `session.revert.committed` with `to`. Official deletes the messages from the boundary on. Pi's session is a tree, so the bridge closes the session's Pi process and appends a `custom` entry (`customType: "daisy-bloom.revert"`) whose parent is the boundary's parent. That entry becomes Pi's leaf, and the dropped turns stay on an older branch that Pi's `/tree` can still reach.
+- Each of the three answers `409` while the session has a run.
+- Pi keeps no file snapshots, so `files` is ignored. A revert never restores files, and `revert` has no `snapshot` or `files`.
+
 ## Stream
 
 `POST /prompt` acknowledges the inbox item before starting Pi. Inline image `files` (`data:image/…;base64,` URIs) go to Pi's `prompt` as `images`; any other file, agent or skill attachment is refused with `501`. Text may be empty when an image is attached. The bridge emits `session.inbox.enqueued`, `session.execution.started`, `session.instructions.updated` (empty delta; Pi manages its own instructions), then `session.inbox.delivered` when Pi starts the user message. As in the official reducer, text and reasoning ordinals count separately, even when both use the same ordinal in one assistant. The bridge does not fabricate OpenCode snapshots or tool jobs.
@@ -33,6 +47,7 @@ A `POST /prompt` to a session that is already running steers it, as official's d
 - Once Pi runs, each steer goes to Pi's `steer` command with its text and images. Pi delivers it after the current turn's tool calls, before its next model call.
 - Pi delivers inputs in the order it got them, so each Pi user `message_start` delivers the oldest input. The bridge emits `session.inbox.delivered` and binds the inbox ID to that message, so the steer keeps its ID after reload (`.rune-ids.json`). A user message with no input given to Pi (from an extension) binds no ID.
 - If Pi's input handler consumes the steer, or Pi refuses it (an extension command such as `/name`), the bridge emits `session.inbox.cancelled`.
+- `POST /api/experimental/session/{id}/wait` answers `204` once the session has no run, at once when it is idle (official `execution.awaitIdle`). Daisy Bloom's rewind calls it between `interrupt` and `revert/stage`.
 - At settlement, Pi keeps any steers it did not deliver in its queue for its next run. The bridge clears that queue. After a successful run, it starts a new run with the leftover steers: Pi can settle just before a steer reaches it. After a stop or failure, steers Pi already held are cancelled; official's interrupt also takes the pending wakes (`packages/core/src/session/run-coordinator.ts`). Steers sent after the stop began start a new run.
 
 | Pi JSON/RPC event | OpenCode projection |

@@ -150,13 +150,18 @@ export function openCodeMessageId(timestamp: number, suffix: string): string {
   return `msg_${time.toString(16).padStart(12, "0")}${suffix}`;
 }
 
+/** A Pi entry's OpenCode message ID: its Rune alias, else one made from its timestamp and Pi ID. */
+export function openCodeEntryId(entry: SessionEntry, alias: (entry: SessionMessageEntry) => string | undefined): string {
+  return (entry.type === "message" ? alias(entry) : undefined) ?? openCodeMessageId(Date.parse(entry.timestamp) || 0, entry.id);
+}
+
 /** Rebuild the visible transcript, joining tool results to the assistant that invoked them. */
 export function toOpenCodeMessages(entries: readonly SessionEntry[], alias: (entry: SessionMessageEntry) => string | undefined): Message[] {
   const results = new Map<string, ToolResultMessage>();
   const messages: Message[] = [];
   for (const entry of [...entries].reverse()) {
     const created = Date.parse(entry.timestamp) || 0;
-    const id = (entry.type === "message" ? alias(entry) : undefined) ?? openCodeMessageId(created, entry.id);
+    const id = openCodeEntryId(entry, alias);
     if (entry.type === "compaction") {
       messages.push({ type: "compaction", id, time: { created }, status: "completed", reason: "auto", summary: entry.summary });
     }
