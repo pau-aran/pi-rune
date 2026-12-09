@@ -163,11 +163,10 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       if (!isObject(raw) || typeof raw.name !== "string" || typeof raw.text !== "string") {
         return invalidSessionRequest("Expected a command name and arguments");
       }
-      if (raw.delivery === "queue") return unsupportedSessionRequest("Queued commands are not supported");
       const files = promptAttachments(raw);
       if (files instanceof Response) return files;
 
-      const { commands } = await runtime.catalog.get(session.info.location.directory);
+      const { commands, commandSources } = await runtime.catalog.get(session.info.location.directory);
       let { name, text: args } = raw;
       if (name === "skill" && !commands.some(command => command.name === "skill")) {
         const [, skill, rest] = /^\s*(\S+)([\s\S]*)$/.exec(args) ?? [];
@@ -180,13 +179,15 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       }
 
       // packages/app/src/composer/submit.ts applies the selection separately. Pi's prompt RPC
-      // dispatches extension commands and expands native skill commands and templates.
+      // dispatches extension commands and expands native skill commands and templates. Daisy Bloom
+      // sends `delivery: "queue"` to a working session when its follow-up mode is Queue.
       const time = { created: Date.now() };
       const text = args ? `/${name} ${args}` : `/${name}`;
+      const delivery = raw.delivery === "queue" ? "queue" : "steer";
       if (!runtime.sessionIsActive(session.info.id)) await runtime.commitRevert(session);
-      runtime.submitPrompt(session, {
-        id: newBridgeMessageId(time.created), sessionID: session.info.id, time, type: "user", payload: { text, files }, delivery: "steer",
-      });
+      runtime.submitCommand(session, {
+        id: newBridgeMessageId(time.created), sessionID: session.info.id, time, type: "user", payload: { text, files }, delivery,
+      }, commandSources[name]);
       return new Response(null, { status: 204 });
     }),
     sessionRoute("POST", "/interrupt", async session => Response.json({ interrupted: await runtime.interruptSession(session.info.id) } satisfies Json200<"/api/session/{sessionID}/interrupt", "post">)),

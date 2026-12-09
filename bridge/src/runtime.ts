@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { appendFile, mkdir, readFile, rename as renameFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type SessionEntry, type SessionHeader, type SessionInfoEntry } from "@earendil-works/pi-coding-agent";
+import type { PiSlashCommand } from "./catalog/map";
 import { CatalogStore } from "./catalog/store";
 import { EventBus } from "./events";
 import type { components } from "./opencode-api";
@@ -27,6 +28,7 @@ type SessionInfo = Schemas["Session.Info"];
 type InboxUser = Schemas["Session.Inbox.User"];
 type Message = Schemas["Session.Message.Info"];
 type Revert = Schemas["Session.Revert"];
+type PiCommandSource = PiSlashCommand["source"];
 type RuntimeSession = { type: "draft"; info: SessionInfo } | { type: "saved"; info: SessionInfo; path: string };
 // "starting" includes waiting for a free Pi process; aborting `wait` ends that wait.
 type RunPhase = { type: "starting"; wait: AbortController } | { type: "stopping-start" }
@@ -322,6 +324,24 @@ export function createBridgeRuntime(
     return { type: "accepted", item } as const;
   }
 
+  /**
+   * Runs a Pi slash command from `item`. Pi runs an extension command at once, even mid-run, and
+   * refuses one as a steer or follow-up (`agent-session.js` `prompt`, `_throwIfExtensionCommand`),
+   * so a working session's extension command goes to Pi's `prompt`; a template or skill joins the
+   * run's inbox as any input does.
+   */
+  function submitCommand(session: RuntimeSession, item: InboxUser, source: PiCommandSource | undefined) {
+    if (source !== "extension" || !runs.has(item.sessionID)) return submitPrompt(session, item);
+    const { id, location } = session.info;
+    void acquire(id, location.directory)
+      .then(rpc => rpc.request({ type: "prompt", message: item.payload.text, images: piImages(item.payload.files) }))
+      .then(() => refreshCatalog(location.directory), (error: unknown) => {
+        console.error(`Pi command failed for ${id}:`, error instanceof Error ? error.name : "unknown error");
+        events.publish("tui.toast.show", { message: `Pi could not run ${item.payload.text.split(/\s/, 1)[0]}`, variant: "error" }, undefined, location);
+      });
+    return { type: "accepted", item } as const;
+  }
+
   function stepInbox(run: Run, event: RunInboxEvent, rpc = run.phase.type === "running" ? run.phase.rpc : undefined) {
     const result = stepRunInbox(run.inbox, event);
     run.inbox = result.inbox;
@@ -342,7 +362,7 @@ export function createBridgeRuntime(
         const { id: inboxID, payload } = effect.item;
         if (!rpc) return [];
         const dropped = () => void stepInbox(run, { type: "steer-dropped", inboxID });
-        const request = rpc.request({ type: "steer", message: payload.text, images: piImages(payload.files) }).then(
+        const request = rpc.request({ type: effect.item.delivery === "queue" ? "follow_up" : "steer", message: payload.text, images: piImages(payload.files) }).then(
           ({ data }) => data.disposition === "handled" && dropped(),
           (error: unknown) => {
             console.error(`Pi steer failed for ${sessionID}:`, error instanceof Error ? error.name : "unknown error");
@@ -688,7 +708,7 @@ export function createBridgeRuntime(
   return {
     events, pool, catalog, extensionUI, catalogPool: { acquire, sessions: pool.sessions },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
-    createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
+    createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, submitCommand, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
     sessionIsActive: (id: string) => runs.has(id),

@@ -96,4 +96,51 @@ describe("runtime slash commands", () => {
       await runtime.close();
     }
   }, 20_000);
+
+  test.skipIf(process.platform === "win32")("a working session runs an extension command with Pi's `prompt`, never `steer` or `follow_up`", async () => {
+    const { directory, runtime, published, rpcLog, waitFor } = await fakePiRuntime(root, "busy-extension");
+    try {
+      const info = await runtime.createSession(directory);
+      const session = (await runtime.findSession(info.id))!;
+      const user = (id: string, text: string, delivery: "steer" | "queue") =>
+        ({ id, sessionID: info.id, time: { created: Date.now() }, type: "user", payload: { text }, delivery }) as const;
+      runtime.submitPrompt(session, user("msg_run", "slow", "steer"));
+      await waitFor(event => event.type === "session.text.delta");
+      runtime.submitCommand(session, user("msg_ext", "/ext-status now", "steer"), "extension");
+      runtime.submitCommand(session, user("msg_extq", "/ext-status later", "queue"), "extension");
+      runtime.submitCommand(session, user("msg_tpl", "/review", "queue"), "prompt");
+      runtime.submitCommand(session, user("msg_skill", "/skill:tdd go", "steer"), "skill");
+      const delivery = async () => (await rpcLog()).filter(command => ["prompt", "steer", "follow_up"].includes(command.type));
+      for (let i = 0; i < 100 && (await delivery()).length < 5; i++) await Bun.sleep(25);
+      const sent = (await delivery()).map(({ type, message }) => [type, message]);
+      // An extension command reaches Pi without waiting for the inbox, so the two orders interleave.
+      expect(sent.sort()).toEqual([
+        ["follow_up", "/review"],
+        ["prompt", "/ext-status later"],
+        ["prompt", "/ext-status now"],
+        ["prompt", "slow"],
+        ["steer", "/skill:tdd go"],
+      ]);
+      // Only the template and skill join the run's inbox; an extension command is never queued there.
+      const enqueued = published.filter(event => event.type === "session.inbox.enqueued").map(event => (event.data as { inboxID: string }).inboxID);
+      expect(enqueued).toEqual(["msg_run", "msg_tpl", "msg_skill"]);
+      expect(published.some(event => event.type === "tui.toast.show")).toBe(false);
+      await runtime.interruptSession(info.id);
+    } finally {
+      await runtime.close();
+    }
+  }, 20_000);
+
+  test.skipIf(process.platform === "win32")("an idle session runs any command as a new prompt, whatever its delivery", async () => {
+    const { directory, runtime, rpcLog, waitFor } = await fakePiRuntime(root, "idle-commands");
+    try {
+      const info = await runtime.createSession(directory);
+      const session = (await runtime.findSession(info.id))!;
+      runtime.submitCommand(session, { id: "msg_q", sessionID: info.id, time: { created: Date.now() }, type: "user", payload: { text: "/review" }, delivery: "queue" }, "prompt");
+      await waitFor(event => event.type === "session.execution.succeeded");
+      expect((await rpcLog()).filter(command => command.type === "prompt").map(command => command.message)).toEqual(["/review"]);
+    } finally {
+      await runtime.close();
+    }
+  }, 20_000);
 });
