@@ -12,33 +12,37 @@ type Json200<P extends SessionPath, M extends keyof paths[P]> = paths[P][M] exte
   responses: { 200: { content: { "application/json": infer T } } };
 } ? T : never;
 
-/** Session CRUD, transcript pages and prompt, command, and interrupt endpoints used by Rune. */
-export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
-  const root = new URLPattern({ pathname: "/api/session" });
-  const active = new URLPattern({ pathname: "/api/session/active" });
-  const importPath = new URLPattern({ pathname: "/api/experimental/session/import" });
-
-  function sessionRoute(
+/** Bind a route to an existing Pi session using the request's directory scope. */
+export function bindSessionRoutes(runtime: BridgeRuntime) {
+  return function sessionRoute(
     method: string,
     suffix: string,
-    handle: (session: Session, request: Request, url: URL, messageID?: string) => Response | Promise<Response>,
+    handle: (session: Session, request: Request, url: URL, messageID: string | undefined, server: Parameters<Route["handle"]>[1]) => Response | Promise<Response>,
     prefix = "/api/session",
   ): Route {
     const pattern = new URLPattern({ pathname: `${prefix}/:sessionID${suffix}` });
-    return { method, pattern, async handle(request) {
+    return { method, pattern, async handle(request, server) {
       const url = new URL(request.url);
       const params = pattern.exec(url)?.pathname.groups;
       const id = params?.sessionID ?? "";
       try {
         const session = await runtime.findSession(id, url.searchParams.get("location[directory]") ?? undefined);
-        if (session) return await handle(session, request, url, params?.messageID);
+        if (session) return await handle(session, request, url, params?.messageID, server);
         return Response.json({ _tag: "SessionNotFoundError", sessionID: id, message: "Pi session not found" } satisfies Schemas["SessionNotFoundErrorEncoded"], { status: 404 });
       } catch (error) {
         console.error(`Pi session route failed: ${method} ${suffix || "/"}`, error instanceof Error ? error.name : "unknown error");
         return Response.json({ _tag: "ServiceUnavailableError", message: "Pi session is unavailable" } satisfies Schemas["ServiceUnavailableErrorEncoded"], { status: 503 });
       }
     } };
-  }
+  };
+}
+
+/** Session CRUD, transcript pages and prompt, command, and interrupt endpoints used by Rune. */
+export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
+  const root = new URLPattern({ pathname: "/api/session" });
+  const active = new URLPattern({ pathname: "/api/session/active" });
+  const importPath = new URLPattern({ pathname: "/api/experimental/session/import" });
+  const sessionRoute = bindSessionRoutes(runtime);
 
   return [
     { method: "GET", pattern: active, handle: () => Response.json({ data: runtime.activeSessions() } satisfies Json200<"/api/session/active", "get">) },
@@ -121,11 +125,15 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
     sessionRoute("GET", "/inbox", session => Response.json({ data: runtime.pendingInbox(session.info.id) } satisfies Json200<"/api/session/{sessionID}/inbox", "get">)),
     sessionRoute("GET", "/form", session => Response.json({ data: runtime.extensionUI.pendingForms(session.info.id) } satisfies Json200<"/api/session/{sessionID}/form", "get">)),
     sessionRoute("GET", "/permission", () => Response.json({ data: [] } satisfies Json200<"/api/session/{sessionID}/permission", "get">)),
-    sessionRoute("PATCH", "", async (session, request) => {
+    sessionRoute("PATCH", "", async (session, request, _url, _messageID, server) => {
       const body: unknown = await request.json().catch(() => undefined);
-      if (!isObject(body) || typeof body.title !== "string" || !body.title.trim()) return invalidSessionRequest("Session title must not be empty");
-      await runtime.renameSession(session, body.title.trim());
-      return new Response(null, { status: 204 });
+      if (!isObject(body) || typeof body.title !== "string" || (body.title !== "" && !body.title.trim())) {
+        return invalidSessionRequest("Expected a session title or an empty string to regenerate it");
+      }
+      if (body.title === "") server.timeout(request, 0);
+      const title = body.title === "" ? await runtime.regenerateSessionTitle(session, request.signal) : body.title.trim();
+      const renamed = await runtime.renameSession(session, title);
+      return renamed ? new Response(null, { status: 204 }) : sessionBusy();
     }),
     sessionRoute("POST", "/view", async (session, request) => {
       const body: unknown = await request.json().catch(() => undefined);
@@ -156,6 +164,7 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       if (!runtime.sessionIsActive(session.info.id)) await runtime.commitRevert(session);
       // A prompt to a working session steers it (packages/core/src/session/prompt.ts: sending defaults to steer).
       const result = runtime.submitPrompt(session, item);
+      if (result.type === "busy") return sessionBusy();
       return Response.json({ data: result.item } satisfies Json200<"/api/session/{sessionID}/prompt", "post">);
     }),
     sessionRoute("POST", "/command", async (session, request) => {
@@ -184,10 +193,10 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       const time = { created: Date.now() };
       const text = args ? `/${name} ${args}` : `/${name}`;
       if (!runtime.sessionIsActive(session.info.id)) await runtime.commitRevert(session);
-      runtime.submitPrompt(session, {
+      const result = runtime.submitPrompt(session, {
         id: newBridgeMessageId(time.created), sessionID: session.info.id, time, type: "user", payload: { text, files }, delivery: "steer",
       });
-      return new Response(null, { status: 204 });
+      return result.type === "busy" ? sessionBusy() : new Response(null, { status: 204 });
     }),
     sessionRoute("POST", "/interrupt", async session => Response.json({ interrupted: await runtime.interruptSession(session.info.id) } satisfies Json200<"/api/session/{sessionID}/interrupt", "post">)),
     sessionRoute("POST", "/fork", async (session, request) => {
@@ -275,11 +284,13 @@ function imageAttachment(input: unknown): Schemas["Prompt.FileAttachment"] | und
   return { data, mime, source: { type: "inline" }, name };
 }
 
-function isObject(input: unknown): input is Record<string, unknown> {
+/** Narrow parsed JSON to a record without accepting arrays or null. */
+export function isObject(input: unknown): input is Record<string, unknown> {
   return input !== null && typeof input === "object" && !Array.isArray(input);
 }
 
-function invalidSessionRequest(message: string): Response {
+/** Respond with the session API's invalid request envelope. */
+export function invalidSessionRequest(message: string): Response {
   return Response.json({ _tag: "InvalidRequestError", message } satisfies Schemas["InvalidRequestErrorEncoded"], { status: 400 });
 }
 
@@ -287,6 +298,7 @@ function unsupportedSessionRequest(message: string): Response {
   return Response.json({ message } satisfies Pick<Schemas["UnknownErrorEncoded"], "message">, { status: 501 });
 }
 
-function sessionBusy(): Response {
-  return Response.json({ message: "Pi session is running" } satisfies Pick<Schemas["UnknownErrorEncoded"], "message">, { status: 409 });
+/** Respond when the session is already running exclusive work. */
+export function sessionBusy(): Response {
+  return Response.json({ _tag: "ConflictError", message: "Pi session is running" } satisfies Schemas["ConflictErrorEncoded"], { status: 409 });
 }
