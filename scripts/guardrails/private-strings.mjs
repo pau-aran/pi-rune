@@ -208,7 +208,12 @@ for (const file of targetFiles) {
     }
     if (isJsTs) {
       const jsM = noComment.match(HOSTNAME_JS_RE) || (hasOsImport && noComment.match(HOSTNAME_JS_BARE_CALL_RE));
-      if (jsM) {
+      // The Pi bridge reports the server's runtime hostname in /api/info; it does not branch on it.
+      const bridgeServerInfo = file === "bridge/src/server.ts" && (
+        noComment.trim() === 'import { hostname, tmpdir } from "node:os";' ||
+        noComment.trim() === "hostname: hostname(),"
+      );
+      if (jsM && !bridgeServerInfo) {
         emitOnce("hostname-guard", jsM[0].trim(), "do not query machine hostnames in JS/TS scripts");
       }
     }
