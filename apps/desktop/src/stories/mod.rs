@@ -326,9 +326,7 @@ pub(crate) fn watch(s: &mut App, view: fn(&App, &Pal) -> El) {
 // Drawing.
 
 fn knobs_style(p: &Pal) -> rune_knobs::Style {
-    if p.dark {
-        return rune_knobs::Style::dark();
-    }
+    // The official Lab uses app theme tokens in both schemes (packages/app/src/lab/browser.tsx).
     rune_knobs::Style {
         bg: p.bg_base,
         inset: p.bg_deep,
