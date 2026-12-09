@@ -200,8 +200,8 @@ pub enum Write {
     /// Summarizes the session to shrink its context (`POST …/compact`, Desktop's Compact session;
     /// `packages/app/src/session/commands/use-session-commands.tsx:256-261`,
     /// `packages/client/src/solid/data.ts:1948-1972`): switches to the selected composer `model`
-    /// first when present, then submits `{ "id": id }`.
-    Compact { session: String, id: String, model: Option<ModelRef> },
+    /// first when present, then submits `{ "id": id }` (plus `"instructions"` when non-empty).
+    Compact { session: String, id: String, model: Option<ModelRef>, instructions: Option<String> },
     /// Rebuilds every location from its config (`POST /api/location/reload`, Desktop's `/reload`).
     Reload,
     /// Daisy Bloom: saves Pi's scoped models (`POST /api/pi/scoped-models`) as `provider/id`

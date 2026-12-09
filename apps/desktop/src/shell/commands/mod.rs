@@ -240,6 +240,15 @@ fn reload(s: &mut App, _: &mut Tx) {
 }
 
 fn compact(s: &mut App, _: &mut Tx) {
+    compact_with(s, None);
+}
+
+fn compact_words(s: &mut App, words: &str, _: &mut Tx) {
+    let trimmed = words.trim();
+    compact_with(s, (!trimmed.is_empty()).then(|| trimmed.to_owned()));
+}
+
+fn compact_with(s: &mut App, instructions: Option<String>) {
     let Some(session) = s.open_root_session() else { return };
     // `packages/app/src/session/commands/use-session-commands.tsx:256-261`,
     // `packages/client/src/solid/data.ts:1948-1972`: switch to the composer's selected model
@@ -249,7 +258,7 @@ fn compact(s: &mut App, _: &mut Tx) {
         s.composer_ext.pickers.note_switched(&session, m);
     }
     let id = opencode_kit::client::message_id();
-    s.write(Write::Compact { session, id, model });
+    s.write(Write::Compact { session, id, model, instructions });
 }
 
 fn toggle_sidebar(s: &mut App, tx: &mut Tx) {
@@ -303,6 +312,7 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
         CommandEntry::<App>::from_key("session.compact", opencode_i18n::key!("command.session.compact"), order::COMPACT, compact)
             .describe(opencode_i18n::key!("command.session.compact.description"))
             .slash("compact")
+            .slash_words(compact_words)
             .section("session")
             .when(App::in_root_session),
     );
