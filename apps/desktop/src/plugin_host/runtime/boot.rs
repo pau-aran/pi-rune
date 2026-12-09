@@ -776,24 +776,23 @@ pub(super) fn adopt_one(
 
 /// Every plugin is in: save-to-reload watches their folders, and `--plugin-index` lists them.
 fn folders_read(app: &mut App) {
-    watch(app);
+    hot::watch_plugin_folders(app);
     if crate::flag("--plugin-index") {
         contrib::print_index(app);
     }
 }
 
-/// Save-to-reload watches the plugins' folders as the list holds them now (it knows them by index).
-pub(super) fn watch(app: &mut App) {
-    if crate::flag("--plugin-hot") || (cfg!(debug_assertions) && !crate::headless()) {
-        let dirs = app
-            .plugins
-            .list
-            .iter()
-            .enumerate()
-            .filter_map(|(i, p)| Some((i, p.origin.dir()?.to_owned())))
-            .collect();
-        app.plugins.watcher = hot::spawn(dirs, app.plugins.waker.clone());
-    }
+/// Starts the Pi plugin a Pi bridge event of type `ty` is for. These events are the use itself,
+/// even before a window has drawn a plugin surface: waking before looking for listeners keeps the
+/// first event from being dropped or left buffered.
+pub(crate) fn wake_pi_listener(app: &mut App, ty: &str) {
+    let id = match ty {
+        "pi.session.open" => "pi-sessions",
+        "tui.toast.show" => "pi-toast",
+        "pi.widget" => "pi-widget",
+        _ => return,
+    };
+    ensure_plugin_running(app, id);
 }
 
 fn runs_here(m: &Manifest) -> bool {

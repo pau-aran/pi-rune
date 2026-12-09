@@ -615,7 +615,7 @@ fn notify_picker_inner(app: &mut App, kind: crate::pickers::Kind, only_new: bool
 
 /// Queues a server event for the plugins listening for its type, delivered on the next poll.
 pub fn server_event(app: &mut App, ty: &str, data: &serde_json::Value) {
-    dormant::wake_pi_listener(app, ty);
+    runtime::boot::wake_pi_listener(app, ty);
     let dormant_hit = dormant::listens(app, ty);
     let has_prefix_listener = app.plugins.running().any(|(_, p)| {
         p.half.events.borrow().iter().any(|(_, prefix, _, _)| ty.starts_with(prefix.as_str()))

@@ -2,9 +2,16 @@
 
 pub use opencode_plugin_runtime::hot::{Prepared, Watcher, prepare};
 
-use std::path::PathBuf;
-
-/// Watches `dirs` (plugin index, folder) for `.js`, `.jsx`, `.ts`, `.tsx`, `.toml`, `.json`, and `.svg` saves.
-pub fn spawn(dirs: Vec<(usize, PathBuf)>, waker: Option<rune::Waker>) -> Option<Watcher> {
-    Watcher::spawn(dirs, waker)
+/// Save-to-reload watches the plugins' folders as the list holds them now (it knows them by index).
+pub(super) fn watch_plugin_folders(app: &mut crate::App) {
+    if crate::flag("--plugin-hot") || (cfg!(debug_assertions) && !crate::headless()) {
+        let dirs = app
+            .plugins
+            .list
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((i, p.origin.dir()?.to_owned())))
+            .collect();
+        app.plugins.watcher = Watcher::spawn(dirs, app.plugins.waker.clone());
+    }
 }

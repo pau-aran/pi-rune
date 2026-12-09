@@ -195,11 +195,11 @@ pub fn dispatch(app: &mut App, event: Event, tx: &mut Tx) {
                     unload(app, &found.manifest.id);
                 }
                 boot::adopt_one(app, *found, None, None);
-                boot::watch(app);
+                super::hot::watch_plugin_folders(app);
             }
             Effect::Unload(id) => {
                 unload(app, &id);
-                boot::watch(app);
+                super::hot::watch_plugin_folders(app);
                 if app.plugins.find(&id).is_none() {
                     app.plugins.trusted.remove(&id);
                     app.plugins.disabled.remove(&id);

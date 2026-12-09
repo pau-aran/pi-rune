@@ -617,19 +617,6 @@ pub fn listens(app: &App, ty: &str) -> bool {
     app.plugins.dormant.asleep.values().any(|a| a.record.events.iter().any(|p| ty.starts_with(p.as_str())))
 }
 
-/// Starts the Pi plugin a Pi bridge event of type `ty` is for. These events are the use itself,
-/// even before a window has drawn a plugin surface: waking before looking for listeners keeps the
-/// first event from being dropped or left buffered.
-pub fn wake_pi_listener(app: &mut App, ty: &str) {
-    let id = match ty {
-        "pi.session.open" => "pi-sessions",
-        "tui.toast.show" => "pi-toast",
-        "pi.widget" => "pi-widget",
-        _ => return,
-    };
-    super::boot::ensure_plugin_running(app, id);
-}
-
 pub(super) fn peek_precompiled(app: &App, id: &str, origin: &crate::plugin_host::Origin) -> Option<rune_psychoscript::Compiled> {
     super::precompile::peek(app, id, origin)
 }
