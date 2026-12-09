@@ -5,6 +5,7 @@ import skillMarkdown from "../../../skills/daisy-bloom/SKILL.md" with { type: "t
 import connectionsExtensionSource from "../connections/extension.ts" with { type: "text" };
 import mcpExtensionSource from "../mcp/extension.ts" with { type: "text" };
 import hostExtensionSource from "./rune-extension.ts" with { type: "text" };
+import { TERMINAL_SHELL_PREFERENCE_FILE, WINDOWS_GIT_BASH_PATH } from "../local/shell";
 import type { PiPoolOptions } from "./index";
 import { openCodeSessionId } from "../translate/session/history";
 
@@ -126,6 +127,10 @@ export function createBridgeSpawnOptions(options: {
     const inheritedPath = extra?.env?.[basePathKey] ?? process.env[basePathKey] ?? "";
     const env: NodeJS.ProcessEnv = {
       DAISY_BLOOM_SESSION_ID: openCodeSessionId(piId),
+      ...(process.platform === "win32" && options.stateDirectory ? {
+        DAISY_BLOOM_TERMINAL_SHELL_FILE: resolve(options.stateDirectory, TERMINAL_SHELL_PREFERENCE_FILE),
+        DAISY_BLOOM_GIT_BASH: WINDOWS_GIT_BASH_PATH,
+      } : {}),
       ...(browserExtension ? options.browserEnv?.(openCodeSessionId(piId)) : {}),
       ...(connectionsExtension ? options.connectionsEnv?.(openCodeSessionId(piId)) : {}),
       ...(mcpExtension ? options.mcpEnv?.(openCodeSessionId(piId)) : {}),

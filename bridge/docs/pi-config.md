@@ -39,6 +39,10 @@ The bridge's catalog probe asks Pi for its scoped models (`ctx.scopedModels`, th
 
 Alternatives not used: `enabled: false` removes the model from Daisy Bloom entirely (no search, no Settings switch); writing Daisy Bloom's prefs from the bridge is not possible (they are client state) and would fight later Daisy Bloom toggles.
 
+## Windows Git Bash
+
+Selecting **Git Bash** in Daisy Bloom's Terminal settings also selects it for chat commands starting with the next agent run, provided a built-in Pi shell tool is active. **Auto** and other terminal choices leave Pi's shell tools alone. This does not change Pi's settings or share the terminal tab's working directory, environment, or command history with the agent.
+
 ## Not taken from Pi
 
 - **Theme.** Pi's `theme` names a theme (`dark`, `light` or a custom one such as `catppuccin-macchiato`), not a color scheme; a custom theme's darkness is not declared. Daisy Bloom's color scheme is client state with no server input. Mapping only `dark`/`light` would need a new server-to-client channel and Rust changes; Pi without a `theme` already picks by the terminal background, which matches Daisy Bloom following the system.

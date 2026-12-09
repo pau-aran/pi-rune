@@ -5,6 +5,12 @@ import type { components } from "../opencode-api";
 
 export type ConfigShellOption = components["schemas"]["ConfigShell.Option"];
 
+/** Git Bash executable offered by the Windows terminal shell picker. */
+export const WINDOWS_GIT_BASH_PATH = "C:\\Program Files\\Git\\bin\\bash.exe";
+
+/** Persisted Terminal setting shared by the bridge and its Pi host extension. */
+export const TERMINAL_SHELL_PREFERENCE_FILE = "shell.json";
+
 /** Detect available shells on the current platform for `/api/config/shell`. */
 export async function detectAvailableShells(): Promise<ConfigShellOption[]> {
   if (process.platform === "win32") return detectWindowsShells();
@@ -20,7 +26,7 @@ export class ShellPreference {
   private readonly file: string | undefined;
 
   constructor(stateDirectory?: string) {
-    this.file = stateDirectory ? join(stateDirectory, "shell.json") : undefined;
+    this.file = stateDirectory ? join(stateDirectory, TERMINAL_SHELL_PREFERENCE_FILE) : undefined;
     if (!this.file) return;
     try {
       const shell = (JSON.parse(readFileSync(this.file, "utf8")) as { shell?: unknown }).shell;
@@ -99,7 +105,7 @@ async function detectWindowsShells(): Promise<ConfigShellOption[]> {
   const candidates: Array<{ path: string; name: string }> = [
     { path: "C:\\Program Files\\PowerShell\\7\\pwsh.exe", name: "PowerShell 7" },
     { path: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", name: "Windows PowerShell" },
-    { path: "C:\\Program Files\\Git\\bin\\bash.exe", name: "Git Bash" },
+    { path: WINDOWS_GIT_BASH_PATH, name: "Git Bash" },
     { path: process.env.COMSPEC ?? "C:\\Windows\\System32\\cmd.exe", name: "Command Prompt" },
   ];
   const out: ConfigShellOption[] = [];
