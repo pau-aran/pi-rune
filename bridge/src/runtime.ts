@@ -63,6 +63,7 @@ export function createBridgeRuntime(
   const drafts = new Map<string, SessionInfo>();
   const executionTimes = new Map<string, Pick<SessionInfo["time"], "busy" | "idle">>();
   const runs = new Map<string, Run>();
+  const sessionOperations = new Set<string>();
   const children = new Map<string, PiRpc>();
   const known = new Map<string, PiSessionSummary>();
   // Models picked when Rune created a draft, applied when the session's Pi is first acquired.
@@ -298,8 +299,40 @@ export function createBridgeRuntime(
     return { ...info, time: { ...info.time, ...execution } };
   }
 
+  function startIdleOperation<T>(sessionID: string, operation: () => Promise<T>): Promise<T> | undefined {
+    if (runs.has(sessionID) || sessionOperations.has(sessionID) || children.get(sessionID)?.busy) return;
+    sessionOperations.add(sessionID);
+    return operation().finally(() => sessionOperations.delete(sessionID));
+  }
+
+  // packages/core/src/session/session.ts: compaction is admitted before the model call completes.
+  function compactSession(session: RuntimeSession, item: Schemas["Session.Inbox.Compaction"], customInstructions?: string) {
+    const { id: sessionID, location } = session.info;
+    return startIdleOperation(sessionID, async () => {
+      const input = { sessionID, reason: "manual", inputID: item.id } as const;
+      events.publish("session.compaction.started", input, sessionID, location);
+      try {
+        await commitRevert(session);
+        const { rpc, release } = await acquire(sessionID, location.directory);
+        try {
+          const { data } = await rpc.request({ type: "compact", ...(customInstructions ? { customInstructions } : {}) });
+          events.publish("session.compaction.ended", {
+            sessionID, reason: "manual", text: data.summary, ...openCodeUsage(data.usage),
+          }, sessionID, location);
+        } finally {
+          release();
+        }
+      } catch (error) {
+        events.publish("session.compaction.failed", {
+          ...input, error: { type: "compaction", message: error instanceof Error ? error.message : "Pi compaction failed" },
+        }, sessionID, location);
+      }
+    });
+  }
+
   /** Starts a run with `item`, or steers the session's run with it (Pi's `steer`); a resent ID is accepted once. */
   function submitPrompt(session: RuntimeSession, item: InboxUser) {
+    if (sessionOperations.has(item.sessionID)) return { type: "busy" } as const;
     const existing = runs.get(item.sessionID);
     if (existing) {
       const known = existing.inbox.find(input => input.item.id === item.id)?.item
@@ -710,7 +743,8 @@ export function createBridgeRuntime(
     createSession, importSession, forkSession, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
-    sessionIsActive: (id: string) => runs.has(id),
+    compactSession,
+    sessionIsActive: (id: string) => runs.has(id) || sessionOperations.has(id),
     pendingInbox: (id: string): InboxUser[] => runs.get(id)?.inbox.map(input => input.item) ?? [],
     activeSessions: () => Object.fromEntries([...runs.keys()].map(id => [id, { type: "running" }] satisfies [string, Schemas["SessionActive"]])),
   };

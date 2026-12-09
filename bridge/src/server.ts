@@ -8,6 +8,7 @@ import { createFormRoutes } from "./routes/form";
 import { createLocationReloadRoute } from "./routes/location-reload";
 import { createPiControlRoutes } from "./routes/pi-control";
 import { createSessionRoutes } from "./routes/session";
+import { createSessionSlashRoutes } from "./routes/session-slash-ops";
 import type { PtySocketData } from "./local/pty";
 import type { components } from "./opencode-api";
 import { createWorkspace } from "./routes/workspace";
@@ -72,6 +73,7 @@ export function startBridgeServer(options: {
       integrations: mcp.integrations, retireWorkers: () => runtime.pool.retireWorkers(),
     }),
     ...createSessionRoutes(runtime),
+    ...createSessionSlashRoutes(runtime),
     ...createPiControlRoutes(runtime),
     ...createFormRoutes(runtime.extensionUI),
     ...browser.routes,
