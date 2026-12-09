@@ -64,14 +64,11 @@ fn drafts_strip(s: &App, p: &Pal, drafts: &[&crate::tabs::Tab], consolidated: bo
             }
         }
         let target = Target::on(&tab.server, &tab.id, Spot::Row);
-        let renaming = match crate::session_menu_view::field(s, p, &target, UI_MED) {
-            Some(field) => { item = item.editor(field); true }
-            None => crate::view::tab_strip::is_renaming_tab(s, &tab.server, &tab.id, true),
-        };
-        let dim_hint = show_hints && shortcut.is_none() && !renaming && !crate::view::tab_strip::is_dragging_tab(s, &tab.server, &tab.id, true);
+        if let Some(field) = crate::session_menu_view::field(s, p, &target, UI_MED) {
+            item = item.editor(field);
+        }
         let menu_uid = uid;
         item.decorate(move |slot, _| {
-            let slot = if dim_hint { slot.layer_opacity(0.38) } else { slot };
             slot.on_secondary_press(move |s: &mut App, press: rune::PointerPress, tx: &mut Tx| {
                 open_draft_menu(s, &menu_uid, press, tx)
             })
@@ -91,7 +88,7 @@ fn drafts_strip(s: &App, p: &Pal, drafts: &[&crate::tabs::Tab], consolidated: bo
         .select_on_drag_start(!session_view::style::touch_controls());
     let row_h = if consolidated && view.metadata { 48.0 } else { 31.0 };
     let h = rune::memo::layout_with(&format!("{strip_key}-list"), |r| r[3]).unwrap_or(drafts.len() as f32 * row_h);
-    col().key(format!("{strip_key}-box")).w_full().h(h).child(strip.build(crate::palette::kit(p)))
+    col().key(format!("{strip_key}-box")).w_full().h(h).child(strip.build(&crate::palette::kit(p)))
 }
 
 fn open_draft_menu(s: &mut App, uid: &str, press: rune::PointerPress, tx: &mut Tx) {

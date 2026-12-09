@@ -121,7 +121,7 @@ impl<'a> Sections<'a> {
 /// When the session's current run started (`workingSince`): none while the run it holds ended
 /// (`time.idle` after `time.busy`) or the server never recorded one.
 pub fn working_since(s: &SessionInfo) -> Option<i64> {
-    let busy = s.busy?;
+    let busy = s.busy.get()?;
     if s.idle.is_some_and(|idle| idle > busy) {
         return None;
     }
@@ -206,7 +206,7 @@ impl App {
             InboxStatus::Working
         } else if !session.unread() && !crate::session_menu::unread::manual(self, crate::servers::runtime::active(self), root) {
             InboxStatus::Ready
-        } else if session.outcome.as_deref() == Some("failed") {
+        } else if session.outcome_str() == Some("failed") {
             InboxStatus::Failed
         } else {
             InboxStatus::Done
@@ -300,9 +300,9 @@ impl App {
     pub fn inbox_target(&self, key: &str) -> (ServerKey, String) {
         let here = crate::servers::runtime::active(self);
         if let Some(info) = self.sessions.iter().chain(self.inbox_archived()).find(|s| crate::tabs::session_uid(here, &s.id) == key) {
-            return (here.clone(), info.id.clone());
+            return (here.clone(), info.id.to_string());
         }
-        let found = self.sidebar_inbox.servers.iter().find_map(|(server, rows)| rows.iter().find(|r| crate::tabs::session_uid(server, &r.session.id) == key).map(|r| (server.clone(), r.session.id.clone())));
+        let found = self.sidebar_inbox.servers.iter().find_map(|(server, rows)| rows.iter().find(|r| crate::tabs::session_uid(server, &r.session.id) == key).map(|r| (server.clone(), r.session.id.to_string())));
         found.unwrap_or_else(|| (here.clone(), key.to_owned()))
     }
 
@@ -570,11 +570,12 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     } else {
         Vec::new()
     };
+    let nav_dirs = crate::shell::navigation::source::branch_dirs(s);
     if s.tab_layout() != TabLayout::Inbox {
         s.sidebar_inbox.state_untracked().tick_wake.set(TickWake::Idle);
         let archived = needs_archived(s) && load_archived(s, now, tx);
-        if draft_dir.is_none() && hovered.is_none() && revealed.is_empty() { return archived; }
-        return archived | sync_branches(s, draft_dir, hovered.into_iter().chain(revealed), now, tx);
+        if draft_dir.is_none() && hovered.is_none() && revealed.is_empty() && nav_dirs.is_empty() { return archived; }
+        return archived | sync_branches(s, draft_dir, hovered.into_iter().chain(revealed).chain(nav_dirs), now, tx);
     }
     // A working root's pending requests load in `session_status::poll`, so a run waiting on a
     // person shows in Needs attention rather than Working (`inbox-settle-machine`).
@@ -771,11 +772,11 @@ fn scene(s: &mut App) {
     s.requests.insert(("ses_fx0003aaaaaaaaaaaaaaaaaa".into(), "que_fx0001".into()));
     for (id, busy) in [("ses_fx0006aaaaaaaaaaaaaaaaaa", 95_000), ("ses_fx0018aaaaaaaaaaaaaaaaaa", 12_000)] {
         if let Some(info) = s.sessions.iter_mut().find(|i| i.id == id) {
-            info.busy = Some(now - busy);
+            info.busy = opencode_kit::model::OptTimestamp::some(now - busy);
         }
     }
     if let Some(info) = s.sessions.iter_mut().find(|i| i.id == "ses_fx0007aaaaaaaaaaaaaaaaaa") {
-        info.outcome = Some("failed".into());
+        info.set_outcome(Some("failed"));
     }
 }
 

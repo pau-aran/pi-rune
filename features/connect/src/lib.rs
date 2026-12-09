@@ -55,6 +55,17 @@ pub enum AuthHost {
     Remote(String),
 }
 
+/// Open account options menu (`⋯`) on the accounts step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountMenu {
+    /// Account credential id whose options menu is open.
+    pub id: String,
+    /// Highlighted item index (`0` = Rename, `1` = Remove).
+    pub active: Option<usize>,
+    /// Whether the menu was opened via keyboard (controls focus ring on restore).
+    pub by_keys: bool,
+}
+
 /// The open dialog and what its inputs hold.
 pub struct Open {
     /// Server this dialog was opened against; parked-server updates ignore it.
@@ -74,7 +85,7 @@ pub struct Open {
     /// A form step's text, or its own answer; a new step starts it on its default.
     pub field: TextEdit,
     /// The account whose options are open.
-    pub menu: Option<String>,
+    pub menu: Option<AccountMenu>,
     pub rename: TextEdit,
 }
 
@@ -199,11 +210,6 @@ impl Modal {
 #[derive(Default)]
 pub struct Connect {
     pub modal: Modal,
-    /// Fallback editor targets so `on_edit` callbacks never panic if fired after close.
-    scratch_search: TextEdit,
-    scratch_entry: TextEdit,
-    scratch_field: TextEdit,
-    scratch_rename: TextEdit,
 }
 
 impl Connect {
@@ -263,32 +269,20 @@ impl Connect {
         }
     }
 
-    pub(crate) fn search_mut(&mut self) -> &mut TextEdit {
-        match &mut self.modal {
-            Modal::Dialog(o) => &mut o.search,
-            _ => &mut self.scratch_search,
-        }
+    pub(crate) fn search_mut(&mut self) -> Option<&mut TextEdit> {
+        self.dialog_mut().map(|o| &mut o.search)
     }
 
-    pub(crate) fn entry_mut(&mut self) -> &mut TextEdit {
-        match &mut self.modal {
-            Modal::Dialog(o) => &mut o.entry,
-            _ => &mut self.scratch_entry,
-        }
+    pub(crate) fn entry_mut(&mut self) -> Option<&mut TextEdit> {
+        self.dialog_mut().map(|o| &mut o.entry)
     }
 
-    pub(crate) fn field_mut(&mut self) -> &mut TextEdit {
-        match &mut self.modal {
-            Modal::Dialog(o) => &mut o.field,
-            _ => &mut self.scratch_field,
-        }
+    pub(crate) fn field_mut(&mut self) -> Option<&mut TextEdit> {
+        self.dialog_mut().map(|o| &mut o.field)
     }
 
-    pub(crate) fn rename_mut(&mut self) -> &mut TextEdit {
-        match &mut self.modal {
-            Modal::Dialog(o) => &mut o.rename,
-            _ => &mut self.scratch_rename,
-        }
+    pub(crate) fn rename_mut(&mut self) -> Option<&mut TextEdit> {
+        self.dialog_mut().map(|o| &mut o.rename)
     }
 }
 
@@ -645,14 +639,10 @@ pub fn key(host: &mut dyn ConnectHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
         ),
         None => return false,
     };
+    if menu_open && steps::accounts::menu_key(host, ev, tx) {
+        return true;
+    }
     if ev.key == Key::Escape {
-        if menu_open {
-            tx.instant();
-            if let Some(open) = host.connect_mut().dialog_mut() {
-                open.menu = None;
-            }
-            return true;
-        }
         close(host, tx);
         return true;
     }

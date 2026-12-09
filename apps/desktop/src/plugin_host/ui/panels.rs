@@ -178,7 +178,7 @@ fn owner(all: &[Panel], tab: &str) -> Option<usize> {
     all.iter().position(|p| p.list.is_none() && p.spec.id == tab).or_else(|| all.iter().position(|p| p.list.is_some()))
 }
 
-fn icon_of(plugin: &str, spec: &PanelSpec) -> &'static rune::Icon {
+fn icon_of(plugin: &str, spec: &PanelSpec) -> rune::IconSource {
     resolve(plugin, spec.icon.as_deref().unwrap_or("window-analytics"))
 }
 
@@ -268,7 +268,7 @@ fn listed(app: &App, owner: &Plugin, list: &JsFn, plugin: &str, panel: &str, ses
 fn instance_tab(plugin: &str, spec: &PanelSpec, group: &'static str, t: &PanelTab) -> PanelTabDesc {
     let icon = match (&t.icon, &t.file) {
         (Some(name), _) => resolve(plugin, name),
-        (None, Some(file)) => rune_theme_opencode::file_icons::file(opencode_kit::path::basename(file)),
+        (None, Some(file)) => rune_theme_opencode::file_icons::file(opencode_kit::path::basename(file)).into(),
         (None, None) => icon_of(plugin, spec),
     };
     let mut tab = PanelTabDesc::new(t.instance.clone(), t.title.clone()).icon(icon).group(group).missing(t.missing == Some(true));
@@ -451,10 +451,15 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
     let instance_opt = is_instance.then_some(ctx.tab.id.as_str());
     let instance = instance_opt.unwrap_or("");
     let suffix = if ctx.mobile { ":mobile" } else { "" };
-    // Keep the Files sidebar mounted across tab changes, as in
-    // packages/gui-plugins/src/file/browser.tsx (the sidebar lives outside tab content).
-    let identity = if !ctx.mobile && plugins.list[i].half.is_builtin("file") { ctx.pane.name() } else { instance };
-    let surface = format!("panel:{spec_id}:{}:{identity}{suffix}", ctx.session_id);
+    // Built-in Files tabs share one sidebar tree/filter across `file:open` and `file://<path>`;
+    // keying the surface by pane and the wrapper without `instance` keeps the sidebar mounted
+    // (preserving its scroll position) while keeping split panes independent.
+    let shared_file = is_instance && !ctx.mobile && ctx.plugin == "file" && plugins.is_builtin_plugin(ctx.plugin);
+    let surface = if shared_file {
+        format!("panel:{spec_id}:{}:{}", ctx.session_id, ctx.pane.name())
+    } else {
+        format!("panel:{spec_id}:{}:{instance}{suffix}", ctx.session_id)
+    };
     let compact = if !ctx.mobile {
         let tab_key = crate::panels::panel_key(ctx.plugin, &ctx.tab.id);
         let root = app.panel_root(ctx.session_id);
@@ -523,7 +528,7 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
             plugins.renders.get() != renders_before,
         );
     }
-    let key = if identity.is_empty() { format!("plugin-{}-{spec_id}", ctx.plugin) } else { format!("plugin-{}-{spec_id}-{identity}", ctx.plugin) };
+    let key = if instance.is_empty() || shared_file { format!("plugin-{}-{spec_id}", ctx.plugin) } else { format!("plugin-{}-{spec_id}-{instance}", ctx.plugin) };
     #[cfg(not(target_arch = "wasm32"))]
     let review_bar = if ctx.plugin == crate::surfaces::browser::PLUGIN
         && plugins.is_builtin_plugin(ctx.plugin)

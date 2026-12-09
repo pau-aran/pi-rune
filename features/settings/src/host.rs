@@ -16,7 +16,7 @@ use opencode_servers::health::Health;
 use opencode_servers::settings::Availability;
 use opencode_kit::wire_error::WireError;
 use opencode_ui::keymap::Section as KeymapSection;
-use rune::{Chord, El, Icon, Tx, el, icon};
+use rune::{Chord, El, Tx, el, icon};
 use rune_theme_opencode::icons as ic;
 use opencode_ui::palette::Pal;
 use opencode_kit::model::Model;
@@ -90,7 +90,7 @@ pub struct PluginSearchItem {
 pub struct PluginPageMeta {
     pub id: String,
     pub title: String,
-    pub icon: &'static Icon,
+    pub icon: rune::IconSource,
     /// Placed in the final group before Experimental and About.
     pub in_about_group: bool,
     /// Placed at the end of the server group (e.g. Pairing).
@@ -287,13 +287,17 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
         s.code_font_name = custom_name.to_owned();
         crate::persist_settings_diff(self.persists(), &before, self.settings());
     }
-    fn set_terminal_font(&mut self, index: usize, custom_name: &str, tx: &mut Tx) {
-        tx.instant();
+    fn apply_terminal_font(&mut self, index: usize, custom_name: &str) {
         let before = self.settings().to_json();
         let s = self.settings_mut();
         s.terminal_font = index.min(crate::types::TERMINAL_FONTS.len() - 1);
         s.terminal_font_name = custom_name.to_owned();
         crate::persist_settings_diff(self.persists(), &before, self.settings());
+        self.on_settings_changed();
+    }
+    fn set_terminal_font(&mut self, index: usize, custom_name: &str, tx: &mut Tx) {
+        tx.instant();
+        self.apply_terminal_font(index, custom_name);
     }
     fn set_reduce_motion(&mut self, mode: ReduceMotion) {
         let before = self.settings().to_json();
@@ -445,6 +449,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     }
     fn touch_project(&mut self, id: &str) {
         let _ = id;
+    }
+    fn hide_project(&mut self, id: &str, tx: &mut Tx) {
+        let _ = (id, tx);
     }
     fn project_has_unread(&self, project: &Project) -> bool {
         let _ = project;

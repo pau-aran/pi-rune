@@ -13,7 +13,7 @@ use super::view_model::{NavDraft, NavProject, NavServer, NavSession, Status, Vie
 use crate::tabs::pins::{self, PinItem};
 use crate::{App, Route, TabStatus};
 
-type ProjectStamp = ((u32, u64), (u32, u64), u64);
+type ProjectStamp = ((u64, u64), (u64, u64), u64);
 
 struct CachedSession {
     projects_stamp: ProjectStamp,
@@ -43,7 +43,7 @@ fn resolve_project<'a>(
     {
         return Some(p);
     }
-    let key = (info.project.clone(), info.directory.clone());
+    let key = (info.project.as_str().to_owned(), info.directory.clone());
     if let Some(&cached) = dir_cache.get(&key) {
         return cached;
     }
@@ -119,6 +119,7 @@ pub fn collect_input(s: &App) -> ViewInput {
         Route::Session { server, id } if *server == here => Some(id.as_str()),
         _ => None,
     };
+    let current_root_id = open_here_id.map(|id| s.root_of(id));
     let projects_stamp: ProjectStamp = (
         (rune::Tracked::id(&s.projects), rune::Tracked::version(&s.projects)),
         (
@@ -188,7 +189,7 @@ pub fn collect_input(s: &App) -> ViewInput {
         } else if in_sessions && (info.unread() || crate::session_menu::unread::manual(s, &here, &info.id)) {
             if crate::session_menu::preferences::muted(&here, &info.id) {
                 Status::Idle
-            } else if info.outcome.as_deref() == Some("failed") {
+            } else if info.outcome_str() == Some("failed") {
                 Status::Failed
             } else {
                 Status::Unread
@@ -204,14 +205,22 @@ pub fn collect_input(s: &App) -> ViewInput {
         let hidden = crate::session_menu::preferences::hidden(&here, &info.id);
         let hidden_at = crate::session_menu::preferences::hidden_at(&here, &info.id);
         let running_children = running_by_parent.get(info.id.as_str()).copied().unwrap_or(0);
+        let branch = s.sidebar_inbox.branches.get(&here, &info.directory).map(str::to_owned);
 
         if let Some(c) = cache.by_id.get_mut(info.id.as_str())
             && c.projects_stamp == projects_stamp
             && c.raw_project == info.project
             && c.raw_dir == info.directory
         {
-            if c.nav.title == info.title
-                && c.nav.parent_id == info.parent
+            // A closed project's sessions stay out of the list until used again, except the one on screen (`opencode#69108`).
+            if c.nav.project_id.as_deref().is_some_and(|pid| s.is_project_closed(pid))
+                && current_root_id != Some(info.id.as_str())
+            {
+                continue;
+            }
+            if c.nav.title.as_str() == &*info.title
+                && c.nav.parent_id.as_deref() == info.parent.as_deref()
+                && c.nav.branch == branch
                 && c.nav.running_children == running_children
                 && c.nav.status == st
                 && c.nav.request_since == request_since
@@ -230,11 +239,12 @@ pub fn collect_input(s: &App) -> ViewInput {
                 vkey: c.nav.vkey.clone(),
                 server: here.clone(),
                 id: c.nav.id.clone(),
-                parent_id: info.parent.clone(),
-                title: info.title.clone(),
+                parent_id: info.parent.as_deref().map(str::to_owned),
+                title: info.title.to_string(),
+                directory: info.directory.clone(),
                 project_id: c.nav.project_id.clone(),
                 project_name: c.nav.project_name.clone(),
-                branch: None,
+                branch,
                 worktree: c.nav.worktree.clone(),
                 running_children,
                 status: st,
@@ -254,7 +264,12 @@ pub fn collect_input(s: &App) -> ViewInput {
         let project = resolve_project(s, info, by_id, &mut dir_cache);
         let project_id = project
             .map(|p| p.id.clone())
-            .or_else(|| (!info.project.is_empty() && info.project != "global").then(|| info.project.clone()));
+            .or_else(|| (!info.project.is_empty() && info.project != "global").then(|| info.project.as_str().to_owned()));
+        if project_id.as_deref().is_some_and(|pid| s.is_project_closed(pid))
+            && current_root_id != Some(info.id.as_str())
+        {
+            continue;
+        }
         let project_name = project
             .map(|p| p.name.clone())
             .unwrap_or_else(|| path::basename(&info.directory).to_owned());
@@ -269,12 +284,13 @@ pub fn collect_input(s: &App) -> ViewInput {
             uid,
             vkey,
             server: here.clone(),
-            id: info.id.clone(),
-            parent_id: info.parent.clone(),
-            title: info.title.clone(),
+            id: info.id.to_string(),
+            parent_id: info.parent.as_deref().map(str::to_owned),
+            title: info.title.to_string(),
+            directory: info.directory.clone(),
             project_id,
             project_name,
-            branch: None,
+            branch,
             worktree,
             running_children,
             status: st,
@@ -286,10 +302,10 @@ pub fn collect_input(s: &App) -> ViewInput {
             hidden_at,
         });
         cache.by_id.insert(
-            info.id.clone(),
+            info.id.to_string(),
             CachedSession {
                 projects_stamp,
-                raw_project: info.project.clone(),
+                raw_project: info.project.as_str().to_owned(),
                 raw_dir: info.directory.clone(),
                 nav: Rc::clone(&nav),
             },
@@ -365,4 +381,32 @@ pub fn collect_input(s: &App) -> ViewInput {
         collapsed: nav_state.collapsed.clone(),
         expanded: nav_state.expanded.clone(),
     }
+}
+
+/// Directories of rendered New navigation session rows that need git branches loaded when the
+/// active row layout displays `RowItem::Branch` (`packages/app/src/shell/navigation/sidebar.tsx`,
+/// `opencode#69105`).
+pub fn branch_dirs(s: &App) -> Vec<String> {
+    use opencode_feature_settings::new_navigation::NavMode;
+    use opencode_feature_settings::row_layout::RowItem;
+    if !s.settings.new_navigation_enabled() || s.settings.new_navigation.mode != NavMode::Sessions {
+        return Vec::new();
+    }
+    let shows_branch = s
+        .settings
+        .new_navigation
+        .shown_layout()
+        .is_some_and(|l| [&l.line1, &l.line2, &l.line3].into_iter().any(|lane| lane.contains(&RowItem::Branch)));
+    if !shows_branch {
+        return Vec::new();
+    }
+    let (_, view) = super::cached_view(s);
+    view.sections
+        .iter()
+        .flat_map(|sec| sec.rows.iter())
+        .filter_map(|r| match r {
+            super::view_model::Row::Session(sr) => Some(sr.session.directory.clone()),
+            super::view_model::Row::Draft(_) => None,
+        })
+        .collect()
 }

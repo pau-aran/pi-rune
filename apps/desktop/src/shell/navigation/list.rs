@@ -10,6 +10,7 @@ use opencode_feature_settings::new_navigation::RowAction;
 use opencode_i18n::{plural, t};
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
+use opencode_ui::popup::{self, Item, Menu};
 use rune::{Color, El, Key, KeyEvent, Mods, TextStyle, Tx, col, el, icon, row, spacer, text};
 use rune_theme_opencode::icons as ic;
 
@@ -162,6 +163,9 @@ fn focus_stops(view: &ListView, running_at_bottom: bool) -> Vec<FocusStop> {
 }
 
 fn handle_panes_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused() == Some(groups::RENAME_FIELD) {
+        return false;
+    }
     if ev.mods != Mods::default() || !matches!(ev.key, Key::Home | Key::End | Key::Up | Key::Down) {
         return false;
     }
@@ -235,22 +239,22 @@ pub fn view(s: &App, p: &Pal) -> El {
         .gap(3.0)
         .child(
             action_btn(p, "nav-new", &ic::EDIT, t!("command.session.new"), false)
-                .on_press_tx(|s: &mut App, tx: &mut Tx| s.new_session(tx)),
+                .on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx)),
         )
         // Under New navigation Sessions mode, Home hosts inline search (`homeSearch`, `opencode#67795`).
         .child(
             action_btn(p, "nav-home", home_glyph, t!("navigation.allSessions"), home_active)
-                .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                .on_press(|s: &mut App, tx: &mut Tx| {
                     s.toggle_home(tx);
                 }),
         )
         .child(
             action_btn(p, "nav-automations", &crate::automations::CLOCK, t!("automations.title"), auto_active)
-                .on_press_tx(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)),
+                .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)),
         )
         .child(
             action_btn(p, "nav-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), s.settings_open())
-                .on_press_tx(|s: &mut App, tx: &mut Tx| s.toggle_settings(tx)),
+                .on_press(|s: &mut App, tx: &mut Tx| s.toggle_settings(tx)),
         );
 
     let bar = row()
@@ -500,6 +504,20 @@ fn render_section_header(s: &App, p: &Pal, sec: &Section) -> El {
         SectionHeading::Server { .. } => Some(el().key("server-icon").size(16.0, 16.0).center().child(icon(&ic::SERVER, 12.0).color(p.icon_muted))),
         _ => None,
     };
+    if let SectionHeading::Group(g) = heading
+        && let Some(field) = groups::editing(s, &g.id)
+    {
+        return row()
+            .key(format!("nav-sec-hdr-{}", sec.id))
+            .w_full()
+            .h(24.0)
+            .px(8.0)
+            .gap(4.0)
+            .center_y()
+            .radius(4.0)
+            .children(leading)
+            .child(groups::rename_field(p, field, SECTION_HEAD));
+    }
     let has_leading = leading.is_some();
     let hidden_dot = sec.hidden_mark.map(|m| {
         let col = match m { HiddenMark::Attention => p.v1_icon_warning, HiddenMark::Unread => p.bg_accent };
@@ -523,7 +541,7 @@ fn render_section_header(s: &App, p: &Pal, sec: &Section) -> El {
         .radius(4.0)
         .hover(p.hover)
         .focus_inset(p)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.instant();
             let c = &mut super::state_mut(s).collapsed;
             if !c.remove(&sec_id) {
@@ -542,8 +560,28 @@ fn render_section_header(s: &App, p: &Pal, sec: &Section) -> El {
         .children(hidden_dot);
     if let SectionHeading::Group(g) = heading {
         let gid = g.id.clone();
+        let rename_id = g.id.clone();
+        hdr = hdr
+            .on_double_press(move |s: &mut App, tx: &mut Tx| {
+                groups::start_rename(s, &rename_id, tx);
+            })
+            .on_secondary_press(move |s: &mut App, press, tx| {
+                groups::open_group_options(s, &gid, press.into(), tx);
+            });
+    } else if let SectionHeading::Project { project_id: Some(pid), .. } = heading {
+        let pid = pid.clone();
+        let server = crate::servers::runtime::active(s).clone();
         hdr = hdr.on_secondary_press(move |s: &mut App, press, tx| {
-            groups::open_group_options(s, &gid, press.into(), tx);
+            let menu = Menu::new(t!("common.moreOptions"))
+                .item(Item::new("edit", t!("dialog.project.edit.title")))
+                .separator()
+                .item(Item::new("close", t!("common.close")));
+            let (srv, id) = (server.clone(), pid.clone());
+            popup::open(s, menu, press, tx, move |s: &mut App, picked, tx| match picked {
+                Some("edit") => s.open_project_settings(&srv, &id, tx),
+                Some("close") => s.close_project(&srv, &id, tx),
+                _ => {}
+            });
         });
     }
     hdr
@@ -563,7 +601,7 @@ fn render_more_row(p: &Pal, sec: &Section) -> El {
         .radius(6.0)
         .hover(p.hover)
         .focus_inset(p)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.instant();
             let step = more_step(kind, &s.settings.new_navigation);
             *super::state_mut(s).expanded.entry(sec_id.clone()).or_insert(0) += step;

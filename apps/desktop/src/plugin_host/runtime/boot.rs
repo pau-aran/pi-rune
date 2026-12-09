@@ -537,7 +537,7 @@ fn adopt_pipelined(app: &mut App, found: Vec<sources::Found>) {
     let builtins: HashSet<&str> = sources::builtin_ids().collect();
     let mut seen_ids: HashSet<&str> = HashSet::with_capacity(found.len());
     let mut slot_of: Vec<Option<usize>> = vec![None; found.len()];
-    let mut jobs: Vec<(rune_psychoscript::Sources, Option<rune_psychoscript::Compiled>)> =
+    let mut jobs: Vec<(rune_psychoscript::Sources, Option<rune_psychoscript::Compiled>, bool)> =
         Vec::with_capacity(found.len());
     for (idx, f) in found.iter().enumerate() {
         let id = f.manifest.id.as_str();
@@ -567,8 +567,9 @@ fn adopt_pipelined(app: &mut App, found: Vec<sources::Found>) {
         let folder = super::lifecycle::plugin_folder(&f.origin, id);
         let sources = f.origin.own_scripts(&folder, &f.manifest.entry);
         let prev = app_half::compiled_for(id, &f.origin);
+        let embedded = matches!(f.origin, crate::plugin_host::Origin::Embedded { .. });
         slot_of[idx] = Some(jobs.len());
-        jobs.push((sources, prev));
+        jobs.push((sources, prev, embedded));
     }
     if jobs.len() < 2 {
         for f in found {
@@ -580,9 +581,11 @@ fn adopt_pipelined(app: &mut App, found: Vec<sources::Found>) {
     let bg_workers = available.saturating_sub(1).clamp(1, 3).min(jobs.len() - 1);
     let ready: Vec<(Mutex<CompileSlot>, Condvar)> =
         (0..jobs.len()).map(|_| (Mutex::new(CompileSlot::Pending), Condvar::new())).collect();
-    let compile_job = |(sources, prev): &(rune_psychoscript::Sources, Option<rune_psychoscript::Compiled>)| match prev {
-        Some(p) => sources.compile_from(p).ok(),
-        None => sources.compile().ok(),
+    let compile_job = |(sources, prev, embedded): &(rune_psychoscript::Sources, Option<rune_psychoscript::Compiled>, bool)| match (embedded, prev) {
+        (true, Some(p)) => sources.compile_lazy_from(p).ok(),
+        (true, None) => sources.compile_lazy().ok(),
+        (false, Some(p)) => sources.compile_from(p).ok(),
+        (false, None) => sources.compile().ok(),
     };
     let next = AtomicUsize::new(1);
     // Sentinel `1` represents the spawn loop itself so a fast worker exiting early cannot
@@ -773,24 +776,23 @@ pub(super) fn adopt_one(
 
 /// Every plugin is in: save-to-reload watches their folders, and `--plugin-index` lists them.
 fn folders_read(app: &mut App) {
-    watch(app);
+    hot::watch_plugin_folders(app);
     if crate::flag("--plugin-index") {
         contrib::print_index(app);
     }
 }
 
-/// Save-to-reload watches the plugins' folders as the list holds them now (it knows them by index).
-pub(super) fn watch(app: &mut App) {
-    if crate::flag("--plugin-hot") || (cfg!(debug_assertions) && !crate::headless()) {
-        let dirs = app
-            .plugins
-            .list
-            .iter()
-            .enumerate()
-            .filter_map(|(i, p)| Some((i, p.origin.dir()?.to_owned())))
-            .collect();
-        app.plugins.watcher = hot::spawn(dirs, app.plugins.waker.clone());
-    }
+/// Starts the Pi plugin a Pi bridge event of type `ty` is for. These events are the use itself,
+/// even before a window has drawn a plugin surface: waking before looking for listeners keeps the
+/// first event from being dropped or left buffered.
+pub(crate) fn wake_pi_listener(app: &mut App, ty: &str) {
+    let id = match ty {
+        "pi.session.open" => "pi-sessions",
+        "tui.toast.show" => "pi-toast",
+        "pi.widget" => "pi-widget",
+        _ => return,
+    };
+    ensure_plugin_running(app, id);
 }
 
 fn runs_here(m: &Manifest) -> bool {

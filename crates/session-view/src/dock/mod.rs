@@ -10,6 +10,7 @@ use crate::composer::ComposerHost;
 use crate::focus::FocusExt;
 use crate::palette::{Elevate as _, Pal};
 
+pub mod compact;
 pub mod knobs;
 pub mod permission;
 pub mod question;
@@ -105,7 +106,9 @@ pub fn morph<S: DockHost>(s: &mut S, tx: &mut Tx) {
     } else {
         // The dock replaces the composer (`session-composer-region.tsx` unmounts the composer while
         // `blocked()`), so the hidden editor must not retain focus and intercept Escape/Stop.
+        let from_composer = s.composer_edit().focused;
         s.composer_edit_mut().focused = false;
+        question::focus_on_morph(s, from_composer, tx);
     }
 }
 
@@ -113,7 +116,7 @@ pub fn morph<S: DockHost>(s: &mut S, tx: &mut Tx) {
 /// fades out quickly, the one that arrives rises and fades up with the morph. The morph is
 /// shared by opening and closing, so the dock leaves the way it came.
 pub fn face_transition(k: &rune_knobs::Knobs) -> Transition {
-    Transition::asymmetric(Transition::offset(0.0, k.get(&knobs::FACE_RISE)).combined(Transition::opacity()), Transition::opacity())
+    Transition::asymmetric(Transition::offset(0.0, knobs::value(k, &knobs::FACE_RISE)).combined(Transition::opacity()), Transition::opacity())
         .springs(SpringPair { enter: knobs::spring(k, &knobs::FACE_IN), exit: knobs::spring(k, &knobs::FADE_OUT) })
 }
 

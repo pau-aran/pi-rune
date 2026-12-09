@@ -181,12 +181,12 @@ pub(super) fn mcp_disconnect_button<H: SettingsHost + 'static>(s: &H, p: &Pal, s
     Some(widgets::button(t!("common.disconnect"), ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .disabled(disabled)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| {
+        .on_press(move |s: &mut H, tx: &mut Tx| {
             if s.can_write() {
                 dispatch_mcp_disconnect(s, McpDisconnectEvent::Requested(credential.clone()), tx);
             }
         })
-        .build(kit(p))
+        .build(&kit(p))
         .key(format!("settings-mcp-catalog-disconnect-{}", server.name)))
 }
 
@@ -209,11 +209,11 @@ pub(super) fn mcp_catalog_section<H: SettingsHost + 'static>(s: &H, p: &Pal, lis
         let connect = widgets::button(label, ButtonVariant::GhostMuted)
             .control_size(ControlSize::Small)
             .disabled(active || !s.can_write())
-            .on_press_tx(move |s: &mut H, tx: &mut Tx| {
+            .on_press(move |s: &mut H, tx: &mut Tx| {
                 s.settings_pages_mut().extensions.mcp_connect_errors.remove(entry.integration);
                 s.open_mcp_catalog_connect(entry.integration, tx);
             })
-            .build(kit(p))
+            .build(&kit(p))
             .busy(active)
             .key(format!("settings-mcp-catalog-connect-{}", entry.server));
         let logo = mcp_catalog_logo(entry);

@@ -93,7 +93,7 @@ pub fn new_tab_view<H: PanelsHost + 'static>(host: &H, p: &Pal, reg: &ResolvedRe
         }
         let id = desc.id;
         let card = launcher_card_shell(host, p, plugin, desc)
-            .on_press_tx(move |s: &mut H, tx: &mut Tx| on_launch_card_press(s, launch, id, pane, tx))
+            .on_press(move |s: &mut H, tx: &mut Tx| on_launch_card_press(s, launch, id, pane, tx))
             .on_hover_change(move |s: &mut H, inside, tx: &mut Tx| on_launch_hover(s, launch, id, inside, tx));
         list = list.child(card);
     }
@@ -121,7 +121,7 @@ fn launcher_card_shell(host: &dyn PanelsHost, p: &Pal, plugin: &'static str, des
         .center_y()
         .grow(1.0)
         .min_w(0.0)
-        .child(icon(desc.icon, 16.0).color(p.icon_muted))
+        .child(icon(&desc.icon, 16.0).color(p.icon_muted))
         .child(text(desc.title.clone()).font(UI).color(p.text));
     if let Some(detail) = &desc.description {
         left = left.child(text(detail.clone()).font(UI).color(p.muted).truncate_fade().shrink());
@@ -242,7 +242,7 @@ pub fn context_menus<H: PanelsHost + 'static>(host: &H, p: &Pal) -> Vec<El> {
                 let caps = desc.keycaps(host);
                 let lit = active == Some(idx);
                 let mut o = Opt::new(key, desc.title.clone()).role("menuitem").active(lit);
-                o = o.lead(icon(desc.icon, popover::SLOT).color(p.icon_muted));
+                o = o.lead(icon(&desc.icon, popover::SLOT).color(p.icon_muted));
                 if !caps.is_empty() {
                     let tone = if lit { opencode_ui::keycap::Tone::Selected } else { opencode_ui::keycap::Tone::Row };
                     o = o.trailing(opencode_ui::keycap::chord(p, &caps, opencode_ui::keycap::Size::Md, tone).key("hint"));
@@ -343,7 +343,7 @@ fn menu_scrim<H: PanelsHost + 'static>(close: fn(&mut dyn PanelsHost)) -> El {
         .h_full()
         .focusable(false)
         .press_focuses_below()
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| close_menu_layer(s, close, tx))
+        .on_press(move |s: &mut H, tx: &mut Tx| close_menu_layer(s, close, tx))
         .on_secondary_press(move |s: &mut H, _: PointerPress, tx: &mut Tx| close_menu_layer(s, close, tx));
     if opencode_ui::popup::PRESS_ON_DOWN {
         scrim.press_on_down()

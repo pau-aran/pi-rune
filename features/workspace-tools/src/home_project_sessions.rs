@@ -172,7 +172,7 @@ impl State {
                         | State::Refreshing { target, sessions, .. }
                             if target.server == *server =>
                         {
-                            sessions.retain(|s| !ids.iter().any(|id| id == &s.id));
+                            sessions.retain(|s| !ids.iter().any(|id| id == s.id));
                         }
                         _ => {}
                     }
@@ -187,9 +187,9 @@ impl State {
                         if target.server == *server =>
                     {
                         if let Some(s) = sessions.iter_mut().find(|s| s.id == id)
-                            && s.title != title
+                            && &*s.title != title
                         {
-                            s.title = title.to_owned();
+                            s.title = Box::from(title);
                         }
                     }
                     _ => {}
@@ -326,9 +326,9 @@ impl ProjectSessions {
 
     /// Updates a cached session's title in place on `server`. Returns `true` if it changed.
     pub fn rename(&mut self, server: &ServerKey, id: &str, title: &str) -> bool {
-        let changed = self.session(id).is_some_and(|s| s.title != title);
+        let changed = self.session(id).is_some_and(|s| &*s.title != title);
         self.state.step(&mut self.seq, Event::Renamed { server, id, title });
-        changed && self.session(id).is_some_and(|s| s.title == title)
+        changed && self.session(id).is_some_and(|s| &*s.title == title)
     }
 
     /// Marks `server`'s cached project sessions stale and cancels any stale in-flight fetch so

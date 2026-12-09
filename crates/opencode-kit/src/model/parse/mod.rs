@@ -8,8 +8,10 @@ pub use wire::{MessageStub, MessageStubKind, WireMessagePage, parse_fixture_json
 use serde_json::Value;
 
 use super::{
-    Assistant, BrowserGrant, Compaction, Message, ModelRef, Part, Project, Retry, SessionInfo,
-    StepError, TextPhase, Tokens, ToolPayload, ToolStatus, i, inbox, model_of, notice,
+    Assistant, AssistantCold, BrowserGrant, Compaction, Message, ModelRef, OptTimestamp,
+    PackedTokens, Part, Project, Retry, SessionCold, SessionInfo, SessionMetadata, SessionOutcome,
+    SharedStr, StepError, TextPhase, Tokens, ToolPayload, ToolStatus, i, inbox, intern_agent,
+    intern_agent_opt, intern_directory, intern_model_opt, intern_project, model_of, notice,
     parse_attachments, parse_user_attachments, s, set_user_comments, set_user_created,
     set_user_files, shrink_string_slack, strings, tool,
 };
@@ -20,24 +22,26 @@ pub fn parse_projects(v: &Value) -> Vec<Project> {
 }
 
 pub fn parse_session(p: &Value) -> SessionInfo {
+    let (outcome, custom_outcome) = SessionOutcome::parse(p["outcome"].as_str());
+    let revert = p["revert"]["messageID"].as_str().map(Box::<str>::from);
     SessionInfo {
-        id: s(&p["id"]),
-        parent: p["parentID"].as_str().map(str::to_owned),
-        project: s(&p["projectID"]),
-        title: s(&p["title"]),
-        directory: s(&p["location"]["directory"]),
+        id: SharedStr::new(p["id"].as_str().unwrap_or("")),
+        parent: p["parentID"].as_str().map(Box::<str>::from),
+        project: intern_project(p["projectID"].as_str().unwrap_or("")),
+        title: Box::from(p["title"].as_str().unwrap_or("")),
+        directory: intern_directory(p["location"]["directory"].as_str().unwrap_or("")),
         updated: i(&p["time"]["updated"]),
-        model: ModelRef::parse(&p["model"]),
+        model: intern_model_opt(ModelRef::parse(&p["model"])),
         cost: p["cost"].as_f64().unwrap_or(0.0),
-        idle: p["time"]["idle"].as_i64(),
-        viewed: p["time"]["viewed"].as_i64(),
-        busy: p["time"]["busy"].as_i64(),
-        agent: s(&p["agent"]),
+        idle: OptTimestamp::from_option(p["time"]["idle"].as_i64()),
+        viewed: OptTimestamp::from_option(p["time"]["viewed"].as_i64()),
+        busy: OptTimestamp::from_option(p["time"]["busy"].as_i64()),
+        agent: intern_agent_opt(p["agent"].as_str().unwrap_or("")),
         created: i(&p["time"]["created"]),
-        outcome: p["outcome"].as_str().map(str::to_owned),
-        revert: p["revert"]["messageID"].as_str().map(str::to_owned),
-        archived: p["time"]["archived"].as_i64(),
-        metadata: p["metadata"].clone(),
+        outcome,
+        archived: OptTimestamp::from_option(p["time"]["archived"].as_i64()),
+        metadata: SessionMetadata::from_ref(&p["metadata"]),
+        cold: SessionCold::pack(revert, custom_outcome),
         browser: BrowserGrant::of(&p["permissions"]),
     }
 }
@@ -158,22 +162,30 @@ pub(super) fn assistant_of(
             }
         }
     }
-    Assistant {
-        id: s(&m["id"]),
-        completed,
-        parts: parts.into(),
+    let mut cold = AssistantCold {
         text_phases,
-        cost: m["cost"].as_f64().unwrap_or(0.0),
-        tokens: m["tokens"].is_object().then(|| Tokens::parse(&m["tokens"])),
         error: m["error"]["message"].as_str().map(str::to_owned),
         failure: StepError::parse(&m["error"]),
         retry: Retry::parse(&m["retry"]),
-        created: i(&m["time"]["created"]),
-        first_token: m["time"]["firstToken"].as_i64(),
-        streamed: m["time"]["streamed"].as_i64(),
-        model: model_of(&m["model"]),
-        agent: m["agent"].as_str().filter(|a| !a.is_empty()).map(str::to_owned),
         changed: strings(&m["snapshot"]["files"]),
+        tokens_overflow: None,
+    };
+    let tokens = PackedTokens::pack_with_cold(
+        m["tokens"].is_object().then(|| Tokens::parse(&m["tokens"])),
+        &mut cold,
+    );
+    Assistant {
+        id: s(&m["id"]),
+        completed: OptTimestamp::from_option(completed),
+        parts: parts.into(),
+        cost: m["cost"].as_f64().unwrap_or(0.0),
+        tokens,
+        created: i(&m["time"]["created"]),
+        first_token: OptTimestamp::from_option(m["time"]["firstToken"].as_i64()),
+        streamed: OptTimestamp::from_option(m["time"]["streamed"].as_i64()),
+        model: model_of(&m["model"]),
+        agent: m["agent"].as_str().filter(|a| !a.is_empty()).map(intern_agent),
+        cold: Assistant::box_cold(cold),
     }
 }
 

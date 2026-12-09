@@ -137,7 +137,9 @@ pub fn register(id: &str, name: &str, tokens: [Map<String, Value>; 2]) {
         None => list.push(info),
     }
     *guard = Some(Arc::from(list.into_boxed_slice()));
-    GENERATION.fetch_add(1, Ordering::Relaxed);
+    GENERATION.fetch_add(1, Ordering::Release);
+    drop(guard);
+    crate::palette::prune_stale();
 }
 
 /// One plugin-contributed theme registration: `(id, display_name, [light_tokens, dark_tokens])`.
@@ -176,7 +178,9 @@ pub fn sync_plugin_themes(entries: Vec<PluginThemeEntry>) {
         next.push(Arc::new(Info { id, name, plugin_owned: true, tokens: Tokens::Given(toks) }));
     }
     *guard = Some(Arc::from(next.into_boxed_slice()));
-    GENERATION.fetch_add(1, Ordering::Relaxed);
+    GENERATION.fetch_add(1, Ordering::Release);
+    drop(guard);
+    crate::palette::prune_stale();
 }
 
 /// Removes all plugin-owned themes contributed by `plugin_id` (keyed `"<plugin_id>:*"`).
@@ -193,7 +197,9 @@ pub fn unregister_plugin(plugin_id: &str) {
         .cloned()
         .collect();
     *guard = Some(Arc::from(next.into_boxed_slice()));
-    GENERATION.fetch_add(1, Ordering::Relaxed);
+    GENERATION.fetch_add(1, Ordering::Release);
+    drop(guard);
+    crate::palette::prune_stale();
 }
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -201,7 +207,7 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// Which registration of the themes is current: it moves each time [`register`] adds or
 /// changes one. Caches of a theme's colours key on it with the theme's index.
 pub fn generation() -> u64 {
-    GENERATION.load(Ordering::Relaxed)
+    GENERATION.load(Ordering::Acquire)
 }
 
 /// The index of `id` in [`all`], or the default's for an unknown id.

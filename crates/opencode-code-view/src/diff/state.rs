@@ -3,17 +3,29 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rune_kit::diff::{DiffLine, DiffMode, Expand, FileDiff, Hunk, LineKind, Side, SplitRow};
+/// UI-thread shared file-diff slice.
+/// Wrapping `Vec<FileDiff>` instead of `[FileDiff]` lets the final owner unwrap with
+/// [`Rc::try_unwrap`] and send the `Vec<FileDiff>` directly for off-UI drop.
+pub type SharedFileDiffs = Rc<Vec<FileDiff>>;
+/// UI-thread shared per-file sole-side cache paired with [`SharedFileDiffs`].
+pub type SharedSoleSides = Rc<[Option<Side>]>;
+
+pub(crate) fn empty_shared_files() -> SharedFileDiffs { thread_local! { static E: SharedFileDiffs = Rc::new(Vec::new()); } E.with(Rc::clone) }
+pub(crate) fn empty_shared_sole_sides() -> SharedSoleSides { thread_local! { static E: SharedSoleSides = Rc::from([]); } E.with(Rc::clone) }
+
+use rune_kit::diff::{DiffLine, DiffMode, Expand, FileDiff, Hunk, Side, SplitRow};
 use rune_kit::line_selection::LineSelection;
 use rune_kit::syntax::Paint;
 
+use super::full_texts::FullTextCache;
 use crate::fold::{ExpandMode, Fold, FoldEffect, FoldEvent, GapFacts, Reveal};
 pub use crate::prepared::PreparedDiffDoc;
 use crate::{
     CHUNK_LINES, ChunkMap, GAP_H, HEADER_H, HighlightChunk, LINE_H, NOTE_H, RowHeights, SourceLines,
-    lang_for_path, visual_columns,
+    visual_columns,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,20 +61,18 @@ pub(crate) struct GapSpan {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FileUi {
     pub(crate) collapsed: bool,
+    /// True when every hunk and inter-hunk gap has strictly increasing, aligned, non-overlapping
+    /// line numbers and symmetric split-view pairs so `row_of_line` can binary search in O(log R).
+    pub(crate) monotonic: bool,
     /// Each unchanged range's fold, by range (before each hunk, then after the last).
     pub(crate) folds: Vec<Fold>,
 }
 
-fn hunk_first(h: &Hunk, side: Side) -> u32 {
-    let (start, count) = match side {
-        Side::Old => (h.old_start, h.old_count),
-        Side::New => (h.new_start, h.new_count),
-    };
-    if count == 0 { start.saturating_add(1) } else { start.max(1) }
-}
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<FileUi>() == 32);
 
-fn hunk_end(h: &Hunk, side: Side) -> u32 {
-    hunk_first(h, side).saturating_add(if side == Side::Old { h.old_count } else { h.new_count })
+pub(super) fn hunk_end(h: &Hunk, side: Side) -> u32 {
+    h.first(side).saturating_add(if side == Side::Old { h.old_count } else { h.new_count })
 }
 
 fn compute_gaps(file: &FileDiff, full: Option<&SourceLines>) -> Vec<GapSpan> {
@@ -70,8 +80,8 @@ fn compute_gaps(file: &FileDiff, full: Option<&SourceLines>) -> Vec<GapSpan> {
     let mut old_cur = 1u32;
     let mut new_cur = 1u32;
     for h in &file.hunks {
-        let old_next = hunk_first(h, Side::Old);
-        let new_next = hunk_first(h, Side::New);
+        let old_next = h.first(Side::Old);
+        let new_next = h.first(Side::New);
         let len = new_next.saturating_sub(new_cur).max(old_next.saturating_sub(old_cur));
         out.push(GapSpan { old: old_cur, new: new_cur, len: Some(len) });
         old_cur = hunk_end(h, Side::Old);
@@ -84,9 +94,9 @@ fn compute_gaps(file: &FileDiff, full: Option<&SourceLines>) -> Vec<GapSpan> {
 
 /// Reusable diff state for both the Review panel and inline tool-step diffs.
 pub struct DiffDocState {
-    pub(crate) files: Vec<FileDiff>,
-    pub(crate) sole_sides: Vec<Option<Side>>,
-    pub(crate) full_texts: HashMap<String, SourceLines>,
+    pub(crate) files: SharedFileDiffs,
+    pub(crate) sole_sides: SharedSoleSides,
+    pub(crate) full_texts: FullTextCache,
     pub(crate) ui: Vec<FileUi>,
     pub(crate) mode: DiffMode,
     pub(crate) expand_mode: ExpandMode,
@@ -97,14 +107,16 @@ pub struct DiffDocState {
     /// The selected lines and the gesture on the line numbers making them (rune-kit's shared machine).
     pub(crate) lines: LineSelection<DiffLine>,
     pub(crate) copy_side: Side,
+    pub(crate) syntax_doc: crate::highlight::DiffDocGuard,
+    pub(crate) content_id: u64,
+    pub(crate) has_pending: crate::highlight::PendingFlag,
+    pub(crate) last_hl_epoch: Cell<u64>,
     pub(crate) chunks: RefCell<ChunkMap<(u32, Side, u32)>>,
     pub(crate) side_lines: Vec<Vec<[Box<[u32]>; 2]>>,
     pub(crate) gaps: Vec<Vec<GapSpan>>,
     pub(crate) digits: Vec<u32>,
     pub(crate) columns: u32,
     pub(crate) rows: Vec<DiffRow>,
-    pub(crate) keys: Vec<String>,
-    pub(crate) row_of: HashMap<(u32, Side, u32), u32>,
     pub(crate) file_rows: Vec<u32>,
     pub(crate) hunk_rows: Vec<u32>,
     pub(crate) rev: u64,
@@ -141,42 +153,30 @@ impl std::fmt::Debug for DiffDocState {
 }
 
 impl DiffDocState {
-    pub fn new(files: Vec<FileDiff>) -> Self {
-        let mut s = Self {
-            files: Vec::new(),
-            sole_sides: Vec::new(),
-            full_texts: HashMap::new(),
-            ui: Vec::new(),
-            mode: DiffMode::Unified,
-            expand_mode: ExpandMode::Collapse,
+    fn empty(mode: DiffMode, expand_mode: ExpandMode) -> Self {
+        Self {
+            files: empty_shared_files(), sole_sides: empty_shared_sole_sides(),
+            full_texts: FullTextCache::new(), ui: Vec::new(),
+            mode, expand_mode,
             // Desktop's review wraps long lines (`overflow={props.overflow ?? "wrap"}`,
             // session-ui `session-review.tsx:691`); only the narrow review lets them scroll.
-            wrap: true,
-            hide_file_headers: false,
-            only: None,
-            lines: LineSelection::default(),
+            wrap: true, hide_file_headers: false, only: None, lines: LineSelection::default(),
             copy_side: Side::New,
-            chunks: RefCell::new(HashMap::new()),
-            side_lines: Vec::new(),
-            gaps: Vec::new(),
-            digits: Vec::new(),
-            columns: 0,
-            rows: Vec::new(),
-            keys: Vec::new(),
-            row_of: HashMap::new(),
-            file_rows: Vec::new(),
-            hunk_rows: Vec::new(),
-            rev: 0,
-            keys_rev: 0,
-            visible_rows: 0..0,
-            view_w: Cell::new(0.0), scroll: Default::default(),
-            heights: RowHeights::default(),
-            visible: 0,
-            reported: None,
-            nav: None,
-            cursor: None,
+            syntax_doc: crate::highlight::DiffDocGuard::new(),
+            content_id: crate::highlight::next_content_id(),
+            has_pending: crate::highlight::PendingFlag::default(),
+            last_hl_epoch: Cell::new(0),
+            chunks: RefCell::new(HashMap::new()), side_lines: Vec::new(),
+            gaps: Vec::new(), digits: Vec::new(), columns: 0, rows: Vec::new(),
+            file_rows: Vec::new(), hunk_rows: Vec::new(), rev: 0, keys_rev: 0,
+            visible_rows: 0..0, view_w: Cell::new(0.0), scroll: Default::default(),
+            heights: RowHeights::default(), visible: 0, reported: None, nav: None, cursor: None,
             find: Default::default(),
-        };
+        }
+    }
+
+    pub fn new(files: Vec<FileDiff>) -> Self {
+        let mut s = Self::empty(DiffMode::Unified, ExpandMode::Collapse);
         s.set_files(files);
         s
     }
@@ -203,39 +203,7 @@ impl DiffDocState {
         active_path: Option<&str>,
         find_query: Option<String>,
     ) -> PreparedDiffDoc {
-        let mut s = Self {
-            files: Vec::new(),
-            sole_sides: Vec::new(),
-            full_texts: HashMap::new(),
-            ui: Vec::new(),
-            mode,
-            expand_mode,
-            wrap: true,
-            hide_file_headers: false,
-            only: None,
-            lines: LineSelection::default(),
-            copy_side: Side::New,
-            chunks: RefCell::new(HashMap::new()),
-            side_lines: Vec::new(),
-            gaps: Vec::new(),
-            digits: Vec::new(),
-            columns: 0,
-            rows: Vec::new(),
-            keys: Vec::new(),
-            row_of: HashMap::new(),
-            file_rows: Vec::new(),
-            hunk_rows: Vec::new(),
-            rev: 0,
-            keys_rev: 0,
-            visible_rows: 0..0,
-            view_w: Cell::new(0.0), scroll: Default::default(),
-            heights: RowHeights::default(),
-            visible: 0,
-            reported: None,
-            nav: None,
-            cursor: None,
-            find: Default::default(),
-        };
+        let mut s = Self::empty(mode, expand_mode);
         if let Some(q) = find_query {
             s.seed_find(q);
         }
@@ -248,9 +216,16 @@ impl DiffDocState {
         PreparedDiffDoc::from_state(self)
     }
 
+    /// Converts `self` into an opaque `Send` payload for off-thread disposal without cloning shared
+    /// `files` that are still referenced by another viewer or cache entry.
+    pub fn into_send_drop(self) -> impl Send + 'static {
+        PreparedDiffDoc::from_state_drop(self)
+    }
+
     /// Draws only file `file`'s rows (`None`: every file's, one under another).
     pub fn show_only(&mut self, file: Option<usize>) {
         let file = file.filter(|&f| f < self.files.len());
+        if let Some(p) = file.and_then(|f| self.files.get(f)).map(FileDiff::path) { self.full_texts.touch(p); }
         if self.only != file {
             self.only = file;
             self.set_selection(None);
@@ -273,21 +248,50 @@ impl DiffDocState {
         }
     }
 
-    /// Transfer the patches when extending a listing. The caller installs the new set in the
-    /// same transition, without cloning the text of every previously loaded hunk.
+    /// Shared reference-counted handle to this viewer's file diffs (O(1) clone, zero hunk copies).
+    pub fn shared_files(&self) -> SharedFileDiffs {
+        Rc::clone(&self.files)
+    }
+
+    /// Shared per-file sole-side cache paired with [`Self::shared_files`].
+    pub fn shared_sole_sides(&self) -> SharedSoleSides {
+        Rc::clone(&self.sole_sides)
+    }
+
+    /// Stable allocation address of the shared `Vec<FileDiff>` for deduplicated byte accounting.
+    pub fn files_ptr(&self) -> usize {
+        Rc::as_ptr(&self.files) as usize
+    }
+
+    /// Transfer the patches when extending a listing. Unwraps in O(1) when uniquely owned, and
+    /// clones only when another viewer or cache snapshot still shares the `Rc` (bounded by the
+    /// review cache cap: 4 MiB / 20k lines).
     pub fn take_files(&mut self) -> Vec<FileDiff> {
-        std::mem::take(&mut self.files)
+        self.sole_sides = empty_shared_sole_sides();
+        Rc::unwrap_or_clone(std::mem::replace(&mut self.files, empty_shared_files()))
     }
 
     pub fn set_files(&mut self, files: Vec<FileDiff>) {
         self.install_files(files, None);
     }
 
-    fn install_files(&mut self, files: Vec<FileDiff>, active_path: Option<&str>) {
-        self.ui = files
-            .iter()
-            .map(|f| FileUi { collapsed: false, folds: vec![Fold::Folded { top: 0, bottom: 0 }; f.hunks.len() + 1] })
-            .collect();
+    /// Installs already-shared file diffs (and optional precomputed sole sides) without cloning hunks.
+    pub fn set_shared_files(&mut self, files: SharedFileDiffs, sole_sides: Option<SharedSoleSides>) {
+        self.install_shared_files(files, sole_sides, None);
+    }
+
+    fn install_files(&mut self, mut files: Vec<FileDiff>, active_path: Option<&str>) {
+        files.shrink_to_fit();
+        let shared = if files.is_empty() { empty_shared_files() } else { Rc::new(files) };
+        self.install_shared_files(shared, None, active_path);
+    }
+
+    fn install_shared_files(
+        &mut self,
+        mut files: SharedFileDiffs,
+        sole_sides: Option<SharedSoleSides>,
+        active_path: Option<&str>,
+    ) {
         self.side_lines = files
             .iter()
             .map(|f| {
@@ -300,18 +304,34 @@ impl DiffDocState {
                     .collect()
             })
             .collect();
-        if !self.full_texts.is_empty() {
-            self.full_texts.retain(|p, _| files.iter().any(|f| f.path() == p));
-        }
+        self.ui = files
+            .iter()
+            .zip(&self.side_lines)
+            .map(|(f, sl)| FileUi {
+                collapsed: false,
+                monotonic: super::nav::is_file_monotonic(f, sl),
+                folds: vec![Fold::Folded { top: 0, bottom: 0 }; f.hunks.len() + 1],
+            })
+            .collect();
         // A folded full-context diff carries its whole new text, so its unchanged ranges expand
-        // without a fetch, and a stale text from an earlier load gives way to it.
-        for f in &files {
-            if let Some(text) = f.text(Side::New) {
-                self.full_texts.insert(f.path().to_owned(), SourceLines::new(text));
+        // without a fetch, within `MAX_FULL_TEXT_BYTES` (`active_path` kept first). Capture
+        // `sole_side` before stripping both `Arc<Source>` buffers so no unbounded old-side or
+        // duplicate new-side texts survive past handoff or bypass `clear_full_texts()` rest sweeps.
+        self.full_texts.sync_files(&files, active_path);
+        self.sole_sides = sole_sides
+            .filter(|s| s.len() == files.len())
+            .unwrap_or_else(|| {
+                if files.is_empty() {
+                    empty_shared_sole_sides()
+                } else {
+                    files.iter().map(FileDiff::sole_side).collect::<Rc<[_]>>()
+                }
+            });
+        if let Some(owned) = Rc::get_mut(&mut files) {
+            for f in owned {
+                f.strip_sources();
             }
         }
-        crate::shrink_map_slack(&mut self.full_texts, 4);
-        self.sole_sides = files.iter().map(FileDiff::sole_side).collect();
         self.files = files;
         self.only = active_path.and_then(|p| self.file_index(p));
         self.recompute_metrics();
@@ -324,7 +344,7 @@ impl DiffDocState {
             self.step_file_folds(None, event);
         }
         self.set_selection(None);
-        crate::clear_shrink_map(&mut self.chunks.borrow_mut(), 16);
+        self.reset_syntax_state(16);
         self.heights.clear();
         self.visible = self.only.unwrap_or(0);
         self.reported = None;
@@ -333,30 +353,7 @@ impl DiffDocState {
     }
 
     fn prewarm_visible_chunks(&mut self) {
-        let mut seen = Vec::new();
-        for &r in self.rows.iter().take(96) {
-            let f = r.file();
-            let Some(lang) = lang_for_path(self.files[f].path()) else {
-                continue;
-            };
-            for side in [Side::Old, Side::New] {
-                let Some(n) = self.row_line(r, side) else {
-                    continue;
-                };
-                let c = n.saturating_sub(1) / CHUNK_LINES;
-                let key = (f as u32, side, c);
-                if seen.contains(&key) {
-                    continue;
-                }
-                seen.push(key);
-                let first_n = c * CHUNK_LINES + 1;
-                let last_n = (c + 1) * CHUNK_LINES;
-                let built = HighlightChunk::lines_worker(Some(lang), first_n, last_n, |m| {
-                    self.side_line(f, side, m).unwrap_or("")
-                });
-                self.chunks.borrow_mut().insert(key, built);
-            }
-        }
+        self.prewarm_visible_chunks_pooled();
     }
 
     fn recompute_metrics(&mut self) {
@@ -413,19 +410,38 @@ impl DiffDocState {
     /// Attaches full file contents for `path`: every range of that file waiting on it opens as
     /// it was asked to, and under "Show all lines" the rest open too.
     pub fn attach_file_text(&mut self, path: &str, text: &str) -> bool {
-        let src = SourceLines::new(text);
-        self.full_texts.insert(path.to_owned(), src);
+        let active = self.files.get(self.only.unwrap_or(self.visible)).map(|f| f.path().to_owned());
+        if let Some(act) = active.as_deref().filter(|&a| a != path) {
+            let new_bytes = super::full_texts::estimate_bytes(path, text);
+            if self.full_texts.entry_bytes_of(act).saturating_add(new_bytes) > super::full_texts::MAX_FULL_TEXT_BYTES {
+                self.text_failed(path);
+                return false;
+            }
+        }
+        self.full_texts.insert(path.to_owned(), SourceLines::new(text));
+        let evicted = self.full_texts.evict_over_budget(|p| p == path || active.as_deref() == Some(p));
         self.recompute_metrics();
-        crate::clear_shrink_map(&mut self.chunks.borrow_mut(), 16);
-        let of_path: Vec<usize> = (0..self.files.len()).filter(|&f| self.files[f].path() == path).collect();
-        for f in of_path {
-            self.step_file_folds(Some(f), FoldEvent::TextArrived);
-            if self.expand_mode == ExpandMode::Expand {
-                self.step_file_folds(Some(f), FoldEvent::Unfold);
+        self.invalidate_syntax_for_paths(path, &evicted);
+        for f in 0..self.files.len() {
+            let fp = self.files[f].path();
+            if evicted.iter().any(|e| e == fp) {
+                self.step_file_folds(Some(f), FoldEvent::Fold);
+            } else if fp == path {
+                self.step_file_folds(Some(f), FoldEvent::TextArrived);
+                if self.expand_mode == ExpandMode::Expand { self.step_file_folds(Some(f), FoldEvent::Unfold); }
             }
         }
         self.rebuild();
         true
+    }
+
+    pub fn full_text_bytes(&self) -> usize { self.full_texts.total_bytes() }
+
+    /// Drops all cached full file texts, shrinks storage, clears measured heights, and refolds gaps.
+    pub fn clear_full_texts(&mut self) -> bool {
+        if self.full_texts.is_empty() { return false; }
+        self.full_texts.clear(); self.recompute_metrics(); self.step_file_folds(None, FoldEvent::Fold);
+        self.reset_syntax_state(16); self.heights.clear(); self.rebuild(); true
     }
 
     /// The text of `path` can't be had: ranges waiting on it fold again.
@@ -543,6 +559,7 @@ impl DiffDocState {
     /// [`Self::attach_file_text`] or [`Self::text_failed`].
     pub fn reveal(&mut self, file: usize, gap: usize, how: Reveal) -> Option<FoldEffect> {
         let fold = self.fold(file, gap)?;
+        if let Some(f) = self.files.get(file) { self.full_texts.touch(f.path()); }
         let (next, effect) = fold.step(FoldEvent::Reveal(how), self.gap_facts(file, gap));
         if next != fold {
             self.ui[file].folds[gap] = next;
@@ -624,8 +641,13 @@ impl DiffDocState {
     /// Row `r`'s height: as laid out, else its kind's (a wrapped line, or one with comments
     /// under it, is taller than a line).
     pub(super) fn estimate(&self, r: usize) -> f32 {
-        if let Some(h) = self.keys.get(r).and_then(|k| self.heights.get(k)) {
-            return h;
+        if !self.heights.is_empty()
+            && let Some(rk) = self.row_key_at(r)
+        {
+            let mut buf = [0u8; 32];
+            if let Some(h) = self.heights.get(rk.fmt_into(&mut buf)) {
+                return h;
+            }
         }
         match self.rows[r] {
             DiffRow::File(_) => HEADER_H,
@@ -639,8 +661,8 @@ impl DiffDocState {
         let file = &self.files[f];
         let hunks = &file.hunks;
         let h = hunks.partition_point(|hk| hunk_end(hk, side) <= n);
-        if let Some(hunk) = hunks.get(h).filter(|hk| hunk_first(hk, side) <= n) {
-            let i = self.side_lines[f][h][side as usize].get((n - hunk_first(hk_ref(hunk), side)) as usize)?;
+        if let Some(hunk) = hunks.get(h).filter(|hk| hk.first(side) <= n) {
+            let i = self.side_lines[f][h][side as usize].get((n - hunk.first(side)) as usize)?;
             return Some(&hunk.lines[*i as usize].text);
         }
         let g = *self.gaps.get(f)?.get(h)?;
@@ -650,17 +672,7 @@ impl DiffDocState {
     }
 
     fn chunk_of(&self, f: usize, side: Side, n: u32) -> Option<std::sync::Arc<HighlightChunk>> {
-        let lang = lang_for_path(self.files[f].path())?;
-        let c = n.saturating_sub(1) / CHUNK_LINES;
-        let key = (f as u32, side, c);
-        if let Some(cached) = self.chunks.borrow().get(&key).cloned() {
-            return Some(cached);
-        }
-        let first_n = c * CHUNK_LINES + 1;
-        let last_n = (c + 1) * CHUNK_LINES;
-        let built = HighlightChunk::lines(Some(lang), first_n, last_n, |m| self.side_line(f, side, m).unwrap_or(""));
-        crate::insert_chunk(&mut self.chunks.borrow_mut(), key, built.clone(), |&(kf, _, kc)| kf == f as u32 && kc.abs_diff(c) <= crate::KEEP_CHUNK_RADIUS);
-        Some(built)
+        self.chunk_of_pooled(f, side, n)
     }
 
     pub(crate) fn highlight_hash(&self, f: usize, side: Side, n: u32) -> u64 {
@@ -674,23 +686,19 @@ impl DiffDocState {
     }
 
     pub fn keep_keys_rev(&mut self, prev: &Self) {
-        if self.keys == prev.keys {
+        if self.rows.len() == prev.rows.len()
+            && self
+                .rows
+                .iter()
+                .zip(&prev.rows)
+                .all(|(&a, &b)| self.row_key(a) == prev.row_key(b))
+        {
             self.keys_rev = prev.keys_rev;
         }
     }
 
     pub(crate) fn row_line(&self, r: DiffRow, side: Side) -> Option<u32> {
-        match r {
-            DiffRow::Ctx { old, new, .. } => Some(if side == Side::Old { old } else { new }),
-            DiffRow::Line { f, h, i } => {
-                self.files[f as usize].hunks[h as usize].lines[i as usize].number(side)
-            }
-            DiffRow::Pair { f, h, del, add } => {
-                let i = if side == Side::Old { del } else { add };
-                self.files[f as usize].hunks[h as usize].lines[i as usize].number(side)
-            }
-            _ => None,
-        }
+        row_line_in(&self.files, r, side)
     }
 
     fn rebuild(&mut self) {
@@ -720,7 +728,7 @@ impl DiffDocState {
                 let (top, bottom) = self.ui[f].folds[gap].shown(g.len);
                 let ctx = |k: u32| DiffRow::Ctx { f: fu, old: g.old + k, new: g.new + k };
                 rows.extend((0..top).map(ctx));
-                let hidden = g.len.map(|n| n.saturating_sub(top + bottom));
+                let hidden = g.len.map(|n| n.saturating_sub(top.saturating_add(bottom)));
                 let first_row = rows.len() as u32;
                 if hidden.is_some_and(|n| n > 0) {
                     rows.push(DiffRow::Gap { f: fu, gap: gap as u32 });
@@ -742,51 +750,25 @@ impl DiffDocState {
                 }
             }
         }
-        self.row_of.clear();
-        let keys: Vec<String> = rows.iter().map(|&r| self.key_of(r)).collect();
-        self.keys = keys;
         static KEYS: AtomicU64 = AtomicU64::new(1);
         self.keys_rev = KEYS.fetch_add(1, Ordering::Relaxed);
-        for (i, &r) in rows.iter().enumerate() {
-            for side in [Side::Old, Side::New] {
-                if let Some(n) = self.row_line(r, side) {
-                    self.row_of.insert((r.file() as u32, side, n), i as u32);
-                }
-            }
-        }
         crate::shrink_vec_slack(&mut rows, 32);
         crate::shrink_vec_slack(&mut self.file_rows, 16); crate::shrink_vec_slack(&mut self.hunk_rows, 16);
-        crate::shrink_map_slack(&mut self.row_of, 32);
         let len = rows.len();
         self.rows = rows;
         self.visible_rows = self.visible_rows.start.min(len)..self.visible_rows.end.min(len);
         self.refind();
     }
-
-    fn key_of(&self, r: DiffRow) -> String {
-        match r {
-            DiffRow::File(f) => format!("df{f}"),
-            DiffRow::Note(f) => format!("df{f}.note"),
-            DiffRow::Gap { f, gap } => format!("df{f}.g{gap}"),
-            DiffRow::Ctx { f, old, .. } => format!("df{f}.c{old}"),
-            DiffRow::Line { f, h, i } => {
-                let l = &self.files[f as usize].hunks[h as usize].lines[i as usize];
-                match l.kind {
-                    LineKind::Context => format!("df{f}.c{}", l.old.unwrap_or(0)),
-                    LineKind::Removed => format!("df{f}.o{}", l.old.unwrap_or(0)),
-                    LineKind::Added => format!("df{f}.n{}", l.new.unwrap_or(0)),
-                }
-            }
-            DiffRow::Pair { f, h, del, .. } => format!(
-                "df{f}.o{}",
-                self.files[f as usize].hunks[h as usize].lines[del as usize]
-                    .old
-                    .unwrap_or(0)
-            ),
-        }
-    }
 }
 
-fn hk_ref(h: &Hunk) -> &Hunk {
-    h
+pub(super) fn row_line_in(files: &[FileDiff], r: DiffRow, side: Side) -> Option<u32> {
+    match r {
+        DiffRow::Ctx { old, new, .. } => Some(if side == Side::Old { old } else { new }),
+        DiffRow::Line { f, h, i } => files[f as usize].hunks[h as usize].lines[i as usize].number(side),
+        DiffRow::Pair { f, h, del, add } => {
+            let i = if side == Side::Old { del } else { add };
+            files[f as usize].hunks[h as usize].lines[i as usize].number(side)
+        }
+        _ => None,
+    }
 }

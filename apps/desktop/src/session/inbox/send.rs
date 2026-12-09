@@ -226,14 +226,18 @@ impl App {
             self.admit_with(&id, prompt, if queue { Delivery::Queue } else { Delivery::Steer }, queue_first);
             if queue {
                 // Sent in place, the reader stays where they are.
-                if session_view::TimelineHost::smooth_timeline(self) {
+                if session_view::TimelineHost::smooth_timeline(self)
+                    && !session_view::TimelineHost::reduced_motion(self)
+                {
                     tx.animated();
                     if !stay_in_place {
                         tx.follow_edge();
                     }
+                    tx.motion(opencode_ui::roll::SLIDE);
+                    tx.launch(from.as_str(), format!("queued-{local}"));
+                } else {
+                    tx.instant();
                 }
-                tx.motion(opencode_ui::roll::SLIDE);
-                tx.launch(from.as_str(), format!("queued-{local}"));
             } else if stay_in_place {
                 session_view::composer::land_in_place(self, &id, &local, &from, tx);
             } else {
@@ -259,7 +263,7 @@ impl App {
                 // It runs now, so the server applies its switch before it has the prompt.
                 self.note_pick(&local, &prompt);
                 let sent = crate::send_failed::Sent::new(&id, &local, crate::prompt_history::Entry::of(&self.composer), self.composer_ext.attach.files.clone(), prompt.attachments.clone(), false).with_prompt(&prompt);
-                let staged = self.session(&id).and_then(|i| i.revert.as_ref()).is_some();
+                let staged = self.session(&id).is_some_and(opencode_kit::model::SessionInfo::has_revert);
                 let journal = matches!(*self.source, Source::Live {allow_send:true,..}) && self.fixture_run.stage.is_none();
                 if starting && journal {
                     // The start runs its phases and hands the prompt to the outbox (`new_session`).
@@ -344,7 +348,7 @@ impl App {
         } else {
             session_view::composer::land(self, &id, &local, &from, tx);
         }
-        let t = self.transcripts.entry(id.clone()).or_insert_with(|| Transcript { session: id.clone(), messages: vec![] });
+        let t = self.transcripts.entry(id.clone()).or_insert_with(|| Transcript::new(id.clone(), vec![]));
         // As the server's copy will read, so a session mention's badge stays put when it lands.
         t.messages.push(Message::User { id: local, text: wire.text });
         self.composer.clear();
@@ -404,7 +408,7 @@ impl App {
     /// prompt, so one sent now waits behind them rather than landing above them. A staged
     /// revert drops them, so a send from it goes straight in.
     fn steers_waiting(&self, id: &str) -> bool {
-        self.session(id).and_then(|i| i.revert.as_ref()).is_none() && self.inbox_for(id).is_some_and(|i| i.steering().next().is_some())
+        !self.session(id).is_some_and(opencode_kit::model::SessionInfo::has_revert) && self.inbox_for(id).is_some_and(|i| i.steering().next().is_some())
     }
 
     /// Queues a write to the server; false (with a toast that says why) when this build can't write.

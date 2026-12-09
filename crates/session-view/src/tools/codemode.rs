@@ -98,15 +98,16 @@ pub fn repeat_badge(p: &Pal, count: Option<u64>) -> Option<El> {
     )
 }
 
-/// Collapsed activity summary server chip: borderless whisper-tint pill in proportional `UI` font
-/// with `p.text` ink and an `"MCP tool"` hover tooltip.
+/// Collapsed activity summary server chip: borderless whisper-tint `20 pt` pill in proportional
+/// `13/20` `UI` font (keeping `g/p/y` descenders clear across fractional scales, matching
+/// `pickers/view.rs`) with `p.text` ink and an `"MCP tool"` hover tooltip.
 pub fn namespace_chip(p: &Pal, name: &str) -> El {
     micro_badge(
         p,
         format!("ns-{name}"),
         whisper_tint(p),
         p.border,
-        text(name.to_owned()).font(UI).color(p.text),
+        text(name.to_owned()).font(UI.lh(crate::activity::BADGE_H)).color(p.text),
     )
     .help(opencode_i18n::t!("rune.timeline.mcpTool"))
     .help_above()
@@ -171,10 +172,10 @@ fn format_script_counts(sc: &opencode_kit::model::ExecuteScriptCounts) -> Option
 }
 
 fn script_summary_from(sum: &opencode_kit::model::ToolSummary, status: &ToolStatus) -> Option<String> {
-    if matches!(sum.job_id, opencode_kit::model::JobIdField::NonNull(_)) || (*status == ToolStatus::Completed && sum.meta_background == Some(true)) {
+    if sum.job_id_is_non_null() || (*status == ToolStatus::Completed && sum.meta_background == Some(true)) {
         return Some(opencode_i18n::t!("ui.timeline.script.backgrounded").to_owned());
     }
-    format_script_counts(&sum.execute.as_deref()?.script)
+    format_script_counts(&sum.execute()?.script)
 }
 
 /// Minimum column width needed to keep `mcp_tool`'s inline preview on one line without expanding,
@@ -182,7 +183,7 @@ fn script_summary_from(sum: &opencode_kit::model::ToolSummary, status: &ToolStat
 /// Returns `None` when there are no args (never expands), `Some(INFINITY)` when args always
 /// expand (> 3 entries or long/multiline/nested values), or the exact overflow threshold.
 fn mcp_min_width(sum: &opencode_kit::model::ToolSummary, tool_name: &str, repeat: Option<u64>) -> Option<f32> {
-    let ci = sum.input.custom.as_deref()?;
+    let ci = sum.input.custom()?;
     if ci.arg_count == 0 {
         return None;
     }
@@ -245,9 +246,9 @@ fn is_primitive_array(v: &Value) -> Option<&[Value]> {
 /// when args overflow or contain nested values.
 pub fn mcp_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
     let sum = c.summary();
-    let ci = sum.input.custom.as_deref();
+    let ci = sum.input.custom();
     let arg_count = ci.map_or(0, |x| x.arg_count);
-    let repeat = sum.repeat_count;
+    let repeat = sum.repeat_count();
     let expandable = mcp_expandable(s, cx.session, sum, c.name, repeat);
     let d = Display::of(s, cx, c, expandable);
     let id = format!("tool-{}", c.id);
@@ -318,7 +319,7 @@ pub fn mcp_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
             .focus_default(p)
             .hover_group_focus()
             .hover_motion(HOVER_FADE, HOVER_FADE)
-            .on_press_tx(crate::disclosure::set::<S>(k, super::default_open(s, c), id));
+            .on_press(crate::disclosure::set::<S>(k, super::default_open(s, c), id));
     }
     let actions: Vec<El> = super::source_execute_code_action(s, p, cx.session, c)
         .into_iter()
@@ -353,7 +354,7 @@ pub fn mcp_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
             .hover(p.hover)
             .press(p.pressed)
             .hover_motion(INSTANT, INSTANT)
-            .on_press_tx({
+            .on_press({
                 let copy_id = copy_id.clone();
                 move |s: &mut S, tx: &mut Tx| {
                     tx.copy(raw_json.clone());
@@ -372,7 +373,7 @@ pub fn mcp_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
         for (k, v) in &entries {
             let mut key_el = text((*k).clone()).w(key_w).font(CHIP_FONT).color(p.muted);
             let val_el = if let Some(items) = is_primitive_array(v) {
-                key_el = key_el.pt(1.0);
+                key_el = key_el.pt(2.0);
                 let mut pills = row().key("pills").flex_wrap().gap(4.0).grow(1.0).shrink().min_w(0.0);
                 for (idx, item) in items.iter().enumerate() {
                     let s = match item {
@@ -444,7 +445,7 @@ pub fn mcp_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
 /// `Loaded <namespace> tools` when filtering by namespace, or `Searched tools <query>`.
 pub fn codemode_search_tool<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
     let d = Display::of(s, cx, c, false);
-    let repeat = repeat_badge(p, c.summary().repeat_count);
+    let repeat = repeat_badge(p, c.summary().repeat_count());
     let code_act = super::source_execute_code_action(s, p, cx.session, c);
     let sum = c.summary();
     if let Some(ns) = sum.namespace() {

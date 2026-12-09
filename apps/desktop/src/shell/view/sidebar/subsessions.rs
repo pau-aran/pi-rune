@@ -154,7 +154,7 @@ pub(crate) fn status(s: &App, id: &str) -> Option<TabStatus> {
     }
     let here = crate::servers::runtime::active(s);
     let info = s.session(id).filter(|i| i.unread() || crate::session_menu::unread::manual(s, here, id))?;
-    Some(if info.outcome.as_deref() == Some("failed") { TabStatus::Failed } else { TabStatus::Unread })
+    Some(if info.outcome_str() == Some("failed") { TabStatus::Failed } else { TabStatus::Unread })
 }
 
 /// Whether request `id` of `session` waits on a person, as `App::family_requests` counts one.
@@ -233,7 +233,7 @@ fn fold_row(s: &App, p: &Pal, parent: &str, kids: &[&SessionInfo], depth: usize,
         .radius(6.0)
         .focus_inset(p)
         .hover(p.hover)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        .on_press(move |s: &mut App, tx: &mut Tx| {
             if step(s.kernel.slots.get_mut(&FOLDS), FoldEvent::Toggle(&key)) == FoldEffect::Reflow {
                 tx.animated();
             }
@@ -248,7 +248,7 @@ fn fold_row(s: &App, p: &Pal, parent: &str, kids: &[&SessionInfo], depth: usize,
 fn child_row(s: &App, p: &Pal, info: &SessionInfo, depth: usize) -> El {
     let here = crate::servers::runtime::active(s).clone();
     let id = info.id.clone();
-    let current = !s.settings_open() && *s.route == Route::here(id.clone());
+    let current = !s.settings_open() && *s.route == Route::here(id.to_string());
     let state = status(s, &id);
     let title = crate::tabs::tab_title(&info.title);
     let where_ = place(s, s.project_for_session(info), &info.directory);
@@ -267,7 +267,7 @@ fn child_row(s: &App, p: &Pal, info: &SessionInfo, depth: usize) -> El {
         .radius(6.0)
         .focus_inset(p)
         .hover(if current { Color::TRANSPARENT } else { p.hover })
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| s.open(&open, tx))
+        .on_press(move |s: &mut App, tx: &mut Tx| s.open(&open, tx))
         .child(mark(p, state))
         .child(text(title).key("title").font(TITLE).color(if current || state.is_some() { p.text } else { p.muted }).grow(1.0).shrink().truncate().dir(rune::Direction::Auto));
     if let Some(w) = where_ {

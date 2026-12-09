@@ -64,7 +64,7 @@ pub fn of(t: &Transcript, message: usize) -> Option<Chip> {
                     }
                 }
                 "webfetch" => {
-                    let Some(url) = payload.summary().input.url.as_deref() else { continue };
+                    let Some(url) = payload.summary().input.url() else { continue };
                     let Some(p) = page(url) else { continue };
                     steps += 1;
                     if !matches!(status, ToolStatus::Error) {
@@ -104,7 +104,7 @@ pub(crate) fn hash_assistant_sources(a: &opencode_kit::model::Assistant, h: &mut
                 }
             }
             "webfetch" => {
-                if let Some(parts) = payload.summary().input.url.as_deref().and_then(page_parts) {
+                if let Some(parts) = payload.summary().input.url().and_then(page_parts) {
                     2u8.hash(h);
                     matches!(status, ToolStatus::Error).hash(h);
                     hash_page_parts(parts, h);
@@ -208,7 +208,7 @@ pub fn chip<S: TimelineHost>(s: &S, p: &Pal, chip: &Chip) -> El {
         .hover_group_focus()
         .child(icons)
         .child(text(label).font(rune::TextStyle::new(12.0, 440.0).lh(16.0).tracking(0.05)).color(p.muted).group_color(p.text).single_line())
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| s.open_link(&href, tx))
+        .on_press(move |s: &mut S, tx: &mut Tx| s.open_link(&href, tx))
 }
 
 /// A site's favicon covers the tile as soon as it has pixels; a failed load shows its letter.

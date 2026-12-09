@@ -43,6 +43,9 @@ impl session_view::TimelineHost for App {
     fn smooth_timeline(&self) -> bool {
         self.settings.smooth_timeline() && !*self.appearance_state.reduced_motion
     }
+    fn timeline_tiles(&self) -> bool {
+        self.settings.timeline_tiles()
+    }
     fn timeline_highlighted_row(&self, session: &str) -> Option<&str> {
         plugin_host::services::timeline::highlighted_row(self, session)
     }
@@ -116,6 +119,9 @@ impl session_view::TimelineHost for App {
             _ => None,
         }
     }
+    fn is_timeline_visible(&self) -> bool {
+        super::super::session_timeline_visible(self)
+    }
     fn transcript(&self, session: &str) -> Option<&Transcript> {
         rune::Tracked::untracked(&self.transcripts).get(session)
     }
@@ -126,7 +132,7 @@ impl session_view::TimelineHost for App {
         App::transcript_changed_from(self, session, since)
     }
     fn transcript_source_id(&self) -> u64 {
-        u64::from(rune::Tracked::id(&self.transcripts))
+        rune::Tracked::id(&self.transcripts)
     }
     fn session_directory(&self, session: &str) -> Option<&str> {
         self.session(session).map(|i| i.directory.as_str())
@@ -136,6 +142,9 @@ impl session_view::TimelineHost for App {
     }
     fn is_session_live(&self, session: &str) -> bool {
         self.subtree_busy(session)
+    }
+    fn is_session_executing(&self, session: &str) -> bool {
+        self.session_executing(session)
     }
     fn timeline_busy(&self, t: &Transcript) -> bool {
         // Unified busy definition (`App::subtree_busy` / `App::session_busy`): covers server
@@ -175,7 +184,7 @@ impl session_view::TimelineHost for App {
         if self.session_busy(session) { 0 } else { self.running_subagents(session).len() }
     }
     fn session_revert(&self, session: &str) -> Option<&str> {
-        self.session(session).and_then(|i| i.revert.as_deref())
+        self.session(session).and_then(opencode_kit::model::SessionInfo::revert)
     }
     fn for_each_tracked_session(&self, mut f: impl FnMut(&str)) {
         for id in self.transcripts.keys().chain(self.running.iter()) {
@@ -307,6 +316,19 @@ impl session_view::TimelineHost for App {
     fn subagent_run(&self, parent: &str, call: &str, child: Option<&str>, status: &opencode_kit::model::ToolStatus) -> agent_rows::Run {
         self.agent_run(parent, call, child, status)
     }
+    fn subagent_waiting(&self, child: &str) -> bool {
+        self.pending.iter().any(|p| self.descends(p.session(), child))
+    }
+    fn shell_running(&self, shell: &str) -> bool {
+        let shells = self.kernel.slots.untracked(&crate::subagents::SHELLS);
+        shells.running().iter().any(|sh| sh.id == shell)
+            || shells
+                .jobs
+                .get(opencode_feature_subagents::SubagentsHost::server_scope(self))
+                .into_iter()
+                .flat_map(opencode_kit::model::JobTracker::running)
+                .any(|j| matches!(&j.kind, opencode_kit::model::JobKind::Shell { shell_id, .. } if shell_id == shell))
+    }
     fn prefetch_subagent(&self, child: &str) {
         self.prefetch_session(child);
     }
@@ -346,7 +368,9 @@ impl session_view::TimelineHost for App {
     fn more_above(&self, session: &str) -> bool {
         // The boot record's preview of a longer session: its older messages land above it once
         // its server answers, so it is drawn as it will stand under them from the first frame.
-        self.pages.more_above(session) || self.launch.cold_transcript.as_ref().is_some_and(|cold| cold.id == session && cold.older)
+        self.pages.more_above(session)
+            || self.transcripts.get(session).is_some_and(opencode_kit::model::Transcript::has_cold)
+            || self.launch.cold_transcripts.get(session).copied().unwrap_or(false)
     }
     fn watch_scroll_top(&self, session: &str) -> Option<Box<dyn Fn(rune::ScrollPos)>> {
         // `watch()` only clones an internal `Rc<Cell<f32>>`; read untracked so layout updates to

@@ -356,15 +356,19 @@ pub fn forget(app: &mut App, id: &str) {
     }
 }
 
-/// Wakes, now, each dormant plugin whose recorded contributions `owns` picks; true when one woke.
-pub fn wake_owners(app: &mut App, owns: impl Fn(&Contribs) -> bool) -> bool {
-    let ids: Vec<String> = app.plugins.dormant.asleep.keys().filter(|id| app.plugins.half(id).is_some_and(|h| owns(&h.contribs.borrow()))).cloned().collect();
-    let app_ids: Vec<String> = each_app_half(|id, c| owns(c).then(|| id.to_owned()));
+fn wake_owners_with_id(app: &mut App, owns: impl Fn(&str, &Contribs) -> bool) -> bool {
+    let ids: Vec<String> = app.plugins.dormant.asleep.keys().filter(|id| app.plugins.half(id).is_some_and(|h| owns(id, &h.contribs.borrow()))).cloned().collect();
+    let app_ids: Vec<String> = each_app_half(|id, c| owns(id, c).then(|| id.to_owned()));
     let mut any = false;
     for id in ids.into_iter().chain(app_ids) {
         any |= wake(app, &id, Why::Use);
     }
     any
+}
+
+/// Wakes, now, each dormant plugin whose recorded contributions `owns` picks; true when one woke.
+pub fn wake_owners(app: &mut App, owns: impl Fn(&Contribs) -> bool) -> bool {
+    wake_owners_with_id(app, |_, c| owns(c))
 }
 
 /// Wakes, now, each dormant plugin whose recorded signals contain `signal`; true when one woke.
@@ -408,7 +412,11 @@ pub fn wake_kind(app: &mut App, kind: &str, fns: &[&str]) -> bool {
 pub fn wake_settings(app: &mut App) -> bool {
     super::boot::doze_owed(app);
     let adopted = super::boot::adopt_later_kinds(app, &["Command", "Setting", "SettingsPage"]);
-    let woke = wake_owners(app, |c| !c.settings.is_empty() || !c.settings_pages.is_empty());
+    let woke = wake_owners_with_id(app, |id, c| {
+        !c.settings.is_empty()
+            || !c.settings_pages.is_empty()
+            || (!c.server_sources.is_empty() && super::dormant_sweep::source_active(id))
+    });
     let retried = retry_timed_out_settings(app);
     adopted || woke || retried
 }
@@ -505,10 +513,6 @@ fn wants(app: &App, id: &str, to: Wait) -> bool {
     if id == "debug" && !super::first_screen::debug_bar_shown() {
         return false;
     }
-    // The perf plugin always starts closed on launch and wakes only when `perf.toggle` runs.
-    if id == "perf" {
-        return false;
-    }
     app.plugins.dormant.asleep.get(id).is_some_and(|a| a.wait < to)
 }
 
@@ -559,7 +563,7 @@ fn for_session(app: &App, session: &str) -> Vec<String> {
         .iter()
         .filter(|(id, a)| {
             let non_new_tab_slot = a.record.window.get("slots").is_some_and(|es| es.iter().any(|e| !is_new_tab_slot(e)));
-            let slot = non_new_tab_slot && id.as_str() != "perf" && (id.as_str() != "debug" || super::first_screen::debug_bar_shown());
+            let slot = non_new_tab_slot && (id.as_str() != "debug" || super::first_screen::debug_bar_shown());
             let launcher = on_new_tab && launcher_needs(&a.record);
             slot || has(a, "composer_pills") || with_tabs.contains(&id.as_str()) || needs_file_viewer(&a.record, &file_instances) || launcher
         })
@@ -611,19 +615,6 @@ pub fn buffer_event(app: &App, server_id: &str, ty: &str, data: &serde_json::Val
 /// Whether a dormant plugin listened for server event `ty`.
 pub fn listens(app: &App, ty: &str) -> bool {
     app.plugins.dormant.asleep.values().any(|a| a.record.events.iter().any(|p| ty.starts_with(p.as_str())))
-}
-
-/// Starts the Pi plugin a Pi bridge event of type `ty` is for. These events are the use itself,
-/// even before a window has drawn a plugin surface: waking before looking for listeners keeps the
-/// first event from being dropped or left buffered.
-pub fn wake_pi_listener(app: &mut App, ty: &str) {
-    let id = match ty {
-        "pi.session.open" => "pi-sessions",
-        "tui.toast.show" => "pi-toast",
-        "pi.widget" => "pi-widget",
-        _ => return,
-    };
-    super::boot::ensure_plugin_running(app, id);
 }
 
 pub(super) fn peek_precompiled(app: &App, id: &str, origin: &crate::plugin_host::Origin) -> Option<rune_psychoscript::Compiled> {

@@ -5,13 +5,15 @@
 #![forbid(unsafe_code)]
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use rune_psychoscript::bridge::{HostCtx, Val};
+use opencode_plugin_spec as spec;
+use rune_psychoscript::bridge::{HostCtx, Key, Val};
 use rune_psychoscript::{Data, JsError, JsFn, JsResult, JsVal};
 
 use crate::Kind;
+use crate::bindings::{Encoded, services::contracts as binding};
 use crate::js::{arg_str, arg_val, call_fn_val, method};
 
 /// Host callbacks used by [`build`] to record contract reads, bump surface epochs, trace calls,
@@ -58,6 +60,35 @@ pub fn withdraw_owner(owner: &str, kind: Kind, keep: Option<u64>) -> bool {
     })
 }
 
+/// Forgets what plugin `owner`'s `kind` half provided specifically from `vm`, leaving sibling
+/// windows' contracts untouched. Returns `true` when at least one contract was removed.
+pub fn withdraw_vm(owner: &str, kind: Kind, vm: u64) -> bool {
+    CONTRACTS.with_borrow_mut(|c| {
+        let before = c.len();
+        c.retain(|_, p| !(&*p.owner == owner && p.kind == kind && p.vm == vm));
+        before != c.len()
+    })
+}
+
+/// Whether plugin `owner`'s `kind` half currently provides any contract from `vm`.
+pub fn owns_any_from_vm(owner: &str, kind: Kind, vm: u64) -> bool {
+    CONTRACTS.with_borrow(|c| c.values().any(|p| &*p.owner == owner && p.kind == kind && p.vm == vm))
+}
+
+struct ContractsHost;
+
+impl binding::Service for ContractsHost {
+    fn summary(
+        &self,
+        _ctx: &mut HostCtx<'_>,
+    ) -> JsResult<Encoded<BTreeMap<String, spec::LiveState>>> {
+        let out: BTreeMap<String, spec::LiveState> = CONTRACTS.with_borrow(|c| {
+            c.keys().map(|id| (id.clone(), spec::LiveState::Active)).collect()
+        });
+        Ok(Encoded::Value(out))
+    }
+}
+
 /// Populates the `Contracts` service object (`Provide`, `Use`, `Summary`).
 pub fn build(
     ctx: &mut HostCtx<'_>,
@@ -68,9 +99,14 @@ pub fn build(
     make_signal: impl Fn(&mut HostCtx<'_>, &str) -> JsResult<Val> + 'static,
     hooks: Hooks,
 ) -> JsResult<()> {
+    let half = match kind {
+        Kind::Window => spec::Half::Window,
+        Kind::App => spec::Half::App,
+    };
+    binding::register(ctx, obj, half, Rc::new(ContractsHost))?;
     let provide_owner = owner;
     let provide_vm = get_vm.clone();
-    method(ctx, obj, "Provide", move |ctx, args| {
+    method(ctx, obj, binding::KEY_PROVIDE.as_str(), move |ctx, args| {
         let id = arg_str(ctx, args, 0)?;
         let value = arg_val(args, 1);
         let mut fns = Vec::new();
@@ -107,20 +143,9 @@ pub fn build(
         Ok(handle)
     });
     let use_vm = Rc::new(get_vm);
-    method(ctx, obj, "Use", move |ctx, args| {
+    method(ctx, obj, binding::KEY_USE.as_str(), move |ctx, args| {
         let id = arg_str(ctx, args, 0)?;
         live(ctx, id, use_vm.clone(), &make_signal, hooks)
-    });
-    method(ctx, obj, "Summary", |ctx, _| {
-        let out = ctx.new_object(8);
-        let active = ctx.new_str("active");
-        CONTRACTS.with_borrow(|c| {
-            for id in c.keys() {
-                let k = ctx.key(id);
-                ctx.obj_set(out, k, active);
-            }
-        });
-        Ok(out)
     });
     Ok(())
 }
@@ -256,9 +281,9 @@ fn live(
         }
         Ok(value)
     });
+    const KEY_CHANGED: Key = Key::new("Changed");
     let sig = make_signal(ctx, &format!("Contracts.{id}.Changed"))?;
-    let k_changed = ctx.key("Changed");
-    ctx.obj_set(o, k_changed, sig);
+    ctx.obj_set(o, KEY_CHANGED, sig);
     Ok(o)
 }
 

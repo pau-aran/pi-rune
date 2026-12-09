@@ -2,9 +2,11 @@
 //! moved, instructions updated, continuing after a restart), as OpenCode's message updater
 //! records them: parsed from messages and kept current by their `session.*` events.
 
+use std::sync::Arc;
+
 use serde_json::Value;
 
-use super::{Message, ModelRef, Transcript, s};
+use super::{Message, ModelRef, Transcript, intern_model, s};
 
 /// A step's structured error (`Session.StructuredError`).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -63,7 +65,7 @@ pub struct Notice {
 #[derive(Clone, Debug, PartialEq)]
 pub enum NoticeKind {
     Agent { agent: String, previous: Option<String> },
-    Model { model: ModelRef, previous: Option<ModelRef> },
+    Model { model: Arc<ModelRef>, previous: Option<Arc<ModelRef>> },
     /// The session's working directory changed.
     Moved { directory: String, previous: Option<String> },
     /// Instruction files changed, by their sources.
@@ -159,8 +161,8 @@ pub fn parse_inbox_notice(v: &Value) -> Option<Notice> {
     Some(Notice { id: s(id), kind })
 }
 
-fn model_ref(v: &Value) -> Option<ModelRef> {
-    v.is_object().then(|| ModelRef::parse(v))
+fn model_ref(v: &Value) -> Option<Arc<ModelRef>> {
+    v.is_object().then(|| intern_model(ModelRef::parse(v)))
 }
 
 fn instructions(sources: Vec<String>) -> NoticeKind {
@@ -179,7 +181,7 @@ fn kind(ty: &str, m: &Value) -> Option<NoticeKind> {
     Some(match ty {
         "idle" => NoticeKind::Idle,
         "agent-switched" => NoticeKind::Agent { agent: s(&m["agent"]), previous: m["previous"].as_str().map(str::to_owned) },
-        "model-switched" => NoticeKind::Model { model: ModelRef::parse(&m["model"]), previous: model_ref(&m["previous"]) },
+        "model-switched" => NoticeKind::Model { model: intern_model(ModelRef::parse(&m["model"])), previous: model_ref(&m["previous"]) },
         "location-switched" => NoticeKind::Moved {
             directory: s(&m["location"]["directory"]),
             previous: m["previous"]["location"]["directory"].as_str().map(str::to_owned),
@@ -275,7 +277,7 @@ impl Transcript {
     /// Applies a notice event; returns whether it added one.
     pub(super) fn apply_notice(&mut self, ty: &str, d: &Value) -> bool {
         let Some(n) = from_event(ty, d) else { return false };
-        if self.messages.iter().any(|m| m.id() == n.id) {
+        if self.contains_id(&n.id) {
             return false;
         }
         self.messages.push(Message::Notice(n));
@@ -284,8 +286,15 @@ impl Transcript {
 
     /// The run ended (`session.execution.*`): its idle marker, under the id its message takes.
     pub(super) fn apply_idle(&mut self, d: &Value) -> bool {
-        let Some(id) = d["eventID"].as_str().map(|e| e.replacen("evt_", "msg_", 1)) else { return false };
-        if self.messages.iter().any(|m| m.id() == id) {
+        let Some(id) = d["executionEventID"]
+            .as_str()
+            .filter(|e| !e.is_empty())
+            .or_else(|| d["eventID"].as_str().filter(|e| !e.is_empty()))
+            .map(|e| e.replacen("evt_", "msg_", 1))
+        else {
+            return false;
+        };
+        if self.contains_id(&id) {
             return false;
         }
         self.messages.push(Message::Notice(Notice { id, kind: NoticeKind::Idle }));
@@ -297,6 +306,6 @@ impl Transcript {
         self.messages.iter().rev().find_map(|m| match m {
             Message::Assistant(a) => Some(a),
             _ => None,
-        })?.retry.as_ref()
+        })?.retry()
     }
 }

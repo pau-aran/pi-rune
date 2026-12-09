@@ -29,7 +29,7 @@ fn open_key(id: &str, i: usize) -> String {
 }
 
 const QUOTE_BRACKET_KEPT: usize = 256;
-type QuoteBracketKey = (u64, usize, bool, [u32; 3], u8, u64);
+type QuoteBracketKey = (u64, usize, bool, [u32; 3], u16, u64);
 type QuoteBracket = (u8, Option<f32>, Option<f32>);
 type QuoteBracketCache = crate::timeline::lru::SessionLru<QuoteBracketKey, QuoteBracket, QUOTE_BRACKET_KEPT>;
 
@@ -217,7 +217,7 @@ fn quote<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, i: usize, q: 
         .hover_group_focus()
         .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
         .instant_changes()
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        .on_press(move |s: &mut S, tx: &mut Tx| {
             if crate::disclosure::press_fold(s, tx, &key, &row_key, &row_key, 0.0) {
                 // Opening at the timeline's end holds the prompt's top, so the quote grows
                 // below the line the reader pressed.

@@ -18,8 +18,9 @@ use super::lru::SessionLru;
 use crate::TimelineHost;
 use crate::turns::{self, Step};
 
-/// Sessions kept in the thread-local cache (matches `projection::KEPT`).
+/// Sessions kept hot in the thread-local cache (matches `projection::KEPT`) and kept across rest.
 const KEPT: usize = 12;
+const REST_KEPT: usize = 4;
 /// Settled tool-part detail hashes kept per session, keyed by authoritative `Assistant::part_gen`.
 const PART_KEPT: usize = 256;
 
@@ -207,11 +208,22 @@ fn with_entry<S: TimelineHost, R>(
         }
         return f(entry);
     }
+    super::lru::ensure_rest_hook();
     let entry = cache.insert_or_evict(
         OwnedSessionKey(source_id, t.session.clone()),
         SessionCache::new(version, edits, script_diffs, flatten_cm, t),
     );
     f(entry)
+}
+
+pub(super) fn rest_trim(kept: &[(u64, String)]) {
+    CACHE.with(|cell| {
+        let Ok(mut m) = cell.try_borrow_mut() else { return };
+        if !kept.is_empty() {
+            m.retain(|k, _| kept.iter().any(|(src, id)| *src == k.0 && id == &k.1));
+        }
+        m.trim_to(REST_KEPT);
+    });
 }
 
 /// Summary hash of the turn slice `range` of `t` for collapsed `c-*` groups, `Events`, and closed
@@ -364,8 +376,8 @@ fn detail_assistant_hash(
     mut part_detail: Option<&mut SessionLru<NonZeroU64, u64, PART_KEPT>>,
     h: &mut impl Hasher,
 ) {
-    (&a.id, a.completed, &a.error, &a.text_phases, a.parts.len()).hash(h);
-    if let Some(f) = &a.failure {
+    (&a.id, a.completed, a.error(), a.text_phases(), a.parts.len()).hash(h);
+    if let Some(f) = a.failure() {
         (true, &f.kind, &f.message, f.retry_after_ms, &f.body).hash(h);
     } else {
         false.hash(h);
@@ -441,7 +453,7 @@ fn message_hash(m: &Message, trailing_from: Option<usize>) -> u64 {
         _ => None,
     };
     if let Some(a) = step {
-        (&a.id, a.completed, a.parts.len(), &a.text_phases).hash(&mut h);
+        (&a.id, a.completed, a.parts.len(), a.text_phases()).hash(&mut h);
         for (pi, p) in a.parts.iter().enumerate() {
             match p {
                 Part::Tool { id, name, title, status, files, payload } => {
@@ -624,9 +636,10 @@ pub(super) fn calls_aux_stamp<S: TimelineHost>(s: &S, steps: &[Step<'_>]) -> u64
     h.finish()
 }
 
-pub(super) type LookStamp = (usize, u64, bool, bool, bool, u8, bool, &'static str, bool, u64);
+pub(super) type LookStamp = (usize, u64, bool, bool, bool, u16, bool, &'static str, bool, u64);
 pub(super) type BaseStamp<'a> = (&'a str, LookStamp, u64, [u32; 3], bool);
-pub(super) type TurnStamp<'a> = (BaseStamp<'a>, [u32; 3], crate::detail::Detail, [bool; 5]);
+pub(super) type TurnStamp<'a> = (BaseStamp<'a>, [u32; 3], crate::detail::Detail, [bool; 6], u16);
+pub(super) type SubagentRowStamp = (Option<String>, bool, Option<(u8, Option<i64>, bool)>);
 pub(super) type GroupInnerStamp = (u64, u64, u64);
 pub(super) type ToolsAuxStamp<'a> = (Option<&'a str>, u64, u64, Option<GroupInnerStamp>, u64, u64);
 
@@ -679,8 +692,10 @@ impl<'a> RowMemoContext<'a> {
             crate::disclosure::fold(k).duration.to_bits(),
             k.get(&crate::disclosure::FOLD_FEATHER).to_bits(),
         ];
-        let flags = [script_diffs, flatten_cm, s.wrap_code_blocks(), s.reduced_motion(), s.smooth_timeline()];
-        (self.base, fold, detail, flags)
+        let tiles = s.timeline_tiles();
+        let tile_knobs = if tiles { crate::activity::tiles::knobs_stamp(k) } else { 0 };
+        let flags = [script_diffs, flatten_cm, s.wrap_code_blocks(), s.reduced_motion(), s.smooth_timeline(), tiles];
+        (self.base, fold, detail, flags, tile_knobs)
     }
 
     pub(super) fn tools_aux<'s, S: TimelineHost>(
@@ -705,6 +720,66 @@ impl<'a> RowMemoContext<'a> {
             crate::copied::stamp(s),
             calls_aux_stamp(s, steps),
         )
+    }
+}
+
+pub(super) fn events_tile_stamp<S: TimelineHost>(
+    s: &S,
+    locs: &[turns::Loc],
+    messages: &[Message],
+    script_diffs: bool,
+) -> Option<u64> {
+    if !s.timeline_tiles() {
+        return None;
+    }
+    let mut h = DefaultHasher::new();
+    if let Some(steps) = steps_from_locs(locs, messages, script_diffs) {
+        for st in &steps {
+            if let Some(e) = crate::activity::label::step_event(st)
+                && e.verb == crate::activity::events::Verb::Started
+                && let Some(sh) = e.shell.as_deref()
+            {
+                s.shell_running(sh).hash(&mut h);
+            }
+        }
+    }
+    Some(h.finish())
+}
+
+pub(super) fn subagent_row_stamp<S: TimelineHost>(s: &S, session: &str, step: &Step<'_>) -> SubagentRowStamp {
+    let can_open = s.can_open_subagent();
+    if !s.timeline_tiles() {
+        let resolved = can_open
+            .then(|| crate::activity::label::step_event(step))
+            .flatten()
+            .and_then(|e| s.resolve_subagent(session, e.session.as_deref(), e.title.as_deref().unwrap_or("")).map(str::to_owned));
+        return (resolved, can_open, None);
+    }
+    let event = crate::activity::label::step_event(step);
+    let resolved = event
+        .as_ref()
+        .and_then(|e| s.resolve_subagent(session, e.session.as_deref(), e.title.as_deref().unwrap_or("")).map(str::to_owned));
+    if let Some(t) = step.tool_ref() {
+        let run = s.subagent_run(session, t.id, resolved.as_deref(), t.status);
+        let waiting = resolved.as_deref().is_some_and(|c| s.subagent_waiting(c));
+        let tag = match run.state {
+            crate::subagent_card::State::Running => 1,
+            crate::subagent_card::State::Done => 2,
+            crate::subagent_card::State::Failed => 3,
+            crate::subagent_card::State::Steered => 4,
+        } | (u8::from(run.result.is_some() || !run.steps.is_empty()) << 4);
+        let live = event
+            .as_ref()
+            .is_some_and(|e| crate::activity::event_row::subagent_timer_live(e, run.state, waiting));
+        let ms = crate::activity::tiles::stamp_ms(s.knobs(), run.ms, live);
+        (resolved, can_open, Some((tag, ms, waiting)))
+    } else {
+        let ms = resolved
+            .as_deref()
+            .map(|c| s.subagent_run(session, "", Some(c), &ToolStatus::Completed))
+            .filter(|run| run.state != crate::subagent_card::State::Running)
+            .and_then(|run| run.ms);
+        (resolved, can_open, Some((0, ms, false)))
     }
 }
 

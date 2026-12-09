@@ -337,7 +337,7 @@ fn worktree_row<H: SettingsHost + 'static>(s: &H, p: &Pal, w: &Worktree, active:
     let delete = if busy {
         delete.disabled(true).opacity(0.5).hit().cursor(rune::Cursor::NotAllowed)
     } else {
-        delete.hover(p.hover).press(p.pressed).on_press_tx(move |s: &mut H, tx: &mut Tx| open_delete_one(s, active_dir.clone(), target.clone(), tx))
+        delete.hover(p.hover).press(p.pressed).on_press(move |s: &mut H, tx: &mut Tx| open_delete_one(s, active_dir.clone(), target.clone(), tx))
     };
     let meta = if filtered {
         row().child(text(opencode_i18n::plural!("settings.workspaces.sessions.filtered", linked.len())).font(BODY).color(p.faint))
@@ -412,7 +412,7 @@ fn sessions(now_ms: i64, p: &Pal, linked: &[&SessionInfo]) -> El {
     let n = linked.len();
     let rows = linked.iter().enumerate().map(|(i, x)| {
         let time = (n > 1 && x.updated > 0).then(|| text(relative_time(now_ms, x.updated)).font(BODY).color(p.faint));
-        let title = if x.title.is_empty() { t!("rune.session.untitled").to_owned() } else { x.title.clone() };
+        let title = if x.title.is_empty() { t!("rune.session.untitled").to_owned() } else { x.title.to_string() };
         row()
             .key(format!("settings-worktree-session-{}", x.id))
             .w_full()

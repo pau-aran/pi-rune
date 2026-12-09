@@ -139,7 +139,7 @@ impl session_view::dock::DockHost for App {
         self.pending_for(id).into_iter().cloned().collect()
     }
     fn dock_parent(&self, id: &str) -> Option<String> {
-        self.session(id).and_then(|i| i.parent.clone())
+        self.session(id).and_then(|i| i.parent.as_deref().map(str::to_owned))
     }
     fn dock_session_label(&self, id: &str) -> Option<String> {
         let info = self.session(id)?;
@@ -483,9 +483,10 @@ impl ComposerHost for App {
             || self.suggest_key(ev, tx)
             || self.add_key(ev, tx)
             || self.draft_location_key(ev, tx)
+            || crate::knobs::escape(self, ev, tx)
+            || crate::subagents::reply::esc(self, ev, tx)
             || self.queue_edit_key(ev, tx)
             || crate::stop::key(self, ev, tx)
-            || crate::subagents::reply::esc(self, ev, tx)
         {
             return true;
         }
@@ -553,14 +554,12 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     } else {
         model::effort_label(&model.variant)
     };
-    let agent = (s.settings.show_agent || s.subagent_page().is_some()).then(|| model::capitalize(&selected.agent));
+    let agent = s.picker_show_agent().then(|| model::capitalize(&selected.agent));
     let model_name = s.composer_ext.pickers.model_name(&model);
     let provider = s.composer_ext.pickers.provider_label(&model);
-    // What the model's button measures to: the provider, its slash's 6 pt either side, the name.
-    let model_label = match &provider {
-        Some(provider) => (format!("{provider} / {model_name}"), true),
-        None => (model_name.clone(), false),
-    };
+    // What the model's button measures to: the provider, its slash's 6 pt either side, the name,
+    // or the glyph and path ⌘⇧K › Composer chrome picks.
+    let model_w = session_view::pickers::view::model_label_w(&s.diag.knobs, &model, provider.as_deref(), &model_name, |w| narrow::text_w(w, UI));
     let mic = crate::dictation::toolbar(s, p);
     let dictating = crate::dictation::is_active(s);
     // Desktop's `Default` shows only under the pointer and otherwise keeps its room past the
@@ -569,7 +568,7 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     let default_effort = model.variant.is_empty() || model.variant == "default";
     let badge = session_view::pickers::view::model_trigger_badge(s, &model.key());
     let badge_text = badge.as_ref().map(|(l, _)| l.as_str());
-    let fold_with = |effort: Option<&str>| folds(s, scope, agent.as_deref(), (&model_label.0, model_label.1), badge_text, effort, mic.is_some(), dictating);
+    let fold_with = |effort: Option<&str>| folds(s, scope, agent.as_deref(), model_w, badge_text, effort, mic.is_some(), dictating);
     let fold = fold_with(s.has_effort().then_some(effort.as_str()).filter(|_| !default_effort));
     let effort_shows = s.has_effort() && fold.effort && (!default_effort || fold_with(Some(effort.as_str())) == fold);
     let agent = agent.and_then(|name| match fold.agent {
@@ -580,7 +579,7 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     let hidden = |el: El| crate::add_menu::shell_hidden(s, el);
     let mut out = vec![crate::add_menu::trigger(s, p)];
     out.extend(agent.map(hidden));
-    out.push(hidden(session_view::pickers::view::model_trigger(s, p, provider.as_deref(), &model_name, badge.as_ref().map(|(l, d)| (l.as_str(), *d)), fold.chevrons).shrink().min_w(0.0)));
+    out.push(hidden(session_view::pickers::view::model_trigger(s, p, &model, provider.as_deref(), &model_name, badge.as_ref().map(|(l, d)| (l.as_str(), *d)), fold.chevrons).shrink().min_w(0.0)));
     if effort_shows {
         out.push(hidden(session_view::pickers::view::effort_trigger(s, p, &model.variant, fold.chevrons)));
     }
@@ -612,8 +611,8 @@ fn folds(
     s: &App,
     scope: &str,
     agent: Option<&str>,
-    // The model's label and whether a provider and its slash lead it.
-    model: (&str, bool),
+    // The model's label's `[no_chevron, chevron]` widths (`model_label_w`).
+    model_w: [f32; 2],
     badge: Option<&str>,
     effort: Option<&str>,
     mic: bool,
@@ -626,14 +625,15 @@ fn folds(
         narrow::text_w(t!("ui.promptInput.exitShell"), UI_MED) + keys + 12.0 + 10.0
     });
     let agent_w = agent.map(|name| narrow::text_w(name, UI));
-    // The slash takes its 6 pt either side, a little more than the spaces measured.
     let badge_w = badge.map_or(0.0, |b| 4.0 + 8.0 + narrow::text_w(b, session_view::pickers::view::TRIGGER_BADGE));
-    let model_w = narrow::text_w(model.0, UI) + if model.1 { 4.0 } else { 0.0 } + badge_w;
+    let model_w = model_w.map(|w| w + badge_w);
     let effort_w = effort.map(|e| narrow::text_w(e, UI));
+    let picker_chevrons = session_view::pickers::view::caret_for(&s.diag.knobs, Kind::Model, true).takes_room();
     // A ghost button: 11 in, then the chevron 4 after the label and 7 from the end, or 11.
     let chip = |text_w: f32, chevron: bool| 11.0 + text_w + if chevron { 27.0 } else { 11.0 };
     let need = |k: usize| {
         let t = narrow::Toolbar::after(k);
+        let picker_chev = t.chevrons && picker_chevrons;
         // The add button and its 2 pt margin, the room, and Send.
         let (mut sum, mut count) = (30.0 + 0.0 + 28.0_f32, 3usize);
         let mut push = |w: f32| {
@@ -647,14 +647,14 @@ fn folds(
             push(28.0);
         }
         match (agent_w, t.agent) {
-            (Some(w), Agent::Name) => push(chip(w, t.chevrons)),
+            (Some(w), Agent::Name) => push(chip(w, picker_chev)),
             (Some(_), Agent::Icon) => push(28.0),
             _ => {}
         }
-        let whole = chip(model_w, t.chevrons);
+        let whole = chip(model_w[usize::from(picker_chev)], picker_chev);
         push(if t.model_whole { whole } else { whole.min(narrow::MODEL_FLOOR) });
         if let Some(w) = effort_w.filter(|_| t.effort) {
-            push(chip(w, t.chevrons));
+            push(chip(w, picker_chev));
         }
         sum + 2.0 * (count - 1) as f32
     };

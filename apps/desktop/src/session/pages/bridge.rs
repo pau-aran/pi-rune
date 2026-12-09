@@ -67,14 +67,37 @@ impl super::State {
         if removed.is_some() && let Some(pool) = &self.pool { pool.remove_bridge_users(id); }
         removed
     }
+
+    /// Disjoint container/metadata heap bytes of held reconnect bridges (excluding message bodies).
+    pub(crate) fn bridge_overhead_bytes(&self) -> usize {
+        let bucket = size_of::<String>() + size_of::<Held>() + 1;
+        let mut total = self.bridges.capacity().saturating_mul(bucket);
+        for (k, h) in &self.bridges {
+            total = total
+                .saturating_add(k.capacity())
+                .saturating_add(h.newest.key.id.capacity())
+                .saturating_add(h.newest.cursor.as_ref().map_or(0, String::capacity))
+                .saturating_add(h.newest.stubs.capacity().saturating_mul(size_of::<crate::context_window::Stub>()))
+                .saturating_add(h.newest.images.capacity().saturating_mul(size_of::<crate::attachments::PreparedImage>()))
+                .saturating_add(h.messages.capacity().saturating_mul(size_of::<Message>()));
+        }
+        total
+    }
+
+    /// Iterates every message currently held back inside active reconnect bridges.
+    pub(crate) fn bridge_messages(&self) -> impl Iterator<Item = &Message> {
+        self.bridges.values().flat_map(|h| h.messages.iter())
+    }
 }
 
 /// How many loaded messages that were still running are read again after one read.
 const REFRESH: usize = 16;
 
 impl App {
-    /// Shows an owned `Arc<Page>`, moving `page.messages` without cloning when uniquely held
-    /// (all history/single-message reads and any evicted/superseded newest page).
+    /// Shows an owned `Arc<Page>`, first demoting any matching `Pages::ready` `Loaded` slot to a
+    /// metadata stub via `pool.adopt` so `Arc::try_unwrap` moves `page.messages` with zero clone
+    /// unless an external reference remains (such as `open_page` racing an undrained `pool.results`
+    /// entry or a story fixture holding `Arc<Page>`).
     pub(super) fn show_page_arc(&mut self, page: std::sync::Arc<Page>, tx: &mut rune::Tx) {
         if let Some(pool) = &self.pages.pool {
             pool.adopt(&page);
@@ -112,12 +135,13 @@ impl App {
             ReadOf::Newest => {
                 // A newer read takes the place of one still on its way to the loaded messages.
                 self.pages.remove_bridge(&id);
-                let cold = self.launch.cold_transcript.as_ref().is_some_and(|c| c.id == id);
+                let cold = self.launch.cold_transcripts.contains_key(&id);
                 let stale = self.page_key(&id).updated > page.key.updated;
                 let slice = owned.as_deref().unwrap_or(&page.messages);
                 if !cold && !stale && self.transcripts.get(&id).is_some_and(|t| apart(t, slice)) {
                     let messages = owned.unwrap_or_else(|| page.messages.clone());
                     let meta = Page {
+                        epoch: page.epoch,
                         explicit_open: page.explicit_open,
                         key: page.key.clone(),
                         messages: Vec::new(),
@@ -165,6 +189,11 @@ impl App {
                 // What is newer than everything read stays (a live delta, a prompt just sent); the
                 // loaded messages before the pages go when the pages do not reach them.
                 if replace && let (Some(t), Some(last)) = (self.transcripts.get_mut(&id), messages.last()) {
+                    if t.cold_chunks().iter().any(|c| c.max_id() > last.id()) {
+                        t.unpack_all();
+                    } else {
+                        t.clear_cold();
+                    }
                     t.messages.retain(|m| m.id() > last.id());
                 }
                 let first_id = messages.first().map(|m| m.id().to_owned());
@@ -185,7 +214,7 @@ impl App {
     fn read_unsettled(&self, key: &super::Key, first_id: Option<&str>) {
         let (Some(pool), Some(t), Some(first)) = (&self.pages.pool, self.transcripts.get(&key.id), first_id) else { return };
         for m in t.messages.iter().filter(|m| m.id() < first && unsettled(m)).take(REFRESH) {
-            pool.enqueue(Job { epoch: 0, key: key.clone(), cursor: Some(m.id().to_owned()), limit: 1, foreground: false, one: true });
+            pool.enqueue(Job { epoch: 0, key: key.clone(), cursor: Some(m.id().to_owned()), limit: 1, lane: super::Lane::Speculative, one: true, retry: super::worker::RetryState::Ready, preloaded: None });
         }
     }
 }
@@ -193,15 +222,15 @@ impl App {
 /// first: neither starts inside the other (`data.ts` `apart`). A transcript with nothing older
 /// than the read has nothing to be apart from.
 fn apart(loaded: &Transcript, fetched: &[Message]) -> bool {
-    let (Some(oldest), Some(first)) = (loaded.messages.first(), fetched.first()) else { return false };
-    oldest.id() < first.id() && !loaded.messages.iter().any(|m| m.id() == first.id()) && !fetched.iter().any(|m| m.id() == oldest.id())
+    let (Some(oldest), Some(first)) = (loaded.oldest_id(), fetched.first()) else { return false };
+    oldest < first.id() && !loaded.contains_id(first.id()) && !fetched.iter().any(|m| m.id() == oldest)
 }
 
 /// A message that later events still change (`data.ts` `unsettled`).
 fn unsettled(message: &Message) -> bool {
     match message {
         Message::Assistant(a) => {
-            (a.completed.is_none() && a.error.is_none()) || a.parts.iter().any(|p| matches!(p, Part::Tool { status: ToolStatus::Pending | ToolStatus::Running, .. }))
+            (a.completed.is_none() && !a.has_error()) || a.parts.iter().any(|p| matches!(p, Part::Tool { status: ToolStatus::Pending | ToolStatus::Running, .. }))
         }
         Message::Note { step, .. } => step.parts.iter().any(|p| matches!(p, Part::Tool { status: ToolStatus::Running, .. })),
         Message::Compaction(c) => c.status == CompactionStatus::Running,

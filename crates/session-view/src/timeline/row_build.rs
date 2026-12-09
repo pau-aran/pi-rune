@@ -5,6 +5,8 @@
 //! span, eliminating whole-turn `turns::fold_with_flags` on row build, and keys its `rune::memo` on
 //! its own slice rather than the growing turn's `*end`.
 
+mod pending;
+
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
@@ -20,12 +22,10 @@ use super::row_height::{
     FLAG_VIDEO, text_scan,
 };
 use super::{
-    EAGER_ROWS, Place, Projection, ROW_BUILDS, RowContent, RowSpec, TurnRowKind, attachments,
-    entries, footer_text, parts, prompt_dir, reply_hover, rhythm, settled_tail,
-    turn_of, turn_tail, user_bubble,
+    EAGER_ROWS, Projection, ROW_BUILDS, RowContent, RowSpec, TurnRowKind, attachments,
+    entries, footer_text, parts, prompt_dir, reply_hover, rhythm, settled_tail, turn_tail,
 };
 use crate::TimelineHost;
-use crate::activity::label::step_event;
 use crate::detail::Category;
 use crate::palette::Pal;
 use crate::run_state::{LiveActivity, TurnTailState};
@@ -74,11 +74,12 @@ impl RowSpec {
         let prompt = prompt_dir(t, mi);
         let paced = s.line_hold().paced(&t.session, message, part);
         let body = paced.filter(|&n| body.is_char_boundary(n)).map_or(body, |n| &body[..n]);
-        let reveal = if live || paced.is_some() { fade } else { 0.0 };
+        let streaming = live || paced.is_some();
+        let reveal = if streaming { fade } else { 0.0 };
         let trim_bottom = rhythm::prose_bottom_trim(body);
-        let md_el = super::markdown_view_find(s, p, &self.key, body, reveal, live, Some(message), prompt);
+        let (md_el, max_w, pl) = super::markdown_view_top(s, p, &self.key, body, reveal, streaming, Some(message), prompt);
         let md_el = if trim_bottom > 0.0 { md_el.mb(-trim_bottom) } else { md_el };
-        let row = self.wrap(s, col().w_full().pt(pt).children(parts::worked_line(p, t, mi, part, live, footer)).child(md_el));
+        let row = self.wrap_at(s, max_w, pl, col().w_full().pt(pt).children(parts::worked_line(p, t, mi, part, live, footer)).child(md_el));
         match reply_hover(t, mi, part, live, footer) {
             Some(group) => row.hover_group_shared(group).hover_motion(crate::style::INSTANT, crate::style::INSTANT),
             None => row,
@@ -121,13 +122,10 @@ impl RowSpec {
                         }
                         let math_gen = has_math.then(|| rune_kit::math::version(&self.key));
                         let footer = footer_text(t, *message, *part);
-                        let favicons = footer
-                            && k.get(&crate::knobs::SOURCES_ENABLED) > 0.5
-                            && k.get(&crate::knobs::SOURCES_ICONS) > 0.5;
-                        let pictures = (scan.has(FLAG_IMG) || scan.has(FLAG_LINK) || favicons).then(|| {
+                        let pictures = (scan.has(FLAG_IMG) || scan.has(FLAG_LINK)).then(|| {
                             let m = s.media_store();
                             let directory = s.active_session_id().and_then(|id| s.session_directory(id));
-                            (m.markdown.version(), m.viewing.as_ref().map(|v| v.id.as_str()), directory, favicons)
+                            (m.markdown.version(), m.viewing.as_ref().map(|v| v.id.as_str()), directory)
                         });
                         let own = parts::has_reply_hover(t, *message, *part, *live, footer).then(|| t.messages[*message].id());
                         let chips = scan.has(FLAG_SES).then(|| crate::session_chips::version(s, body));
@@ -147,7 +145,7 @@ impl RowSpec {
                             dw,
                             s.diagrams().hidden_in(body),
                             line,
-                            (copied, wrap, math_gen, pictures, footer, chips, own, (code, videos)),
+                            (copied, wrap, math_gen, pictures, chips, own, (code, videos)),
                         );
                         return self.memo_row(p, shell, ver, || {
                             if has_math {
@@ -158,30 +156,31 @@ impl RowSpec {
                         });
                     }
                 }
-                RowContent::Turn { start, end, block, kind, live, shimmers, pt, loc, group, .. } => {
-                    let (end, live) = proj.turn_bounds(*start, *end, *live);
-                    let shimmers = *shimmers && live;
+                RowContent::Turn { start, end, pt, detail: row } => {
+                    let block = row.block as usize;
+                    let (end, live) = proj.turn_bounds(*start, *end, row.live);
+                    let shimmers = row.shimmers && live;
                     let detail = s.timeline_detail();
                     let script_diffs = s.full_codemode(&t.session);
                     let flatten_cm = s.flatten_code_mode();
                     let flat_exec = script_diffs && !flatten_cm;
                     let turn_cx = cx.turn(s, detail, script_diffs, flatten_cm);
-                    match kind {
-                        TurnRowKind::Group { after_changes } if !shimmers => {
+                    match &row.kind {
+                        TurnRowKind::Group { after_changes, group, .. } if !shimmers => {
                             let disclosure = self.disclosure();
                             let open = crate::disclosure::is_open(s, &disclosure, disclosure.starts_with("r-") && detail.expanded(Category::Thinking));
                             let shutting = !open && crate::disclosure::is_shutting(s, &disclosure);
                             let after = flat_exec && *after_changes;
                             let range = group
-                                .as_ref()
-                                .and_then(|at| at.first().zip(at.last()))
+                                .first()
+                                .zip(group.last())
                                 .map_or(*start..end, |(first, last)| {
                                     *start + first.entry as usize..*start + last.entry as usize + 1
                                 });
                             let mut can_memo = true;
                             let mut cached_steps = None;
                             let open_aux = if open || shutting {
-                                match group.as_ref().and_then(|at| steps_from_locs(at, &t.messages[*start..range.end], script_diffs)) {
+                                match (!group.is_empty()).then(|| steps_from_locs(group, &t.messages[*start..range.end], script_diffs)).flatten() {
                                     Some(steps) => {
                                         let has_math = steps_may_have_math(&steps);
                                         if has_math && let Some(m) = s.math_client() {
@@ -212,99 +211,90 @@ impl RowSpec {
                                 let slice_hash = if open || shutting {
                                     group_hash::detail_of(s, t, range.clone(), &detail, script_diffs, flatten_cm)
                                 } else {
-                                    group_hash::of(s, t, range.clone(), group.is_some(), &detail, script_diffs, flatten_cm)
+                                    group_hash::of(s, t, range.clone(), !group.is_empty(), &detail, script_diffs, flatten_cm)
                                 };
+                                let tile_ver = (!group.is_empty() && disclosure.contains(":events:"))
+                                    .then(|| group_hash::events_tile_stamp(s, group, &t.messages[*start..range.end], script_diffs))
+                                    .flatten();
                                 let ver = (
                                     turn_cx,
                                     slice_hash,
                                     (open || shutting).then_some((*start, range.end)),
-                                    (group.is_none().then_some(*block), group),
+                                    (group.is_empty().then_some(block), group.as_ref()),
                                     ([live, open, shutting, after], s.expanded().opening_tail_skip(&disclosure)),
                                     [pt.to_bits(), fade.to_bits()],
-                                    open_aux,
+                                    (open_aux, tile_ver),
                                 );
                                 return self.memo_row(p, shell, ver, || {
-                                    if let Some(at) = group
-                                        && let Some(steps) = cached_steps.or_else(|| steps_from_locs(at, &t.messages[*start..range.end], script_diffs))
+                                    if !group.is_empty()
+                                        && let Some(steps) = cached_steps.or_else(|| steps_from_locs(group, &t.messages[*start..range.end], script_diffs))
                                     {
                                         let extra_after = extra_after_for(&steps, after);
-                                        return self.wrap(s, turns::group(s, p, &t.session, &self.key, &steps, at, *start..range.end, live, fade, &extra_after).pt(*pt));
+                                        return self.wrap(s, turns::group(s, p, &t.session, &self.key, &steps, group, *start..range.end, live, fade, &extra_after).pt(*pt));
                                     }
-                                    let blocks = turns::fold_with_flags(&entries(&t.messages[*start..end], &detail), live, &detail, script_diffs, flatten_cm);
-                                    self.wrap(s, turns::block_row(s, p, &t.session, &blocks, *block, *start..end, live, fade, *pt, flat_exec))
+                                    let blocks = turns::fold_with_flags((&t.session, *start), &entries(&t.messages[*start..end], &detail), live, &detail, script_diffs, flatten_cm);
+                                    self.wrap_block(s, &t.session, &blocks, block, live, flat_exec, turns::block_row(s, p, &t.session, &blocks, block, *start..end, live, fade, *pt, flat_exec))
                                 });
                             }
                         }
-                        TurnRowKind::Events => {
-                            if let Some(at) = group
-                                && let Some((first, last)) = at.first().zip(at.last())
-                            {
+                        TurnRowKind::Events { group } => {
+                            if let Some((first, last)) = group.first().zip(group.last()) {
                                 let range = *start + first.entry as usize..*start + last.entry as usize + 1;
                                 let open = s.expanded().contains(&self.key);
                                 let shutting = !open && crate::disclosure::is_shutting(s, &self.key);
+                                let tile_ver = group_hash::events_tile_stamp(s, group, &t.messages[*start..range.end], script_diffs);
                                 let ver = (
                                     turn_cx,
                                     group_hash::of(s, t, range.clone(), true, &detail, script_diffs, flatten_cm),
-                                    group,
+                                    group.as_ref(),
                                     pt.to_bits(),
-                                    [open, shutting],
+                                    ([open, shutting], tile_ver),
                                 );
                                 return self.memo_row(p, shell, ver, || {
-                                    let Some(steps) = steps_from_locs(at, &t.messages[*start..range.end], script_diffs) else { return self.wrap(s, col()) };
+                                    let Some(steps) = steps_from_locs(group, &t.messages[*start..range.end], script_diffs) else { return self.wrap(s, col()) };
                                     self.wrap(s, turns::events_row(s, p, &t.session, &self.key, &steps).pt(*pt))
                                 });
                             }
                         }
-                        TurnRowKind::Subagent => {
-                            if let Some(at) = loc {
-                                let mi = *start + at.entry as usize;
-                                if let Some(step) = at.step(&t.messages[*start..(mi + 1).min(t.messages.len())], script_diffs) {
-                                    let can_open = s.can_open_subagent();
-                                    let resolved = can_open
-                                        .then(|| step_event(&step))
-                                        .flatten()
-                                        .and_then(|e| s.resolve_subagent(&t.session, e.session.as_deref(), e.title.as_deref().unwrap_or("")).map(str::to_owned));
-                                    let ver = (
-                                        turn_cx,
-                                        group_hash::detail_of(s, t, mi..mi + 1, &detail, script_diffs, flatten_cm),
-                                        *at,
-                                        resolved.as_deref(),
-                                        can_open,
-                                        pt.to_bits(),
-                                    );
-                                    return self.memo_row(p, shell, ver, || {
-                                        self.wrap(s, turns::subagent_row(s, p, &t.session, &step).pt(*pt))
-                                    });
-                                }
+                        TurnRowKind::Subagent { loc: at } => {
+                            let mi = *start + at.entry as usize;
+                            if let Some(step) = at.step(&t.messages[*start..(mi + 1).min(t.messages.len())], script_diffs) {
+                                let sub_ver = group_hash::subagent_row_stamp(s, &t.session, &step);
+                                let ver = (
+                                    turn_cx,
+                                    group_hash::detail_of(s, t, mi..mi + 1, &detail, script_diffs, flatten_cm),
+                                    *at,
+                                    sub_ver,
+                                    pt.to_bits(),
+                                );
+                                return self.memo_row(p, shell, ver, || {
+                                    self.wrap(s, turns::subagent_row(s, p, &t.session, &step, block).pt(*pt))
+                                });
                             }
                         }
-                        TurnRowKind::Question => {
-                            if let Some(at) = loc {
-                                let mi = *start + at.entry as usize;
-                                if let Some(Step::Tool { id, status, payload, .. }) = at.step(&t.messages[*start..(mi + 1).min(t.messages.len())], script_diffs) {
-                                    let expanded = s.expanded();
-                                    let qstate = expanded.get_prefixed("question-", id);
-                                    let open = qstate.is_none_or(|d| d == crate::disclosure::Disclosure::Open);
-                                    let shutting = matches!(qstate, Some(crate::disclosure::Disclosure::Shutting { .. }));
-                                    let err_stamp = expanded.stamp_parts("tool:", id, "");
-                                    let ver = (
-                                        turn_cx,
-                                        group_hash::detail_of(s, t, mi..mi + 1, &detail, script_diffs, flatten_cm),
-                                        *at,
-                                        ([open, shutting], err_stamp),
-                                        pt.to_bits(),
-                                        (s.tool_row_action_version(id), s.session_directory(&t.session), crate::copied::stamp(s)),
-                                    );
-                                    return self.memo_row(p, shell, ver, || {
-                                        self.wrap(s, crate::question_row::view(s, p, &t.session, id, status, payload).pt(*pt))
-                                    });
-                                }
+                        TurnRowKind::Question { loc: at } => {
+                            let mi = *start + at.entry as usize;
+                            if let Some(Step::Tool { id, status, payload, .. }) = at.step(&t.messages[*start..(mi + 1).min(t.messages.len())], script_diffs) {
+                                let expanded = s.expanded();
+                                let qstate = expanded.get_prefixed("question-", id);
+                                let open = qstate.is_none_or(|d| d == crate::disclosure::Disclosure::Open);
+                                let shutting = matches!(qstate, Some(crate::disclosure::Disclosure::Shutting { .. }));
+                                let err_stamp = expanded.stamp_parts("tool:", id, "");
+                                let ver = (
+                                    turn_cx,
+                                    group_hash::detail_of(s, t, mi..mi + 1, &detail, script_diffs, flatten_cm),
+                                    *at,
+                                    ([open, shutting], err_stamp),
+                                    pt.to_bits(),
+                                    (s.tool_row_action_version(id), s.session_directory(&t.session), crate::copied::stamp(s)),
+                                );
+                                return self.memo_row(p, shell, ver, || {
+                                    self.wrap_question(s, id, status, payload, crate::question_row::view(s, p, &t.session, id, status, payload).pt(*pt))
+                                });
                             }
                         }
-                        TurnRowKind::Thought { thinking } if !shimmers => {
-                            if let Some(at) = group
-                                && let Some((first, last)) = at.first().zip(at.last())
-                            {
+                        TurnRowKind::Thought { thinking, group } if !shimmers => {
+                            if let Some((first, last)) = group.first().zip(group.last()) {
                                 let range = *start + first.entry as usize..*start + last.entry as usize + 1;
                                 let slice = &t.messages[*start..range.end];
                                 let default_open = detail.expanded(Category::Thinking);
@@ -326,7 +316,7 @@ impl RowSpec {
                                 let mut has_mermaid = false;
                                 let mut can_memo = first_step.is_some();
                                 if can_memo && (open || shutting) {
-                                    match steps_from_locs(at, slice, script_diffs) {
+                                    match steps_from_locs(group, slice, script_diffs) {
                                         Some(steps) => {
                                             has_math = steps_may_have_math(&steps);
                                             if has_math && let Some(m) = s.math_client() { m.hold(); }
@@ -339,24 +329,22 @@ impl RowSpec {
                                 if can_memo {
                                     let copied = (open || shutting).then(|| crate::copied::stamp(s));
                                     let async_ver = (has_math.then(|| super::row_height::math_row_version_tracked(&self.key)), has_mermaid.then(|| s.diagrams().open_id()));
-                                    let ver = (turn_cx, group_hash::of(s, t, range.clone(), true, &detail, script_diffs, flatten_cm), group, [live, *thinking, open, shutting], [pt.to_bits(), fade.to_bits()], copied, async_ver);
+                                    let ver = (turn_cx, group_hash::of(s, t, range.clone(), true, &detail, script_diffs, flatten_cm), group.as_ref(), [live, *thinking, open, shutting], [pt.to_bits(), fade.to_bits()], copied, async_ver);
                                     return self.memo_row(p, shell, ver, || {
-                                        let Some(steps) = cached_steps.or_else(|| steps_from_locs(at, slice, script_diffs)) else { return self.wrap(s, col()) };
+                                        let Some(steps) = cached_steps.or_else(|| steps_from_locs(group, slice, script_diffs)) else { return self.wrap(s, col()) };
                                         let build = || self.wrap(s, turns::thought_row(s, p, &steps, live, *thinking, fade, *pt));
                                         if has_math { rune_kit::math::collect(&self.key, build) } else { build() }
                                     });
                                 }
                             }
                         }
-                        TurnRowKind::Calls { kind: ckind, after_changes, script_loc } => {
-                            if let Some(at) = group
-                                && let Some((first, last)) = at.first().zip(at.last())
-                            {
+                        TurnRowKind::Calls { kind: ckind, after_changes, script_loc, group } => {
+                            if let Some((first, last)) = group.first().zip(group.last()) {
                                 let lo_entry = script_loc.map_or(first.entry, |sl| sl.entry.min(first.entry));
                                 let hi_entry = script_loc.map_or(last.entry, |sl| sl.entry.max(last.entry));
                                 let range = *start + lo_entry as usize..*start + hi_entry as usize + 1;
                                 let slice = &t.messages[*start..range.end];
-                                if let Some(steps) = steps_from_locs(at, slice, script_diffs)
+                                if let Some(steps) = steps_from_locs(group, slice, script_diffs)
                                     && !calls_busy(&steps, live)
                                 {
                                     let after = flat_exec && *after_changes;
@@ -365,7 +353,7 @@ impl RowSpec {
                                     let ver = (
                                         turn_cx,
                                         group_hash::detail_of(s, t, range.clone(), &detail, script_diffs, flatten_cm),
-                                        (group, *ckind, after, eff_script),
+                                        (group.as_ref(), *ckind, after, eff_script),
                                         live,
                                         pt.to_bits(),
                                         aux,
@@ -376,7 +364,7 @@ impl RowSpec {
                                             Some(st) => turns::output_after_from_script(st, &steps),
                                             None => HashMap::new(),
                                         };
-                                        self.wrap(s, turns::calls_row(s, p, &t.session, *ckind, &steps, live, after, &out_after, *pt))
+                                        self.wrap_calls(s, &t.session, *ckind, &steps, live, after, turns::calls_row(s, p, &t.session, *ckind, &steps, live, after, &out_after, *pt))
                                     });
                                 }
                             }
@@ -385,46 +373,19 @@ impl RowSpec {
                     }
                 }
                 RowContent::User { message, above, below, top } => {
-                    if let Message::User { id, text, .. } = &t.messages[*message]
-                        && s.user_glow_at(id).is_none()
-                        && !s.user_menu_open_on(id)
-                        && model::user_comments(id).is_empty()
-                        && opencode_kit::mention::user_mentions(id).is_empty()
-                        && !text.contains("ses_")
-                    {
-                        let expanded = s.expanded();
-                        let prompt_state = expanded.get_prefixed(crate::fold::KEY_PREFIX, id);
-                        let open = prompt_state == Some(crate::disclosure::Disclosure::Open);
-                        let fold_user = s.fold_user_messages();
-                        let past = fold_user && open && crate::fold::is_past(&t.session, id);
-                        let viewport = if fold_user && crate::fold::needs_viewport(text) {
-                            crate::fold::viewport_for(s, &t.session, text)
-                        } else {
-                            crate::fold::default_viewport()
-                        };
-                        let resolved_fold = crate::fold::Fold { viewport, past };
-                        let shutting = matches!(prompt_state, Some(crate::disclosure::Disclosure::Shutting { .. }));
-                        let quotes = expanded.stamp_parts("quote-open:", id, ":");
-                        let (turn, more) = if s.assistive() {
-                            (turn_of(t, *message), s.more_above(&t.session))
-                        } else {
-                            ((0, 0), false)
-                        };
-                        let ver = (
-                            cx.base,
-                            id.as_str(),
-                            text.as_str(),
-                            [*above, *below, past, fold_user, open, shutting, s.smooth_timeline(), s.assistive()],
-                            quotes,
-                            [viewport.to_bits(), top.to_bits()],
-                            s.user_status_version(id),
-                            (turn, more),
-                        );
-                        return self.memo_row(p, shell, ver, || {
-                            let run = Place { above: *above, below: *below, top: *top, fold: resolved_fold };
-                            self.wrap_turn(s, turn, more, text, user_bubble(s, p, &t.session, id, text, run, 0.0, None, None, &[]))
-                        });
+                    let layout = pending::PromptLayout { above: *above, below: *below, top: *top };
+                    if let Some(el) = self.memo_user_row(s, p, t, &cx, shell, (*message, layout)) {
+                        return el;
                     }
+                }
+                RowContent::Pending { id, above, below, top } => {
+                    let layout = pending::PromptLayout { above: *above, below: *below, top: *top };
+                    if let Some(el) = self.memo_pending_row(s, p, t, &cx, shell, (id, layout)) {
+                        return el;
+                    }
+                }
+                RowContent::PendingFooter => {
+                    return self.memo_pending_footer_row(s, p, &cx, shell);
                 }
                 RowContent::TurnFooter { reply, anchor, interrupted, sources } => {
                     let keep_copy = reply.is_some() && latest_copy == *reply;
@@ -449,7 +410,8 @@ impl RowSpec {
                         self.wrap(s, settled_tail(s, p, t, *reply, *anchor, *interrupted, *sources, keep_copy))
                     });
                 }
-                RowContent::TurnTail { run, reply, anchor, busy, tail } => {
+                RowContent::TurnTail { reply, anchor, detail: tail_detail } => {
+                    let (run, busy, tail) = (&tail_detail.run, &tail_detail.busy, &tail_detail.tail);
                     let session = t.session.as_str();
                     let anchor_msg = &t.messages[*anchor];
                     let has_text = reply.is_some();
@@ -459,46 +421,40 @@ impl RowSpec {
                     let draining = reply.is_some_and(|i| s.line_hold().is_draining(session, t.messages[i].id()));
                     let settling = s.working_state().is_settling(session, run);
                     let raw_busy = *busy || draining;
-                    let eff_busy = raw_busy || settling;
                     let run_st = s.run_state(session);
-                    let tail_state = if settling && !raw_busy {
-                        TurnTailState::Live(s.working_state().settling_activity(session).unwrap_or(LiveActivity::Working))
-                    } else {
-                        TurnTailState::of(run_st, eff_busy, anchor_msg)
-                    };
-                    let shown = !eff_busy && has_text;
+                    let tail_state = super::tail::tail_state(s, session, run_st, raw_busy, settling, anchor_msg);
+                    let shown = tail_state.status().is_none() && has_text;
                     let interrupted = matches!(tail_state, TurnTailState::Interrupted);
                     let detail = s.timeline_detail();
                     let compacting = super::tail::live_compaction(t, s.session_revert(session));
                     let fades_mask = super::tail::sync_fades(s, session, &tk, tail_state, &detail, compacting, shown, interrupted, has_text);
                     let footer_vis = fades_mask.is_some_and(|m| m[2]);
-                    let words = crate::working::status(s, session, run_st);
+                    let words = crate::working::status(s, run_st);
                     let is_thinking = matches!(tail_state, TurnTailState::Live(LiveActivity::Thinking));
                     let live_thought_ver = (is_thinking
                         && detail.placement(Category::Thinking) == crate::detail::Placement::Grouped)
                         .then(|| {
-                            let revert = s.session_revert(session);
-                            let lt = crate::working::live_thoughts(&t.messages[..t.visible_len(revert)], &detail)?;
+                            let lt = super::tail::grouped_live_thoughts(s, t, *busy, is_thinking, &detail);
                             let default_open = detail.expanded(Category::Thinking);
-                            let open = lt.has_details && crate::disclosure::is_open(s, &lt.key, default_open);
-                            let closing = lt.has_details && !open && crate::disclosure::is_shutting(s, &lt.key);
-                            let async_ver = (open || closing).then(|| {
-                                let has_math = lt.parts.iter().any(|pt| rune_kit::math::may_have_math(pt.body));
-                                if has_math && let Some(m) = s.math_client() { m.hold(); }
-                                (
-                                    has_math.then(super::row_height::math_version_tracked),
-                                    lt.parts.iter().any(|pt| has_mermaid_fence(pt.body)).then(|| s.diagrams().open_id()),
-                                )
+                            let open = lt.as_ref().is_some_and(|lt| lt.has_details && crate::disclosure::is_open(s, &lt.key, default_open));
+                            let heading = super::tail::thought_heading(s, session, lt.as_ref(), open);
+                            let details = lt.map(|lt| {
+                                let closing = lt.has_details && !open && crate::disclosure::is_shutting(s, &lt.key);
+                                let async_ver = (open || closing).then(|| {
+                                    let has_math = lt.parts.iter().any(|pt| rune_kit::math::may_have_math(pt.body));
+                                    if has_math && let Some(m) = s.math_client() { m.hold(); }
+                                    (has_math.then(super::row_height::math_version_tracked), lt.parts.iter().any(|pt| has_mermaid_fence(pt.body)).then(|| s.diagrams().open_id()))
+                                });
+                                let body_hash = (open || closing).then(|| {
+                                    let mut h = std::hash::DefaultHasher::new();
+                                    fade.to_bits().hash(&mut h);
+                                    for part in &lt.parts { (part.body, part.streaming).hash(&mut h); }
+                                    h.finish()
+                                });
+                                (lt.key, lt.has_details, open, closing, body_hash, async_ver)
                             });
-                            let body_hash = (open || closing).then(|| {
-                                let mut h = std::hash::DefaultHasher::new();
-                                fade.to_bits().hash(&mut h);
-                                for part in &lt.parts { (part.body, part.streaming).hash(&mut h); }
-                                h.finish()
-                            });
-                            Some((lt.key, lt.heading, lt.has_details, open, closing, body_hash, async_ver))
-                        })
-                        .flatten();
+                            (heading, details)
+                        });
                     {
                         let launch_ver = is_active.then(|| {
                             let f = &s.working_state().fades;
@@ -523,7 +479,7 @@ impl RowSpec {
                         let copied = crate::copied::is_copied_prefixed(s, "copy-", copy_id);
                         let footer_ver = s.message_footer_version();
                         let footer_info = (footer_ver != 0)
-                            .then(|| super::tail::turn_footer_info(t, reply.unwrap_or(*anchor), !*busy))
+                            .then(|| super::tail::turn_footer_info(t, reply.unwrap_or(*anchor), tail_state.status().is_none()))
                             .flatten();
                         let tail_geom = (
                             [
@@ -541,13 +497,13 @@ impl RowSpec {
                         );
                         let ver = (
                             cx.turn(s, detail, s.full_codemode(session), s.flatten_code_mode()),
-                            run.as_str(),
+                            &**run,
                             copy_id,
                             [*busy, draining, settling, has_text, is_active, copied, compacting],
                             (run_st, tail_state, words, fades_mask, working_ver),
                             tail_geom,
                             (live_thought_ver, launch_ver, retry_stamp, sources, favicons, meta),
-                            (s.turn_tail_extra_version(session), footer_ver, footer_info, (footer_ver != 0).then_some(eff_busy)),
+                            (s.turn_tail_extra_version(session), footer_ver, footer_info),
                         );
                         return self.memo_row(p, shell, ver, || {
                             let (el, fold) = turn_tail(s, p, t, &self.key, run, *reply, *anchor, *busy, *tail, fade);
@@ -555,8 +511,8 @@ impl RowSpec {
                         });
                     }
                 }
-                RowContent::TurnDiff { idle, from, files, pt } => {
-                    let id = t.messages[*idle].id();
+                RowContent::TurnDiff { from, detail: diff } => {
+                    let id = t.messages[diff.idle as usize].id();
                     let state = s.turn_diff(&t.session, from);
                     let expanded = s.expanded();
                     let show_state = expanded.get_prefixed("turn-diff:", id);
@@ -565,12 +521,12 @@ impl RowSpec {
                     let fold = [crate::style::sticky_top().to_bits(), crate::disclosure::fold(k).duration.to_bits(), k.get(&crate::disclosure::FOLD_FEATHER).to_bits()];
                     let ver = (
                         cx.base,
-                        (id, from.as_str(), files.as_slice(), pt.to_bits()),
+                        (id, from.as_str(), &*diff.files, diff.pt.to_bits()),
                         (fold, [open, shutting], expanded.stamp_parts("tool:turn-diff-", id, "/"), s.session_directory(&t.session)),
                         crate::turn_diff::state_stamp(&state, open || shutting),
                     );
                     return self.memo_row(p, shell, ver, || {
-                        self.wrap(s, crate::turn_diff::view_state(s, p, &t.session, id, from, files, *pt, state))
+                        self.wrap(s, crate::turn_diff::view_state(s, p, &t.session, id, from, &diff.files, diff.pt, state))
                     });
                 }
                 RowContent::TurnDivider(run) => {
@@ -580,7 +536,7 @@ impl RowSpec {
                     });
                 }
                 RowContent::Compaction { message, piece, run } => {
-                    if let Message::Compaction(c) = &t.messages[*message]
+                    if let Message::Compaction(c) = &t.messages[*message as usize]
                         && c.status != model::CompactionStatus::Running
                     {
                         let stamp = crate::compaction::memo_stamp(s, c, *piece, *run);
@@ -596,69 +552,17 @@ impl RowSpec {
 
     #[allow(clippy::too_many_lines)]
     fn build_unmemoized<S: TimelineHost>(&self, s: &S, p: &Pal, t: &Transcript, proj: &Projection, fade: f32, latest_copy: Option<usize>) -> El {
-        let k = s.knobs();
         ROW_BUILDS.set(ROW_BUILDS.get() + 1);
         let el = match &self.content {
-            RowContent::User { message, above, below, top } => match &t.messages[*message] {
-                Message::User { id, text, .. } => {
-                    let glow = s.user_glow_at(id).map_or(0.0, |at| crate::knobs::glow(k, s.clock() - at));
-                    let fold_user = s.fold_user_messages();
-                    let past = fold_user
-                        && s.expanded().contains(&crate::fold::key(id))
-                        && crate::fold::is_past(&t.session, id);
-                    let viewport = if fold_user && (!opencode_kit::mention::user_mentions(id).is_empty() || text.contains("ses_")) {
-                        0.0 // deferred to `user_bubble` against badge-expanded `shown`
-                    } else if fold_user && crate::fold::needs_viewport(text) {
-                        crate::fold::viewport_for(s, &t.session, text)
-                    } else {
-                        crate::fold::default_viewport()
-                    };
-                    let run = Place { above: *above, below: *below, top: *top, fold: crate::fold::Fold { viewport, past } };
-                    let bubble = user_bubble(
-                        s,
-                        p,
-                        &t.session,
-                        id,
-                        text,
-                        run,
-                        glow,
-                        None,
-                        crate::user_parts::quotes_on_message(s, p, &t.session, id, text, false),
-                        &[],
-                    );
-                    if !s.assistive() {
-                        return self.wrap(s, bubble);
-                    }
-                    return self.wrap_turn(s, turn_of(t, *message), s.more_above(&t.session), text, bubble);
-                }
-                _ => unreachable!(),
-            },
-            RowContent::Pending { id, pending_key, above, below, top } => {
-                let item = s.inbox_for(&t.session).and_then(|i| i.items.iter().find(|i| &i.id == id));
-                match item {
-                    Some(item) => {
-                        let cards = crate::user_parts::quotes_on_message(s, p, &t.session, id, &item.text, true);
-                        let label = if cards.is_some() { item.text.clone() } else { s.pending_steer_label(item) };
-                        let fold_user = s.fold_user_messages();
-                        let past = fold_user
-                            && s.expanded().contains(&crate::fold::key(id))
-                            && crate::fold::is_past(&t.session, id);
-                        let viewport = if fold_user && (!opencode_kit::mention::user_mentions(id).is_empty() || label.contains("ses_")) {
-                            0.0 // deferred to `user_bubble` against badge-expanded `shown`
-                        } else if fold_user && crate::fold::needs_viewport(&label) {
-                            crate::fold::viewport_for(s, &t.session, &label)
-                        } else {
-                            crate::fold::default_viewport()
-                        };
-                        let run = Place { above: *above, below: *below, top: *top, fold: crate::fold::Fold { viewport, past } };
-                        user_bubble(s, p, &t.session, id, &label, run, 0.0, Some(pending_key), cards, &[])
-                    }
-                    None => col(),
-                }
+            RowContent::User { message, above, below, top } => {
+                return self.build_user_unmemoized(s, p, t, *message, pending::PromptLayout { above: *above, below: *below, top: *top });
             }
-            RowContent::Notice { message, alongside, from, run, pt } => match &t.messages[*message] {
+            RowContent::Pending { id, above, below, top } => {
+                return self.build_pending_unmemoized(s, p, t, id, pending::PromptLayout { above: *above, below: *below, top: *top });
+            }
+            RowContent::Notice { message, alongside, from, run, pt } => match &t.messages[*message as usize] {
                 Message::Notice(n) => {
-                    let notice_at = |j| match &t.messages[j] {
+                    let notice_at = |j: u32| match &t.messages[j as usize] {
                         Message::Notice(x) => Some(x),
                         _ => None,
                     };
@@ -668,7 +572,7 @@ impl RowSpec {
                 _ => unreachable!(),
             },
             RowContent::PendingNotice(id, _, pt) => {
-                match s.inbox_for(&t.session).and_then(|i| i.waiting_notices().find(|n| n.id == *id)) {
+                match s.inbox_for(&t.session).and_then(|i| i.waiting_notices().find(|n| n.id == **id)) {
                     Some(n) => col().w_full().pt(*pt).child(crate::turn_errors::notice(s, p, n, crate::compaction::Run::default())),
                     None => col(),
                 }
@@ -677,7 +581,7 @@ impl RowSpec {
                 Message::Assistant(a) => crate::turn_errors::error(s, p, a).pt(*pt),
                 _ => unreachable!(),
             },
-            RowContent::Compaction { message, piece, run } => match &t.messages[*message] {
+            RowContent::Compaction { message, piece, run } => match &t.messages[*message as usize] {
                 Message::Compaction(c) => crate::compaction::view(s, p, c, *piece, *run),
                 _ => unreachable!(),
             },
@@ -689,11 +593,11 @@ impl RowSpec {
                 text(opencode_i18n::t!("ui.message.interrupted")).key("label").font(UI).color(p.faint),
                 *run,
             ),
-            RowContent::TurnDiff { idle, from, files, pt } => {
-                crate::turn_diff::view(s, p, &t.session, t.messages[*idle].id(), from, files, *pt)
+            RowContent::TurnDiff { from, detail: diff } => {
+                crate::turn_diff::view(s, p, &t.session, t.messages[diff.idle as usize].id(), from, &diff.files, diff.pt)
             }
-            RowContent::TurnTail { run, reply, anchor, busy, tail } => {
-                let (el, fold) = turn_tail(s, p, t, &self.key, run, *reply, *anchor, *busy, *tail, fade);
+            RowContent::TurnTail { reply, anchor, detail: tail } => {
+                let (el, fold) = turn_tail(s, p, t, &self.key, &tail.run, *reply, *anchor, tail.busy, tail.tail, fade);
                 return self.wrap_tail(s, el, fold);
             }
             RowContent::TurnFooter { reply, anchor, interrupted, sources } => {
@@ -713,82 +617,74 @@ impl RowSpec {
                 },
                 _ => unreachable!(),
             },
-            RowContent::Turn { start, end, block, kind, live, pt, loc, group, .. } => {
-                let (end, live) = proj.turn_bounds(*start, *end, *live);
+            RowContent::Turn { start, end, pt, detail: row } => {
+                let block = row.block as usize;
+                let (end, live) = proj.turn_bounds(*start, *end, row.live);
                 let detail = s.timeline_detail();
                 let script_diffs = s.full_codemode(&t.session);
                 let flatten_cm = s.flatten_code_mode();
                 let flat_exec = script_diffs && !flatten_cm;
-                match kind {
-                    TurnRowKind::Group { after_changes } => {
-                        if let Some(at) = group
-                            && let Some(last) = at.last()
-                            && let Some(steps) = steps_from_locs(at, &t.messages[*start..*start + last.entry as usize + 1], script_diffs)
+                match &row.kind {
+                    TurnRowKind::Group { after_changes, group, .. } => {
+                        if let Some(last) = group.last()
+                            && let Some(steps) = steps_from_locs(group, &t.messages[*start..*start + last.entry as usize + 1], script_diffs)
                         {
                             let grp_end = *start + last.entry as usize + 1;
                             let extra_after = extra_after_for(&steps, flat_exec && *after_changes);
                             return self.wrap(
                                 s,
-                                turns::group(s, p, &t.session, &self.key, &steps, at, *start..grp_end, live, fade, &extra_after).pt(*pt),
+                                turns::group(s, p, &t.session, &self.key, &steps, group, *start..grp_end, live, fade, &extra_after).pt(*pt),
                             );
                         }
                     }
-                    TurnRowKind::Events => {
-                        if let Some(at) = group
-                            && let Some(last) = at.last()
-                            && let Some(steps) = steps_from_locs(at, &t.messages[*start..*start + last.entry as usize + 1], script_diffs)
+                    TurnRowKind::Events { group } => {
+                        if let Some(last) = group.last()
+                            && let Some(steps) = steps_from_locs(group, &t.messages[*start..*start + last.entry as usize + 1], script_diffs)
                         {
                             return self.wrap(s, turns::events_row(s, p, &t.session, &self.key, &steps).pt(*pt));
                         }
                     }
-                    TurnRowKind::Subagent => {
-                        if let Some(at) = loc
-                            && let Some(step) = at.step(&t.messages[*start..end], script_diffs)
-                        {
-                            return self.wrap(s, turns::subagent_row(s, p, &t.session, &step).pt(*pt));
+                    TurnRowKind::Subagent { loc: at } => {
+                        if let Some(step) = at.step(&t.messages[*start..end], script_diffs) {
+                            return self.wrap(s, turns::subagent_row(s, p, &t.session, &step, block).pt(*pt));
                         }
                     }
-                    TurnRowKind::Question => {
-                        if let Some(at) = loc
-                            && let Some(Step::Tool { id, status, payload, .. }) = at.step(&t.messages[*start..end], script_diffs)
-                        {
-                            return self.wrap(s, crate::question_row::view(s, p, &t.session, id, status, payload).pt(*pt));
+                    TurnRowKind::Question { loc: at } => {
+                        if let Some(Step::Tool { id, status, payload, .. }) = at.step(&t.messages[*start..end], script_diffs) {
+                            return self.wrap_question(s, id, status, payload, crate::question_row::view(s, p, &t.session, id, status, payload).pt(*pt));
                         }
                     }
-                    TurnRowKind::Thought { thinking } => {
-                        if let Some(at) = group
-                            && let Some(last) = at.last()
-                            && let Some(steps) = steps_from_locs(at, &t.messages[*start..*start + last.entry as usize + 1], script_diffs)
+                    TurnRowKind::Thought { thinking, group } => {
+                        if let Some(last) = group.last()
+                            && let Some(steps) = steps_from_locs(group, &t.messages[*start..*start + last.entry as usize + 1], script_diffs)
                         {
                             return self.wrap(s, turns::thought_row(s, p, &steps, live, *thinking, fade, *pt));
                         }
                     }
-                    TurnRowKind::Calls { kind: ckind, after_changes, script_loc } => {
-                        if let Some(at) = group
-                            && let Some(last) = at.last()
-                        {
+                    TurnRowKind::Calls { kind: ckind, after_changes, script_loc, group } => {
+                        if let Some(last) = group.last() {
                             let slice = &t.messages[*start..*start + last.entry as usize + 1];
-                            if let Some(steps) = steps_from_locs(at, slice, script_diffs) {
+                            if let Some(steps) = steps_from_locs(group, slice, script_diffs) {
                                 let after = flat_exec && *after_changes;
                                 let script_step = script_loc.filter(|_| flat_exec).and_then(|sl| sl.step(slice, script_diffs));
                                 let out_after = match &script_step {
                                     Some(st) => turns::output_after_from_script(st, &steps),
                                     None => HashMap::new(),
                                 };
-                                return self.wrap(s, turns::calls_row(s, p, &t.session, *ckind, &steps, live, after, &out_after, *pt));
+                                return self.wrap_calls(s, &t.session, *ckind, &steps, live, after, turns::calls_row(s, p, &t.session, *ckind, &steps, live, after, &out_after, *pt));
                             }
                         }
                     }
-                    TurnRowKind::Fallback => {}
+                    TurnRowKind::Fallback { .. } => {}
                 }
-                let blocks = turns::fold_with_flags(&entries(&t.messages[*start..end], &detail), live, &detail, script_diffs, flatten_cm);
-                match blocks.get(*block) {
+                let blocks = turns::fold_with_flags((&t.session, *start), &entries(&t.messages[*start..end], &detail), live, &detail, script_diffs, flatten_cm);
+                return match blocks.get(block) {
                     Some(Block::Text { body, live, msg, part, .. }) => {
                         let mi = start + msg;
-                        return self.text_row(s, p, t, mi, *part, body, fade, *live, *pt, footer_text(t, mi, *part));
+                        self.text_row(s, p, t, mi, *part, body, fade, *live, *pt, footer_text(t, mi, *part))
                     }
-                    _ => turns::block_row(s, p, &t.session, &blocks, *block, *start..end, live, fade, *pt, flat_exec),
-                }
+                    _ => self.wrap_block(s, &t.session, &blocks, block, live, flat_exec, turns::block_row(s, p, &t.session, &blocks, block, *start..end, live, fade, *pt, flat_exec)),
+                };
             }
         };
         self.wrap(s, el)

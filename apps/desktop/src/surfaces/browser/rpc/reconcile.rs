@@ -2,7 +2,7 @@
 //! (`packages/app/src/runtime/plugin/host-apis.tsx` `sessions`,
 //! `packages/gui-plugins/src/browser/model.ts` `session.presence`).
 //!
-//! Keeps attachments alive for every open session tab, active route, and routed subagent across
+//! Keeps attachments alive for every open session tab, active route, and active or browser-owning subagent across
 //! both the checked-out server and every parked server in the window, binding each attachment to
 //! its own [`Server`] handle (never substituting `active_server`'s handle for a parked server).
 
@@ -202,6 +202,15 @@ pub(super) fn reconcile_sessions(app: &mut App, now: Instant) -> bool {
     }
 
     comes_back::keep_subagents(app, &mut open_dirs);
+    if routed_now.is_none()
+        && let Route::Session { server: rk, id } = &*app.route
+        && !pending_create(rk, id)
+    {
+        let key = (rk.clone(), id.clone());
+        if open_dirs.contains_key(&key) {
+            routed_now = Some(key);
+        }
+    }
     let (unopened, released) = (comes_back::unopened(app, &open_dirs), comes_back::released(app));
     let mut resolved_servers: BTreeMap<ServerKey, Option<Server>> = BTreeMap::new();
     for (srv_key, _) in open_dirs.keys() {
@@ -292,7 +301,7 @@ pub(super) fn reconcile_sessions(app: &mut App, now: Instant) -> bool {
                 .get(&key)
                 .is_some_and(|(_, srv)| st.sessions.get(&key).is_some_and(|att| same_handle(&att.server, srv)));
             if !keep
-                && let Some(mut old) = st.sessions.remove(&key)
+                && let Some(mut old) = st.remove_session(&key)
             {
                 if let Some((_, next_srv)) = wanted.get(&key)
                     && !same_handle(&old.server, next_srv)
@@ -309,6 +318,7 @@ pub(super) fn reconcile_sessions(app: &mut App, now: Instant) -> bool {
             let same_machine = key.0.is_sidecar() && srv.is_local();
             let sse_ready = st.sse_connected.get(&key.0).copied().unwrap_or(false)
                 || is_base_connected(&srv.base);
+            let waker = st.waker.clone();
             let next_scope = &mut st.next_diag_scope;
             let att = st.sessions.entry(key.clone()).or_insert_with(|| {
                 changed = true;
@@ -319,6 +329,7 @@ pub(super) fn reconcile_sessions(app: &mut App, now: Instant) -> bool {
                     LocationRef::new(dir.clone(), None),
                     srv.clone(),
                     *next_scope,
+                    waker,
                 )
             });
             if att.location.directory != dir {
@@ -392,7 +403,7 @@ pub fn on_server_replaced(app: &mut App, server_key: &ServerKey, old_base: &str)
         }
         let drop_keys: Vec<Key> = st.sessions.keys().filter(|(k, _)| k == server_key).cloned().collect();
         for key in drop_keys {
-            if let Some(mut old) = st.sessions.remove(&key) {
+            if let Some(mut old) = st.remove_session(&key) {
                 let _ = old.attach.step(AttachEvent::Dispose, now);
                 disposed.push(old);
             }
@@ -418,6 +429,7 @@ pub fn dispose_all(app: &mut App) {
         st.routed_sessions.clear();
         st.on_screen = None;
         st.created_starts.clear();
+        st.router.clear();
         for (_, mut old) in std::mem::take(&mut st.sessions) {
             let _ = old.attach.step(AttachEvent::Dispose, now);
             disposed.push(old);

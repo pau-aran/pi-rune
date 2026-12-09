@@ -9,13 +9,16 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
 
+mod assistant;
 mod attachment;
 mod automation;
 mod background_result;
 mod catalog;
+pub mod cold_chunks;
 mod compaction;
 mod console_extensions;
 mod inbox;
+mod intern;
 mod job;
 mod notice;
 mod parse;
@@ -26,15 +29,22 @@ mod tool;
 mod transcript;
 pub mod turn;
 
+pub use assistant::{Assistant, AssistantCold};
 pub use attachment::{Attachment, base64_decode, has_user_files, media_hash, parse_attachment, parse_user_attachments, prompt_extras_generation, retain_user_files_grace, set_user_files, user_files};
 pub use automation::{AutomationAction, AutomationInfo, AutomationOutcome, AutomationStatus, AutomationTarget, AutomationTime, AutomationTrigger, parse_automation, parse_automations};
 pub use background_result::{BackgroundResult, BackgroundResultKind, parse_background_result};
 pub use catalog::{AttachmentInput, FREE_GROUP_KEY, FreeSplit, Model, ModelGroup, split_free_models};
+pub use cold_chunks::{COLD_CHUNK_TARGET_BYTES, ColdChunk, PackEffect, PackEvent, Packing, cold_user_message_ids};
 pub(crate) use attachment::extras_changed;
 use attachment::parse_attachments;
 pub use compaction::{Compaction, CompactionStatus, background_compaction};
 pub use console_extensions::{CONSOLE_URL, ConsoleMcp, ConsoleMcpLinks, ConsoleWorkspace, console_mcp_links, console_mcps, console_skill_link, console_workspace};
 pub use inbox::{Delivery, Inbox, InboxChange, InboxItem, NoticeEffect, NoticeEvent, NoticeState, inbox_payload, parse_inbox_item, step_notice};
+pub use intern::{
+    InternedDir, InternedStr, OptInternedStr, OptTimestamp, PackedTokens, SessionMetadata,
+    SharedStr, intern_agent, intern_agent_opt, intern_directory, intern_model, intern_model_opt,
+    intern_project, interner_table_bytes, prune_interners,
+};
 pub use job::{JobInfo, JobKind, JobKindFilter, JobListQuery, JobLoadPhase, JobStatus, JobTime, JobTracker, JobTrackerEffect, JobTrackerEvent, is_job_event, merge_job_list, parse_job, parse_job_updated, parse_jobs};
 pub use notice::{Finished, Notice, NoticeKind, Outcome, Retry, StepError, is_notice_event, parse_inbox_notice};
 pub use parse::{MessageStub, MessageStubKind, WireMessagePage, parse_fixture_json, parse_message, parse_messages, parse_projects, parse_session, parse_sessions, parse_wire_page};
@@ -95,7 +105,7 @@ const OPENCODE_PROJECT_IDS: [&str; 3] =
 /// which Desktop loads for those ids: carried here, so it shows on the first frame and offline.
 const OPENCODE_FAVICON: &str = "data:image/svg+xml;utf8,<svg width=\"512\" height=\"512\" viewBox=\"0 0 512 512\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"512\" height=\"512\" fill=\"#131010\"/><path d=\"M320 224V352H192V224H320Z\" fill=\"#5A5858\"/><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M384 416H128V96H384V416ZM320 160H192V352H320V160Z\" fill=\"white\"/></svg>";
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tokens {
     pub input: u64,
     pub output: u64,
@@ -123,7 +133,7 @@ impl Tokens {
 
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct ModelRef {
     pub id: String,
     pub provider: String,
@@ -137,6 +147,10 @@ impl ModelRef {
             provider: s(&v["providerID"]),
             variant: s(&v["variant"]),
         }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.id.is_empty() && self.provider.is_empty() && self.variant.is_empty()
     }
 
     /// The catalog's key for it: `provider:id` ([`Model::key`]).
@@ -192,36 +206,125 @@ pub fn effort_label(s: &str) -> String {
         .join(" ")
 }
 
-#[derive(Clone, Debug, Default)]
+/// How a session's latest run ended (`outcome`: `"succeeded"`, `"failed"`, `"interrupted"`).
+/// Rare non-standard values spill losslessly to [`SessionCold::custom_outcome`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum SessionOutcome {
+    #[default]
+    None = 0,
+    Succeeded = 1,
+    Failed = 2,
+    Interrupted = 3,
+    Custom = 4,
+}
+
+impl SessionOutcome {
+    pub fn parse(raw: Option<&str>) -> (Self, Option<Box<str>>) {
+        match raw {
+            None => (Self::None, None),
+            Some("succeeded") => (Self::Succeeded, None),
+            Some("failed") => (Self::Failed, None),
+            Some("interrupted") => (Self::Interrupted, None),
+            Some(other) => (Self::Custom, Some(Box::from(other))),
+        }
+    }
+
+    pub const fn as_known_str(self) -> Option<&'static str> {
+        match self {
+            Self::Succeeded => Some("succeeded"),
+            Self::Failed => Some("failed"),
+            Self::Interrupted => Some("interrupted"),
+            Self::None | Self::Custom => None,
+        }
+    }
+}
+
+/// Rarely populated per-session fields boxed out of [`SessionInfo`] (`8 B` when `None`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SessionCold {
+    /// The message a staged revert rewinds to (`revert.messageID`): it and everything after it is hidden.
+    pub revert: Option<Box<str>>,
+    /// Fallback string when [`SessionInfo::outcome`] is [`SessionOutcome::Custom`].
+    pub custom_outcome: Option<Box<str>>,
+}
+
+impl SessionCold {
+    pub const fn is_empty(&self) -> bool {
+        self.revert.is_none() && self.custom_outcome.is_none()
+    }
+
+    pub fn pack(revert: Option<Box<str>>, custom_outcome: Option<Box<str>>) -> Option<Box<Self>> {
+        if revert.is_none() && custom_outcome.is_none() {
+            None
+        } else {
+            Some(Box::new(Self { revert, custom_outcome }))
+        }
+    }
+}
+
+#[derive(Debug, Default)]
 pub struct SessionInfo {
-    pub id: String,
-    pub parent: Option<String>,
-    pub project: String,
-    pub title: String,
-    pub directory: String,
+    pub id: SharedStr,
+    pub parent: Option<Box<str>>,
+    pub project: OptInternedStr,
+    pub title: Box<str>,
+    pub directory: InternedDir,
     pub updated: i64,
-    pub model: ModelRef,
+    pub model: Option<Arc<ModelRef>>,
     pub cost: f64,
     /// When the session last went idle and when someone last viewed it (`time.idle`,
     /// `time.viewed`): unread while it went idle after the last view.
-    pub idle: Option<i64>,
-    pub viewed: Option<i64>,
+    pub idle: OptTimestamp,
+    pub viewed: OptTimestamp,
     /// When its latest run started (`time.busy`).
-    pub busy: Option<i64>,
+    pub busy: OptTimestamp,
     /// The session's agent, when it was created (`time.created`), and how its last run ended
     /// (`outcome`: "succeeded", "failed", "interrupted").
-    pub agent: String,
+    pub agent: OptInternedStr,
     pub created: i64,
-    pub outcome: Option<String>,
-    /// The message a staged revert rewinds to (`revert.messageID`): it and everything after it is hidden.
-    pub revert: Option<String>,
+    pub outcome: SessionOutcome,
     /// When it was archived (`time.archived`).
-    pub archived: Option<i64>,
+    pub archived: OptTimestamp,
     /// The session's `metadata`, which the server copies onto every child it starts.
-    pub metadata: Value,
+    pub metadata: SessionMetadata,
+    /// Rarely populated fields (`revert` boundary, custom `outcome`), boxed out of inline layout.
+    pub cold: Option<Box<SessionCold>>,
     /// Whether a desktop holds the session's browser.
     pub browser: BrowserGrant,
 }
+
+impl Clone for SessionInfo {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            parent: self.parent.clone(),
+            project: self.project.clone(),
+            title: self.title.clone(),
+            directory: self.directory.share(),
+            updated: self.updated,
+            model: self.model.clone(),
+            cost: self.cost,
+            idle: self.idle,
+            viewed: self.viewed,
+            busy: self.busy,
+            agent: self.agent.clone(),
+            created: self.created,
+            outcome: self.outcome,
+            archived: self.archived,
+            metadata: self.metadata.clone(),
+            cold: self.cold.clone(),
+            browser: self.browser,
+        }
+    }
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(size_of::<SessionMetadata>() == 8);
+    assert!(size_of::<SessionCold>() == 32);
+    assert!(size_of::<SessionInfo>() == 160);
+};
 
 /// Whether a desktop holds a session's browser: the server writes a grant into the session's
 /// `permissions` (`browser` `*` `allow`) while a desktop is attached to it and revokes it when
@@ -248,13 +351,6 @@ impl BrowserGrant {
 }
 
 impl SessionInfo {
-    /// `metadata.seerProject`: the project session this one is, or was started under, and when
-    /// it was marked.
-    pub fn seer_project(&self) -> Option<(&str, i64)> {
-        let m = &self.metadata["seerProject"];
-        Some((m["id"].as_str()?, m["since"].as_i64()?))
-    }
-
     /// When it was last active: `time.updated`, else `time.created` (`updated ?? created`).
     pub fn active_ms(&self) -> i64 {
         if self.updated > 0 { self.updated } else { self.created }
@@ -262,6 +358,59 @@ impl SessionInfo {
 
     pub fn unread(&self) -> bool {
         self.idle.is_some_and(|i| self.viewed.is_none_or(|v| i > v))
+    }
+
+    #[inline]
+    pub fn model_ref(&self) -> Option<&ModelRef> {
+        self.model.as_deref()
+    }
+
+    #[inline]
+    pub fn outcome_str(&self) -> Option<&str> {
+        match self.outcome {
+            SessionOutcome::Custom => self.cold.as_deref().and_then(|c| c.custom_outcome.as_deref()),
+            other => other.as_known_str(),
+        }
+    }
+
+    pub fn set_outcome(&mut self, value: Option<&str>) {
+        let (outcome, custom) = SessionOutcome::parse(value);
+        self.outcome = outcome;
+        if let Some(custom) = custom {
+            self.cold.get_or_insert_with(Default::default).custom_outcome = Some(custom);
+        } else if let Some(cold) = self.cold.as_deref_mut() {
+            cold.custom_outcome = None;
+            if cold.is_empty() {
+                self.cold = None;
+            }
+        }
+    }
+
+    #[inline]
+    pub fn revert(&self) -> Option<&str> {
+        self.cold.as_deref().and_then(|c| c.revert.as_deref())
+    }
+
+    #[inline]
+    pub fn has_revert(&self) -> bool {
+        self.revert().is_some()
+    }
+
+    pub fn set_revert(&mut self, value: Option<String>) {
+        let next = value.map(Box::<str>::from);
+        if let Some(boundary) = next {
+            self.cold.get_or_insert_with(Default::default).revert = Some(boundary);
+        } else if let Some(cold) = self.cold.as_deref_mut() {
+            cold.revert = None;
+            if cold.is_empty() {
+                self.cold = None;
+            }
+        }
+    }
+
+    #[inline]
+    pub fn cold(&self) -> Option<&SessionCold> {
+        self.cold.as_deref()
     }
 }
 
@@ -287,10 +436,10 @@ pub fn subagent_session<'a>(input: &'a Value, metadata: &'a Value) -> Option<&'a
     metadata["sessionID"].as_str().or_else(|| input["sessionID"].as_str()).filter(|s| !s.is_empty())
 }
 
-/// A message's model (`{ id, providerID, variant }`), when it names one.
-pub(super) fn model_of(v: &Value) -> Option<ModelRef> {
+/// A message's model (`{ id, providerID, variant }`), when it names one, interned across steps.
+pub(super) fn model_of(v: &Value) -> Option<Arc<ModelRef>> {
     let m = ModelRef::parse(v);
-    (!m.id.is_empty() || !m.provider.is_empty()).then_some(m)
+    (!m.id.is_empty() || !m.provider.is_empty()).then(|| intern_model(m))
 }
 
 /// User messages' creation times, by message id, as [`user_files`] keeps their files.
@@ -303,19 +452,21 @@ fn user_created_store() -> &'static Mutex<HashMap<String, i64>> {
 /// path attachments, comments), kept only for the messages `keep` names: an app that lets go of a
 /// transcript calls it, so those go too. A message parsed again fills them again.
 pub fn retain_user_messages(keep: &dyn Fn(&str) -> bool) {
-    let mut dropped = attachment::retain_user_files(keep);
+    let keep_live = |id: &str| keep(id) || cold_chunks::is_live_user_id(id);
+    let mut dropped = attachment::retain_user_files(&keep_live);
     {
         let mut created = user_created_store().lock().unwrap_or_else(PoisonError::into_inner);
         let before = created.len();
-        created.retain(|id, _| keep(id));
+        created.retain(|id, _| keep_live(id));
         if created.capacity() > created.len().saturating_mul(2).saturating_add(64) {
             created.shrink_to_fit();
         }
         dropped |= created.len() != before;
     }
-    crate::mention::retain_user_messages(keep);
-    crate::quote::retain_user_comments(keep);
-    dropped |= inbox::retain_inbox_payloads(keep);
+    crate::mention::retain_user_messages(&keep_live);
+    crate::quote::retain_user_comments(&keep_live);
+    dropped |= inbox::retain_inbox_payloads(&keep_live);
+    prune_interners();
     if dropped {
         // What was let go of a projection may have read: it projects again.
         extras_changed();
@@ -387,6 +538,14 @@ impl Parts {
     pub fn from_vec(mut items: Vec<Part>) -> Self {
         items.shrink_to_fit();
         let gens = (0..items.len()).map(|_| next_part_gen()).collect();
+        Self { items, gens }
+    }
+
+    pub(super) fn gens(&self) -> &[u64] { &self.gens }
+
+    pub(super) fn from_raw(mut items: Vec<Part>, mut gens: Vec<u64>) -> Self {
+        items.shrink_to_fit();
+        gens.shrink_to_fit();
         Self { items, gens }
     }
 
@@ -522,74 +681,6 @@ impl IntoIterator for Parts {
 
     fn into_iter(self) -> Self::IntoIter {
         self.items.into_iter()
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct Assistant {
-    pub id: String,
-    pub completed: Option<i64>,
-    pub parts: Parts,
-    /// Optional provider `native.phase` labels by `parts` index (empty unless the provider sent one).
-    pub text_phases: Vec<(usize, TextPhase)>,
-    pub cost: f64,
-    /// What the step reported as it finished (`tokens`); none while it streams, or when it
-    /// ended without them.
-    pub tokens: Option<Tokens>,
-    pub error: Option<String>,
-    /// The error's details, beside its message in `error`.
-    pub failure: Option<StepError>,
-    /// The server is waiting to try this step again.
-    pub retry: Option<Retry>,
-    /// When it started, or 0 when unknown.
-    pub created: i64,
-    /// When the provider streamed its first output token (`time.firstToken`); none before then,
-    /// or for steps recorded before the server kept it.
-    pub first_token: Option<i64>,
-    /// When the provider's response body ended (`time.streamed`), before its tools ran.
-    pub streamed: Option<i64>,
-    /// The model that ran it (`model` in `/api` and `session.step.started`), as Desktop's reply
-    /// footer names it; `None` until known.
-    pub model: Option<ModelRef>,
-    /// The agent that ran it, as the footer names it when agents are shown.
-    pub agent: Option<String>,
-    /// The files the step changed, by path (`snapshot.files`), for its turn's Changed files.
-    pub changed: Vec<String>,
-}
-
-impl Assistant {
-    pub fn part_gen(&self, part: usize) -> Option<NonZeroU64> {
-        self.parts.gen_of(part)
-    }
-
-    pub(super) fn restamp_parts(&mut self) {
-        self.parts.restamp();
-    }
-
-    pub(super) fn push_part(&mut self, part: Part) {
-        self.parts.push(part);
-    }
-
-    pub(super) fn shrink_settled(&mut self) {
-        self.parts.shrink_settled();
-        if self.text_phases.capacity() > self.text_phases.len() {
-            self.text_phases.shrink_to_fit();
-        }
-        if self.changed.capacity() > self.changed.len() {
-            self.changed.shrink_to_fit();
-        }
-    }
-
-    pub fn text_phase(&self, part: usize) -> Option<TextPhase> {
-        self.text_phases.iter().find_map(|&(idx, phase)| (idx == part).then_some(phase))
-    }
-
-    pub fn set_text_phase(&mut self, part: usize, phase: TextPhase) {
-        if let Some((_, existing)) = self.text_phases.iter_mut().find(|(idx, _)| *idx == part) {
-            *existing = phase;
-        } else {
-            self.text_phases.push((part, phase));
-        }
     }
 }
 

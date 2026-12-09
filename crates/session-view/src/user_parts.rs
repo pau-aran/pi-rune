@@ -176,14 +176,7 @@ pub fn bubble_badges<S: TimelineHost>(s: &S, p: &Pal, id: &str, body: &str, ink:
 // Quote cards
 
 pub fn quote_preview(text: &str) -> String {
-    one_line(&text.chars().take(PREVIEW).collect::<String>())
-}
-
-/// A card's line as Desktop's `white-space: nowrap` draws it: every run of spaces and line
-/// breaks one space. A one-line text keeps its hard breaks, so a quote of two paragraphs
-/// would stack three lines in its 14 pt row, over the line above it.
-fn one_line(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
+    crate::tools::plain::one_line(&text.chars().take(PREVIEW).collect::<String>())
 }
 
 
@@ -226,7 +219,7 @@ fn note_card(p: &Pal, n: &opencode_kit::model::NoteComment, active: bool, wide: 
         Some("select-element") => &rune_theme_opencode::icons::SELECT_ELEMENT,
         _ => &rune_theme_opencode::icons::GLOBE,
     };
-    let title = text(one_line(heading_raw)).key("title").font(CARD_TITLE).color(p.text).truncate().w_full();
+    let title = text(crate::tools::plain::one_line(heading_raw)).key("title").font(CARD_TITLE).color(p.text).truncate().w_full();
     let subtitle = row()
         .key("subtitle")
         .w_full()
@@ -271,7 +264,7 @@ pub fn filename_truncated(path: &str, max: usize) -> String {
 }
 
 fn file_card(p: &Pal, f: &FileComment, active: bool, wide: bool) -> El {
-    let title = text(one_line(&f.comment)).key("title").font(CARD_TITLE).color(p.text).truncate().w_full();
+    let title = text(crate::tools::plain::one_line(&f.comment)).key("title").font(CARD_TITLE).color(p.text).truncate().w_full();
     let subtitle = row()
         .key("subtitle")
         .w_full()
@@ -309,7 +302,7 @@ pub fn source_glyph(q: &Quote) -> Option<&'static Icon> {
 pub fn quote_card(p: &Pal, q: &Quote, hint: bool, active: bool, wide: bool) -> El {
     let comment = q.comment();
     let quote = quote_preview(&q.text);
-    let title = comment.map_or_else(|| quote.clone(), one_line);
+    let title = comment.map_or_else(|| quote.clone(), crate::tools::plain::one_line);
     // A quote from outside the timeline names its source (`comment-card.tsx:135-137`): the
     // source's icon in place of the quote glyph, and its label while there's no comment.
     let glyph: &Icon = source_glyph(q).unwrap_or(&OUTLINE_QUOTE);
@@ -385,7 +378,7 @@ pub fn quotes_on_message<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &st
                 .focus_inset(p)
                 .hover(p.hover)
                 .press(p.pressed)
-                .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                .on_press(move |s: &mut S, tx: &mut Tx| {
                     tx.instant();
                     s.open_quote_more(id.clone());
                 })

@@ -18,18 +18,21 @@ pub(crate) static SHELLS: Slot<Shells> = Slot::new();
 /// Whole-second elapsed-time clock for the open activity panel, isolated from [`SHELLS`] so
 /// 1-second ticks dirty only the open activity overlay, never the timeline or capsule (`ours.md` §3.2).
 pub(crate) static ACTIVITY_CLOCK: Slot<i64> = Slot::new();
+/// Per-server sessions whose latest live step failed or is waiting to retry over SSE, isolated
+/// from [`SHELLS`] so only the open activity panel subscribes to it.
+pub(crate) static SUBAGENT_FAILURES: Slot<SubagentFailures> = Slot::new();
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct PollStamp {
     shells: u64,
     route: u64,
-    running: (u32, u64),
-    sessions: (u32, u64),
-    transcripts: (u32, u64),
+    running: (u64, u64),
+    sessions: (u64, u64),
+    transcripts: (u64, u64),
     expanded: u64,
     settings: u64,
     checkout: u64,
-    source: (u32, u64),
+    source: (u64, u64),
     agent_rows: u64,
 }
 
@@ -64,7 +67,7 @@ impl SubagentsHost for App {
         self.kernel.slots.get_mut(&SHELLS)
     }
 
-    fn host_cache_id(&self) -> (u32, u32, u32) {
+    fn host_cache_id(&self) -> (u64, u64, u64) {
         (
             self.kernel.slots.cell_id(&SHELLS),
             rune::Tracked::id(&self.running),
@@ -130,22 +133,37 @@ impl SubagentsHost for App {
 
     fn subagent_model(&self, id: &str) -> Option<SubagentModel> {
         let info = self.session(id)?;
-        let m = if !info.model.id.is_empty() {
-            info.model.clone()
+        let m = if let Some(m) = info.model.as_deref().filter(|m| !m.id.is_empty()) {
+            m.clone()
         } else {
             // Fall back to the last assistant message's model (`region.tsx:565-568`).
             let t = rune::Tracked::untracked(&self.transcripts).get(id)?;
             t.messages.iter().rev().find_map(|msg| match msg {
-                opencode_kit::model::Message::Assistant(a) => a.model.as_ref().filter(|m| !m.id.is_empty()).cloned(),
+                opencode_kit::model::Message::Assistant(a) => a.model.as_deref().filter(|m| !m.id.is_empty()).cloned(),
                 _ => None,
             })?
         };
         let provider = self.composer_ext.pickers.provider_label(&m);
-        let canonical = self.composer_ext.pickers.catalog.provider_integrations.get(&m.provider).map(String::as_str);
-        let provider_icon = session_view::pickers::mark::icon_for(&m.provider, canonical, Some(&m.id));
+        let provider_icon = session_view::pickers::mark::icon_for(&m.provider, None, Some(&m.id));
         let name = self.composer_ext.pickers.model_name(&m);
         let variant = (!m.variant.is_empty() && m.variant != "default").then(|| m.variant.clone());
         Some(SubagentModel { provider, provider_icon, name, variant })
+    }
+
+    fn subagent_waiting(&self, id: &str) -> bool {
+        session_view::TimelineHost::subagent_waiting(self, id)
+    }
+
+    fn subagent_failed(&self, id: &str) -> bool {
+        self.kernel.slots.get(&SUBAGENT_FAILURES).contains(self.server_scope(), id)
+    }
+
+    fn subagent_failures_untracked(&self) -> Option<&SubagentFailures> {
+        Some(self.kernel.slots.untracked(&SUBAGENT_FAILURES))
+    }
+
+    fn subagent_failures_mut(&mut self) -> Option<&mut SubagentFailures> {
+        Some(self.kernel.slots.get_mut(&SUBAGENT_FAILURES))
     }
 
     fn is_shell_console_open(&self, call: &session_view::tools::Call<'_>) -> bool {
@@ -164,12 +182,12 @@ impl SubagentsHost for App {
         if self.session(child).is_none() {
             let from = self.session(parent).cloned().unwrap_or_default();
             self.sessions.push(SessionInfo {
-                id: child.to_owned(),
-                parent: Some(parent.to_owned()),
+                id: opencode_kit::model::SharedStr::new(child),
+                parent: Some(Box::from(parent)),
                 project: from.project,
                 directory: from.directory,
-                title: title.to_owned(),
-                agent: agent.to_owned(),
+                title: Box::from(title),
+                agent: opencode_kit::model::intern_agent_opt(agent),
                 ..Default::default()
             });
             self.fetch_info(child);
@@ -304,11 +322,12 @@ impl Feature<App> for SubagentsFeature {
         );
         builder.register_slot(&SHELLS);
         builder.register_slot(&ACTIVITY_CLOCK);
+        builder.register_slot(&SUBAGENT_FAILURES);
         builder.register_slot(&POLL_STAMP);
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("overlay.subagents")
                 .with_render(crate::overlays::layer::SURFACE_POPOVER, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     if let crate::Route::Session { id, .. } = &*s.route
                         && let Some(panel) = panel(s, p, id)
                     {
@@ -318,7 +337,7 @@ impl Feature<App> for SubagentsFeature {
                             .w_full()
                             .h_full()
                             .transition(rune::Transition::none())
-                            .on_background_press_tx(|s: &mut App, tx: &mut Tx| {
+                            .on_background_press(|s: &mut App, tx: &mut Tx| {
                                 tx.instant();
                                 shells::set_open(s, false);
                             });

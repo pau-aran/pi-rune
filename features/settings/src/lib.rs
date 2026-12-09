@@ -20,6 +20,7 @@ pub mod jobs;
 pub mod pages;
 mod rows;
 pub use rows::*;
+pub mod preferences;
 pub mod prefs;
 pub mod search;
 pub mod shell;
@@ -36,6 +37,7 @@ pub use host::{
     build_version, configure,
 };
 pub use jobs::{SettingsJob, SettingsReply, SettingsRequest, apply_reply, execute_request};
+pub use preferences::{PreferenceKey, PreferenceRow};
 pub use prefs::{BackgroundActivity, Choice, FileLinks, FollowUp, Navigation, Organize, QuestionSubmitKey, SOUNDS, Sounds, StartIn, TabGrouping, TimelineWidth, TitlebarPosition, Worktree};
 pub use types::{
     CODE_FONTS, DockPlacement, Font, NotifyKind, NotifyKinds, ReduceMotion, Scheme, TERMINAL_FONTS, TabLayout, TerminalMarkShell, TextRenderer, UI_FONTS, ZOOM_LEVELS, ZOOM_MAX, ZOOM_MIN,
@@ -112,7 +114,7 @@ pub struct Settings {
     pub smooth_timeline: Option<bool>,
     /// High-readability timeline (`readability`, default false): calibrated contrast, prose measure, and tuned typography.
     pub readability: Option<bool>,
-    /// Experimental › Styled menus (`styledMenus`, macOS, default false): draw in-window `menu-v2`
+    /// Experimental › Styled menus (`styledMenus`, macOS, default true): draw in-window `menu-v2`
     /// popups instead of native `NSMenu`s.
     pub styled_menus: Option<bool>,
     /// Experimental › Snooze tabs (`snoozeTabs`, Rune's own, off by default): a tab's menu puts it
@@ -120,6 +122,9 @@ pub struct Settings {
     pub snooze_tabs: Option<bool>,
     /// Flatten Code Mode scripts into native rows (`newCodeModeTimeline`, `opencode#67515`).
     pub new_code_mode_timeline: Option<bool>,
+    /// Experimental › Timeline icon tiles (`timelineTiles`, default false): unified 22 pt outline
+    /// tiles and corner status pips for standalone subagent, script, shell, and notice rows.
+    pub timeline_tiles: Option<bool>,
     /// macOS: Option in the terminal is Meta (Esc and the key, for a shell's word motions) instead
     /// of typing the layout's character. Off by default.
     pub terminal_option_meta: bool,
@@ -219,6 +224,7 @@ impl Default for Settings {
             styled_menus: None,
             snooze_tabs: None,
             new_code_mode_timeline: None,
+            timeline_tiles: None,
             terminal_option_meta: false,
             terminal_marks: Vec::new(),
             language: None,
@@ -268,6 +274,7 @@ impl Settings {
             if let Some(on) = self.styled_menus { m.insert("styledMenus".into(), json!(on)); }
             if let Some(on) = self.snooze_tabs { m.insert("snoozeTabs".into(), json!(on)); }
             if let Some(on) = self.new_code_mode_timeline { m.insert("newCodeModeTimeline".into(), json!(on)); }
+            if let Some(on) = self.timeline_tiles { m.insert("timelineTiles".into(), json!(on)); }
         }
         v
     }
@@ -373,6 +380,7 @@ impl Settings {
             styled_menus: v["styledMenus"].as_bool(),
             snooze_tabs: v["snoozeTabs"].as_bool(),
             new_code_mode_timeline: v["newCodeModeTimeline"].as_bool(),
+            timeline_tiles: v["timelineTiles"].as_bool(),
             terminal_option_meta: v["terminal"]["optionAsMeta"].as_bool().unwrap_or(false),
             terminal_marks: v["terminal"]["marks"]
                 .as_array()
@@ -650,6 +658,9 @@ pub fn close_settings(host: &mut dyn SettingsHost) {
     host.settings_pages_mut().models_reveal = pages::models::Reveal::Idle;
     host.settings_pages_mut().console_expanded = false;
     pages::go_usage::close(host);
+    if was_open && host.settings_pages().page == pages::Page::Appearance {
+        pages::appearance::commit_terminal_font_on_leave(host);
+    }
     pages::theme_picker::dispose(host);
     host.settings_pages_mut().blur_fields();
     if was_open { host.on_overlay_closed(OVERLAY_ID); }
@@ -683,10 +694,6 @@ pub fn set_show_agent(host: &mut dyn SettingsHost, on: bool) {
 
 pub fn set_fold_user(host: &mut dyn SettingsHost, on: bool) {
     change_settings(host, |s| s.fold_user = on);
-}
-
-pub fn set_notify(host: &mut dyn SettingsHost, kind: NotifyKind, on: bool) {
-    change_settings(host, |s| s.notify.set(kind, on));
 }
 
 pub fn set_scheme(host: &mut dyn SettingsHost, scheme: Scheme, tx: &mut Tx) {

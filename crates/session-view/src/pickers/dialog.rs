@@ -51,7 +51,7 @@ pub fn layer<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
         .fill(p.scrim)
         .transition(Transition::none())
         .focusable(false)
-        .on_press_tx(|s: &mut S, tx: &mut Tx| {
+        .on_press(|s: &mut S, tx: &mut Tx| {
             tx.instant();
             s.close_picker(true);
         })
@@ -59,6 +59,7 @@ pub fn layer<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
         // closes it and the composer takes the keys back. The modal is the scrim rather than the
         // dialog, as Desktop's overlay holds both, so the pointer over the scrim still reaches the
         // flyout's watch (`hover::watch`) and the flyout drawn after it.
+        .escape_band(rune::EscapeBand::MODAL)
         .modal_tx(true, |s: &mut S, tx: &mut Tx| {
             tx.instant();
             if s.pickers().header_menu.is_open() {
@@ -71,7 +72,6 @@ pub fn layer<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
         .child(col().key("picker-model-box").w_full().max_w(SIZE.width(f32::INFINITY)).h(SIZE.height(f32::INFINITY)).shrink().min_h(0.0).child(dialog(s, p)));
     let mut out = vec![hover::watch::<S>(scrim)];
     out.extend(flyout::view(s, p));
-    out.extend(workspace::header_menu_layer(s, p));
     out
 }
 
@@ -96,15 +96,21 @@ fn dialog<S: PickerHost>(s: &S, p: &Pal) -> El {
         .radius(LIST.radius())
         .fill(p.bg_base)
         .elevate(p.overlay)
-        .clip_soft(0.0)
         .transition(Transition::none())
         .motion(Spring::NONE)
         .instant_changes()
         // Presses on its own space stay in it, off the scrim.
         .on_press(|_: &mut S| {})
         .on_key(|s: &mut S, ev, tx| workspace::header_menu_key(s, ev, tx))
-        .child(pop::search_row(p, "picker-search-row", field, trailing))
-        .child(list(s, p))
+        .child(
+            col()
+                .w_full()
+                .shrink()
+                .min_h(0.0)
+                .clip_rounded(LIST.radius())
+                .child(pop::search_row(p, "picker-search-row", field, trailing))
+                .child(list(s, p)),
+        )
 }
 
 /// The results under its search, as tall as their rows up to the dialog's height.
@@ -205,7 +211,7 @@ fn model_row<S: PickerHost>(s: &S, p: &Pal, item: &Item, lit: bool, selected: bo
         .gap(LIST.gap)
         .center_y()
         .radius(LIST.row_radius)
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| s.choose_picker_tx(&pick, tx))
+        .on_press(move |s: &mut S, tx: &mut Tx| s.choose_picker_tx(&pick, tx))
         .child(row().key("check").size(pop::SLOT, pop::SLOT).center().children(selected.then(|| icon(&ic::CHECK, pop::SLOT).color(p.icon))))
         .child(words)
         .children((!lit).then_some(budget.as_ref()).flatten().map(|(label, reached)|

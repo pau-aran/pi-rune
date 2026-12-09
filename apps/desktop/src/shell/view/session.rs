@@ -15,6 +15,33 @@ pub(crate) fn markdown_tinted(p: &Pal, src: &str, fade: f32, streaming: bool, co
     session_view::style::markdown_tinted::<App>(p, src, fade, streaming, color, width)
 }
 
+fn running_shells_stamp(s: &App) -> (bool, u64) {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let on = s.settings.timeline_tiles();
+    if !on {
+        return (false, 0);
+    }
+    let shells = s.kernel.slots.untracked(&crate::subagents::SHELLS);
+    let mut sum = 0u64;
+    for sh in shells.running() {
+        let mut h = DefaultHasher::new();
+        sh.id.hash(&mut h);
+        sum = sum.wrapping_add(h.finish());
+    }
+    if let Some(tracker) = shells.jobs.get(opencode_feature_subagents::SubagentsHost::server_scope(s)) {
+        for j in tracker.running() {
+            if let opencode_kit::model::JobKind::Shell { shell_id, .. } = &j.kind
+                && !shells.running().iter().any(|sh| sh.id == *shell_id)
+            {
+                let mut h = DefaultHasher::new();
+                shell_id.hash(&mut h);
+                sum = sum.wrapping_add(h.finish());
+            }
+        }
+    }
+    (true, sum)
+}
+
 // ---------------------------------------------------------------------------------------------
 // Session
 
@@ -71,6 +98,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
     let shown_extras = displayed.map(|shown| {
         (
             s.kernel.slots.untracked(&crate::files::FILES).reply_version(shown),
+            running_shells_stamp(s),
             session_view::TimelineHost::more_above(s, shown),
             crate::plugin_host::services::timeline::highlighted_row(s, shown),
             if shown == id { session_ver_id } else { crate::plugin_host::services::session_version(s, shown) },
@@ -96,10 +124,8 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
         (header_meta, crate::keymap::overrides::version(), s.narrow(), s.layout.narrow.sm()),
     );
     let composer_hash = composer_dock_hash(s, p, composer_surfaces_ver, pill_tip_ver, Some((id, session_ver_id)));
-    let debug_health = (*s.diag.debug).then(crate::servers::health::version);
-    let page_inputs = (min_h_zero, debug_health, &timeline_area_inputs, composer_hash);
-    rune::region_with(page_key, page_inputs, || {
-        let info = s.session(id);
+    let page_inputs = (min_h_zero, &timeline_area_inputs, composer_hash);
+    let page = rune::region_with(page_key, page_inputs, || {
         let timeline = rune::region_with("timeline-area", timeline_area_inputs, || {
             let area = match displayed {
                 Some(shown) => {
@@ -139,7 +165,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
                         // The header scrolls with the timeline and sticks over its top (`virtualizer.tsx:1175`).
                         // A session its server hasn't listed yet (a launch offline) is named by what its tab saved.
                         let saved = s.session(shown).is_none().then(|| s.tabs.iter().find(|t| t.id == shown && t.kind == crate::tabs::TabKind::Session && !t.title.is_empty())).flatten().map(|t| {
-                            opencode_kit::model::SessionInfo { id: t.id.clone(), title: t.title.clone(), directory: t.directory.clone(), ..Default::default() }
+                            opencode_kit::model::SessionInfo { id: opencode_kit::model::SharedStr::from(t.id.as_str()), title: Box::from(t.title.as_str()), directory: opencode_kit::model::intern_directory(&t.directory), ..Default::default() }
                         });
                         let head = with_header.then(|| header(s, p, s.session(shown).or(saved.as_ref()), t, toggle_in_strip));
                         let scroll = session_view::timeline::timeline(s, p, shown, t, lane, head)
@@ -174,7 +200,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
                     let head = with_header.then(|| {
                         let t = rune::Tracked::untracked(&s.transcripts).get(id).filter(|_| !s.loading_session(id));
                         let saved = s.session(id).is_none().then(|| s.tabs.iter().find(|t| t.id == id && t.kind == crate::tabs::TabKind::Session && !t.title.is_empty())).flatten().map(|t| {
-                            opencode_kit::model::SessionInfo { id: t.id.clone(), title: t.title.clone(), directory: t.directory.clone(), ..Default::default() }
+                            opencode_kit::model::SessionInfo { id: opencode_kit::model::SharedStr::from(t.id.as_str()), title: Box::from(t.title.as_str()), directory: opencode_kit::model::intern_directory(&t.directory), ..Default::default() }
                         });
                         header(s, p, s.session(id).or(saved.as_ref()), t, toggle_in_strip)
                     });
@@ -186,11 +212,17 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
             // Applied inside `timeline-area` so the region's placeholder stays unmodified for `same_root_el`.
             if opening_inert { area.inert() } else { area }
         });
+        // In the narrow layout the wide sticky header (which hosts `find-bar`) is hidden, so mount
+        // the Find bar as a full-width strip directly above the timeline (#2792).
+        let narrow_find = (s.narrow() && !with_header)
+            .then(|| narrow_find_bar(s, p, chrome_now.hairline))
+            .flatten()
+            .map(|bar| if opening_inert { bar.inert() } else { bar });
         let mut page = col().key(page_key).grow(1.0).w_full();
         if min_h_zero {
             page = page.min_h(0.0);
         }
-        page = page
+        page
             .on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut Tx| {
                 let nav = s.kernel.slots.untracked(&crate::message_nav::MESSAGE_NAV);
                 if nav.page.get() != Some(r) {
@@ -198,10 +230,41 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
                 }
                 tx.live_only();
             })
+            .children(narrow_find)
             .child(timeline)
-            .child(composer_dock_with(s, p, composer_hash));
-        page.children(s.diag.debug.then(|| status_bar(s, p, info)))
-    })
+            .child(composer_dock_with(s, p, composer_hash))
+    });
+    if *s.diag.debug {
+        let mut wrap = col().key("session-debug-wrap").grow(1.0).w_full();
+        if min_h_zero {
+            wrap = wrap.min_h(0.0);
+        }
+        wrap.child(page).child(status_bar(s, p, s.session(id)))
+    } else {
+        page
+    }
+}
+
+/// Full-width inline Find bar row shown under `narrow-location` in narrow windows so Find works
+/// at every narrow/mobile width with the same `find-bar` / `find-input` keys as the wide header.
+fn narrow_find_bar(s: &App, p: &Pal, hairline: f32) -> Option<El> {
+    let bar = crate::find::bar(s, p)?
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0);
+    Some(
+        row()
+            .key("narrow-find")
+            .w_full()
+            .h(40.0)
+            .min_h(40.0)
+            .px(8.0)
+            .pb(hairline)
+            .center_y()
+            .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+            .child(bar),
+    )
 }
 
 /// The pills over the composer: the subagent capsule, then the todo pill beside it.
@@ -231,7 +294,7 @@ fn pills(s: &App, p: &Pal, id: &str) -> Vec<El> {
     // Keep each plugin pill's `region_with` placeholder unmodified for Rune's `same_root_el`
     // flattened-node reuse by applying margin and enter transition to a thin keyed wrapper.
     for (k, pill) in plugin_pills.into_iter().enumerate() {
-        let wrap_key = pill.key_ref().map_or_else(|| format!("plugin-pill-wrap-{k}"), |name| format!("{name}-wrap"));
+        let wrap_key = pill.key_ref().map_or_else(|| format!("plugin-pill-wrap-{id}-{k}"), |name| format!("{name}-wrap"));
         out.push(enter(el().key(wrap_key).shrink().min_w(0.0).ml(if k == 0 { gap } else { 8.0 }).child(pill)));
     }
     out

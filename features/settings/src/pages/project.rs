@@ -249,7 +249,7 @@ fn general<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, x: &Project) -
             .radius(4.0)
             .focus_default(p)
             .hover_group_focus()
-            .on_press_tx(|s: &mut H, tx: &mut Tx| super::open_page(s, Page::Servers, tx))
+            .on_press(|s: &mut H, tx: &mut Tx| super::open_page(s, Page::Servers, tx))
             .child(text(server_name).font(super::NAME_REGULAR).color(p.muted).group_color(p.text).truncate())
             .child(el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(1.0).fill(p.text).group_opacity(0.0, 1.0))
     });
@@ -283,7 +283,7 @@ fn general<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, x: &Project) -
                 .height(28.0)
                 .invalid(failed(Field::Name))
                 .on_edit(|s: &mut H| &mut s.settings_pages_mut().project.name)
-                .build(kit(p))
+                .build(&kit(p))
                 .key("settings-project-name-input"),
         )
         .children(failed(Field::Name).then(|| save_failed::<H>(p, Field::Name)));
@@ -315,15 +315,18 @@ pub fn options<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, x: &Projec
 }
 
 fn build_options_menu(s: &dyn SettingsHost, used: bool, unread: bool, row_menu: bool) -> Menu {
-    Menu::new(t!("rune.settings.project.menu"))
+    let mut menu = Menu::new(t!("rune.settings.project.menu"))
         .align(rune::Align::End)
         .gap(4.0)
         .items((!used).then(|| Item::new("add", t!("home.project.add"))))
         .items(row_menu.then(|| Item::new("edit", t!("common.edit"))))
         .items(row_menu.then(|| Item::new("rename", t!("common.rename"))))
         .item(Item::new("reveal", s.reveal_label()))
-        .items(used.then(|| Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)))
-        .hug()
+        .items(used.then(|| Item::new("clear", t!("sidebar.project.clearNotifications")).enabled(unread)));
+    if used {
+        menu = menu.separator().item(Item::new("close", t!("common.close")));
+    }
+    menu.hug()
 }
 
 fn handle_option_pick(s: &mut dyn SettingsHost, picked: Option<&str>, dir: &str, id: &str, tx: &mut Tx) {
@@ -364,6 +367,7 @@ fn handle_option_pick(s: &mut dyn SettingsHost, picked: Option<&str>, dir: &str,
                 s.clear_project_notifications(&x, tx);
             }
         }
+        Some("close") => s.hide_project(id, tx),
         _ => {}
     }
 }
@@ -423,7 +427,7 @@ fn icon_button<H: SettingsHost + 'static>(s: &H, p: &Pal, x: &Project) -> El {
         .focus_default(p)
         .hover_group_focus()
         .hover_motion(opencode_ui::style::HOVER_FADE, opencode_ui::style::HOVER_FADE)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| {
+        .on_press(move |s: &mut H, tx: &mut Tx| {
             tx.instant();
             if custom {
                 set_icon(s, &id, None, tx);
@@ -459,7 +463,7 @@ fn colors<H: SettingsHost + 'static>(p: &Pal, x: &Project) -> El {
             .size(20.0, 20.0)
             .radius(6.0)
             .focus_default(p)
-            .on_press_tx(move |s: &mut H, tx: &mut Tx| pick_color(s, &id, i, selected, tx));
+            .on_press(move |s: &mut H, tx: &mut Tx| pick_color(s, &id, i, selected, tx));
         // Selection is a neutral ring and focus the shared outline, so the two stay apart (`project.css`, opencode#64909);
         // unselected swatches fade in the `border-strong` double ring on hover over 120 ms (`project.css:341-346`).
         let swatch = if selected {
@@ -639,7 +643,7 @@ fn save_failed<H: SettingsHost + 'static>(p: &Pal, field: Field) -> El {
                 .cursor(Cursor::Pointer)
                 .focus_default(p)
                 .spans(vec![rune::Span::new(0, t!("common.retry").len()).underline(p.text)])
-                .on_press_tx(move |s: &mut H, tx: &mut Tx| save(s, field, tx)),
+                .on_press(move |s: &mut H, tx: &mut Tx| save(s, field, tx)),
         )
 }
 

@@ -12,6 +12,7 @@ use super::tail;
 use super::{Shell, dispatch};
 use crate::activity::{End, EndStatus, Event, Kind, Phase};
 use crate::jobs::Script;
+use crate::marks;
 use crate::{ELAPSED, PANEL_PAD, PANEL_RADIUS, PANEL_W, ROW_RADIUS, SubagentsHost, elapsed, panel_clock, panel_row, run_time};
 
 /// The command in a row and the panel's header: the code face at 13/20 (`session-activity-shell-command`).
@@ -26,8 +27,11 @@ const STOP: rune::TextStyle = rune::TextStyle::new(11.0, 530.0).lh(16.0);
 const BADGE: rune::TextStyle = rune::TextStyle::new(11.0, 530.0).lh(11.0);
 /// How long a first press on Stop waits for the second, on the panel's whole-second clock.
 const ARM_MS: i64 = 3000;
-/// Extra space before the trailing run-time / Stop column (on top of the row's 6 pt gap).
-pub(crate) const END_GAP_EXTRA: f32 = 8.0;
+/// Space before the trailing run-time / Stop column on top of the row's 6 pt gap: less, so a title
+/// box ends 2 pt short of the column and its fade runs out right before the time or Stop.
+pub(crate) const END_GAP_EXTRA: f32 = -4.0;
+/// A row title's trailing fade, in ems: long and soft, so a cut title thins out into the column.
+pub(crate) const TITLE_FADE_EM: f32 = 2.5;
 /// Gap between the run-time column and the always-visible Stop pill in touch (`hover_none`) mode.
 const TOUCH_END_GAP: f32 = 6.0;
 /// Minimum hit width for the always-visible Stop pill in touch (`hover_none`) mode.
@@ -35,24 +39,24 @@ const TOUCH_STOP_MIN_W: f32 = 44.0;
 /// The tail shows its last 14 lines (`TAIL_LINES`).
 const TAIL_LINES: usize = 14;
 
-/// A shell's row in the list: the console mark, its command, and its run time in the panel's
+/// A shell's row in the list: the shell tile, its command, and its run time in the panel's
 /// shared trailing column, which hover swaps for the Stop pill.
 pub fn row_of<H: SubagentsHost + 'static>(host: &H, p: &Pal, sh: &Shell, time_col_w: f32) -> El {
     let open = sh.clone();
     let stop_key = sh.id.clone();
     let end_el = end(host, p, &sh.id, Kind::Shell, (sh.started > 0).then(|| panel_clock(host) - sh.started), time_col_w);
-    build_row_shell(p, &format!("shell-{}", sh.id), &ic::CONSOLE, &sh.command, end_el)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| select_shell(s, open.clone(), tx))
+    build_row_shell(p, &format!("shell-{}", sh.id), marks::lead(p, Kind::Shell, None), &sh.command, end_el)
+        .on_press(move |s: &mut H, tx: &mut Tx| select_shell(s, open.clone(), tx))
         .on_key(move |s: &mut H, ev: &KeyEvent, tx: &mut Tx| stop_on_delete(s, &stop_key, Kind::Shell, ev, tx))
 }
 
-/// A background Code Mode script's row: the code mark, its first line, and its run time in the
+/// A background Code Mode script's row: the script tile, its first line, and its run time in the
 /// panel's shared trailing column, which hover swaps for the Stop pill. Selecting it does nothing
 /// (a script has nowhere to open, `activity-chips.tsx`'s `row`).
 pub fn script_row<H: SubagentsHost + 'static>(host: &H, p: &Pal, sc: &Script, time_col_w: f32) -> El {
     let stop_key = sc.id.clone();
     let end_el = end(host, p, &sc.id, Kind::Script, (sc.started > 0).then(|| panel_clock(host) - sc.started), time_col_w);
-    build_row_shell(p, &format!("script-{}", sc.id), &ic::CODE, &sc.label, end_el)
+    build_row_shell(p, &format!("script-{}", sc.id), marks::lead(p, Kind::Script, None), &sc.label, end_el)
         .on_key(move |s: &mut H, ev: &KeyEvent, tx: &mut Tx| stop_on_delete(s, &stop_key, Kind::Script, ev, tx))
 }
 
@@ -130,7 +134,7 @@ pub fn end<H: SubagentsHost + 'static>(host: &H, p: &Pal, key: &str, kind: Kind,
         stop
     } else {
         let (target, left, esc) = (key.to_owned(), key.to_owned(), key.to_owned());
-        stop.on_press_tx(move |s: &mut H, tx: &mut Tx| press_stop(s, &target, kind, tx))
+        stop.on_press(move |s: &mut H, tx: &mut Tx| press_stop(s, &target, kind, tx))
             .on_hover_change(move |s: &mut H, inside, _: &mut Tx| {
                 if !inside {
                     disarm(s, &left);
@@ -149,11 +153,11 @@ pub fn end<H: SubagentsHost + 'static>(host: &H, p: &Pal, key: &str, kind: Kind,
 
 /// The panel of the shell the list opened: back, its command, run time and Stop (or how it
 /// ended) over the last lines of its output, on the code face over the page's fill.
-pub fn panel<H: SubagentsHost + 'static>(host: &H, p: &Pal) -> Option<El> {
+pub fn panel<H: SubagentsHost + 'static>(host: &H, p: &Pal, id: &str) -> Option<El> {
     let (sh, phase, read, back_lit) = host.shells().activity.shown()?;
     let back = build_back_button_shell(p, back_lit)
         .on_hover_change(|s: &mut H, inside, _: &mut Tx| back_hover_changed(s, inside))
-        .on_press_tx(|s: &mut H, tx: &mut Tx| back_pressed(s, tx));
+        .on_press(|s: &mut H, tx: &mut Tx| back_pressed(s, tx));
     let status = match phase {
         Phase::Ended(e) => build_ended_status(p, e),
         phase => {
@@ -164,14 +168,14 @@ pub fn panel<H: SubagentsHost + 'static>(host: &H, p: &Pal) -> Option<El> {
                 stop
             } else {
                 let id = sh.id.clone();
-                stop.on_press_tx(move |s: &mut H, tx: &mut Tx| request_stop(s, id.clone(), Kind::Shell, tx))
+                stop.on_press(move |s: &mut H, tx: &mut Tx| request_stop(s, id.clone(), Kind::Shell, tx))
             }
         }
     };
     let (header, output_box, output_inner) = build_panel_sections(host, p, sh, phase, read, back, status);
     // `session-activity-shell-output`: a plain `overflow-y: auto` box's bar (`activity-chips.css:207-212`).
-    let output = session_view::scroller::scroller("shell-output").stick_bottom().build::<H>(p, output_box, output_inner);
-    Some(build_panel_frame(host.knobs(), p, header, output).on_press(|_: &mut H| {}))
+    let output = session_view::scroller::scroller(format!("shell-output-{id}")).stick_bottom().build::<H>(p, output_box, output_inner);
+    Some(build_panel_frame(host.knobs(), p, id, header, output).on_press(|_: &mut H| {}))
 }
 
 fn select_shell(host: &mut dyn SubagentsHost, shell: Shell, tx: &mut Tx) {
@@ -195,7 +199,7 @@ fn back_pressed(host: &mut dyn SubagentsHost, tx: &mut Tx) {
     dispatch(host, Event::Back);
 }
 
-fn build_row_shell(p: &Pal, key: &str, mark: &'static rune::Icon, command: &str, end_el: El) -> El {
+fn build_row_shell(p: &Pal, key: &str, mark: El, command: &str, end_el: El) -> El {
     row()
         .key(key)
         .role("menuitem")
@@ -210,16 +214,17 @@ fn build_row_shell(p: &Pal, key: &str, mark: &'static rune::Icon, command: &str,
         .hover(p.row_active)
         .hover_motion(INSTANT, INSTANT)
         .hover_group_focus()
-        .child(icon(mark, 16.0).key("mark").color(p.icon_muted))
-        .child(text(one_line(command)).key("command").font(COMMAND).color(p.text).truncate_fade().grow(1.0).shrink().min_w(0.0))
+        .child(mark)
+        .child(text(one_line(command)).key("command").font(COMMAND).color(p.text).truncate_fade_width(TITLE_FADE_EM).grow(1.0).shrink().min_w(0.0))
         .child(end_el)
 }
 
 /// A command as its row shows it, on one line as the subagents' titles are: each run of
-/// whitespace, line breaks included, as one space (`white-space: nowrap`). A line break would
-/// otherwise start a new line even in unwrapped text and spill over the rows around it.
+/// collapsible whitespace, line breaks included, as one space while preserving non-breaking spaces
+/// (`white-space: nowrap`). A line break would otherwise start a new line even in unwrapped text
+/// and spill over the rows around it.
 pub fn one_line(command: &str) -> String {
-    command.split_whitespace().collect::<Vec<_>>().join(" ")
+    rune::text::collapse_whitespace(command).into_owned()
 }
 
 /// The Stop pill: "Stop", its tooltip saying what it stops; pressed once it turns into a red
@@ -235,7 +240,7 @@ fn build_stop_button_shell(p: &Pal, kind: Kind, stopping: bool, armed: bool) -> 
     // the pointer reaches it (`packages/app/src/session/composer/activity-chips.css:101-114`).
     let b = row().key("stop").role("button").label(label).h(20.0).center().radius(4.0);
     if stopping {
-        return b.w(20.0).child(rune_kit::Loader::new().size(14.0).build(kit(p))).disabled(true).busy(true);
+        return b.w(20.0).child(rune_kit::Loader::new().size(14.0).build(&kit(p))).disabled(true).busy(true);
     }
     let word = opencode_i18n::t!("session.activity.shell.stop");
     let (words, ink, fill, hover) = if armed {
@@ -365,12 +370,12 @@ fn build_panel_sections(host: &dyn SubagentsHost, p: &Pal, sh: &Shell, phase: Ph
     (header, output_box, output_inner)
 }
 
-fn build_panel_frame(knobs: &Knobs, p: &Pal, header: El, output: El) -> El {
+fn build_panel_frame(knobs: &Knobs, p: &Pal, id: &str, header: El, output: El) -> El {
     col()
-        .key("activity-panel")
+        .key(format!("activity-panel-{id}"))
         .role("menu")
         .label_static(opencode_i18n::t!("session.activity.section.shells"))
-        .above("activity-chip", 8.0)
+        .above(format!("activity-chip-{id}"), 8.0)
         .w(WIDE)
         .padding(PANEL_PAD)
         .radius(PANEL_RADIUS)

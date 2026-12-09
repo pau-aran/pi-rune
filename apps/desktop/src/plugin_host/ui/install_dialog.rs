@@ -24,13 +24,13 @@ pub fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
     let k = kit(p);
     let words = |body: String| text(body).font(BODY).color(p.muted).wrap().w_full();
     let cancel = button(t!("common.cancel"), ButtonVariant::Ghost)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| dispatch(s, Event::Cancel, tx))
-        .build(k)
+        .on_press(|s: &mut App, tx: &mut Tx| dispatch(s, Event::Cancel, tx))
+        .build(&k)
         .key("plugin-install-cancel");
     let confirm = |label: &str| {
         button(label, ButtonVariant::Danger)
-            .on_press_tx(|s: &mut App, tx: &mut Tx| dispatch(s, Event::Confirm, tx))
-            .build(k)
+            .on_press(|s: &mut App, tx: &mut Tx| dispatch(s, Event::Confirm, tx))
+            .build(&k)
             .key("plugin-install-confirm")
     };
     let (title, body, footer) = match s.kernel.slots.get(&INSTALL) {
@@ -59,24 +59,24 @@ pub fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
                 .invalid(error.is_some())
                 .on_edit(|s: &mut App| s.kernel.slots.get_mut(&LINK))
                 .on_submit(submit)
-                .build(k)
+                .build(&k)
                 .key("plugin-install-link")
                 .autofocus();
             let error = error.as_ref().map(|e| text(e.clone()).font(BODY).color(p.danger).wrap().w_full().role("alert"));
-            let install = button(t!("rune.plugins.link.install"), ButtonVariant::Submit).on_press_tx(submit).build(k).key("plugin-install-confirm");
+            let install = button(t!("rune.plugins.link.install"), ButtonVariant::Submit).on_press(submit).build(&k).key("plugin-install-confirm");
             let body = vec![words(t!("rune.plugins.link.body").to_owned()), field].into_iter().chain(error).collect();
             (t!("rune.plugins.link.title"), body, vec![cancel, install])
         }
         State::Cloning { what, .. } => {
-            let busy = button(t!("rune.plugins.link.cloning"), ButtonVariant::Loading).build(k).key("plugin-install-busy");
+            let busy = button(t!("rune.plugins.link.cloning"), ButtonVariant::Loading).build(&k).key("plugin-install-busy");
             (t!("rune.plugins.link.title"), vec![words(what.clone())], vec![busy])
         }
         State::Choosing(_, subs) => {
             let choices = subs.iter().map(|sub| {
                 let pick = sub.clone();
                 button(sub.clone(), ButtonVariant::Outline)
-                    .on_press_tx(move |s: &mut App, tx: &mut Tx| dispatch(s, Event::Choose(pick.clone()), tx))
-                    .build(k)
+                    .on_press(move |s: &mut App, tx: &mut Tx| dispatch(s, Event::Choose(pick.clone()), tx))
+                    .build(&k)
                     .key(format!("plugin-install-choose-{sub}"))
             });
             let body = std::iter::once(words(t!("rune.plugins.link.choose.body").to_owned())).chain(choices).collect();

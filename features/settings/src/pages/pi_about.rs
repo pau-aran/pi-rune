@@ -78,7 +78,7 @@ fn version_button<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .hover_group_focus()
         .hover(p.layer2)
         .focus_default(p)
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| copy_version(s, &copy, tx))
+        .on_press(move |s: &mut H, tx: &mut Tx| copy_version(s, &copy, tx))
         .child(text(label).font(BODY).color(p.muted).group_color(p.text))
 }
 

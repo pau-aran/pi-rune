@@ -46,7 +46,7 @@ pub fn default_user_menu<S: TimelineHost>(s: &S, p: &Pal, id: &str, body: &str) 
     let glyph = crate::copied::glyph(s, &copy_key, 14.0, p.icon_muted);
     Some(
         user_menu_button(p, format!("copy-{id}"), opencode_i18n::t!("ui.message.copyMessage"), false)
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            .on_press(move |s: &mut S, tx: &mut Tx| {
                 tx.copy(copied.clone());
                 crate::copied::mark_copied(s, copy_key.clone(), tx);
             })
@@ -99,20 +99,17 @@ pub fn prompt_meta<S: TimelineHost>(s: &S, t: &Transcript, message: Option<usize
 /// sits 4 apart with the trailing corners tightened where they meet (`above`, `below`).
 ///
 /// Its actions open from a chevron in its top trailing corner, shown while the bubble is
-/// hovered (or its menu is open) over a 16 pt fade of the bubble's colour; under it a 20 pt
-/// line 8 below names the model (`meta`) while the bubble is hovered. A run's earlier prompts
-/// fold that line away.
+/// hovered (or its menu is open) over a 16 pt fade of the bubble's colour.
 ///
-/// `steer` (the key its Pending matches by, `RowContent::Pending`) draws an undelivered steer: on `layer-01`, with Pending in view at
-/// all times under it. Pending sits in the meta room, outside the bubble, so it never rides the
-/// bubble's flight in from the composer.
+/// `pending` (`RowContent::Pending`) draws an undelivered steer on `layer-01`, while the shared
+/// `RowContent::PendingFooter` renders "Pending" below the run so it never rides the bubble's
+/// flight in from the composer.
 ///
 /// `quotes` are the prompt's comment cards: inside the bubble under its words (`message-content.tsx:697-699`,
 /// `message-part.css:1931-1967`), or in its place when it has none.
 #[allow(clippy::too_many_arguments)]
-pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, body: &str, place: Place, glow: f32, steer: Option<&str>, quotes: Option<El>, meta: &[(String, bool)]) -> El {
+pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, body: &str, place: Place, glow: f32, pending: bool, quotes: Option<El>) -> El {
     let Place { above, below, top: over, fold } = place;
-    let pending = steer.is_some();
     let menu = s.user_menu(p, session, id, body, pending);
     let open = s.user_menu_open_on(id);
     let (top, end) = (if above { 4.0 } else { 10.0 }, if below { 4.0 } else { 10.0 });
@@ -140,66 +137,96 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
         );
     }
     let ink = if pending { p.muted } else { p.text };
-    // Mentions read as badges (copying as their text); plain http(s) URLs become clickable links
-    // (`packages/session-ui/src/message/message-content.tsx` `CurrentHighlightedText`,
-    // `packages/session-ui/src/components/message-part.css:195-213`).
-    let (shown, badges, spans, links, paths) = crate::user_parts::bubble_badges(s, p, id, body, ink);
-    let highlights = if !pending { s.find_text_highlights(p, &format!("u-{id}")) } else { Vec::new() };
-    // File and folder badges, and (when the prompt contains RTL text) the paths, calls, flags
-    // and file names typed around them, each keep their own left-to-right order in the line.
-    // Pure-LTR text needs no LRI/PDI isolates around ASCII tokens (`message-part.css:176,192-198`),
-    // avoiding unnecessary run splits that perturb kerning and subpixel glyph placement.
-    let units: Vec<_> = if has_rtl(&shown) {
-        rune::text::ltr_units(&shown)
-            .into_iter()
-            .filter(|u| !badges.iter().any(|(r, _)| r.start < u.end && u.start < r.end))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let mut words = text(shown.clone()).key(format!("text-{id}")).font(crate::style::bubble_font(p.dark)).color(ink).wrap_anywhere().pills(badges).text_highlights(highlights);
-    if !spans.is_empty() {
-        words = words.spans(spans);
-    }
-    for r in paths.into_iter().chain(units) {
-        words = words.isolate(r, rune::Direction::Ltr);
-    }
-    if !links.is_empty() {
-        for link in links {
-            words = words.link(link);
-        }
-        let msg_session = (!session.is_empty()).then(|| session.to_owned());
-        let msg_id = id.to_owned();
-        words = words
-            .on_link(|s: &mut S, link: &str, tx: &mut Tx| {
-                if let Some(sid) = crate::user_parts::session_of_link(link) {
-                    // A chip, not an address: a middle click on it does nothing.
-                    if tx.button() != rune::PointerButton::Middle {
-                        s.open_session(sid, tx);
-                    }
-                } else {
-                    tx.instant();
-                    s.open_link(link, tx);
-                }
-            })
-            .on_link_secondary(move |s: &mut S, link: &str, press, tx: &mut Tx| {
-                if let Some(sid) = crate::user_parts::session_of_link(link) {
-                    s.session_chip_menu(sid, press, tx);
-                } else if !s.reply_link_menu(link, press, tx) {
-                    let at = crate::images::menu::MenuAt {
-                        session: msg_session.clone().or_else(|| s.active_session_id().map(str::to_owned)),
-                        message: Some(msg_id.clone()),
-                        image: None,
-                    };
-                    s.context_menu(at, press, tx);
-                }
-            });
-    }
-    // Each line reads in the direction of its own words, inside the bubble's
-    // (`message-part.css:176`, `:224`: `unicode-bidi: plaintext`).
-    let words = readable(p, words).dir_by_paragraph();
     let inline = quotes.is_some() && s.inline_quotes();
     let has_body = !body.trim().is_empty();
+    let quotes_beside = !inline && quotes.is_some() && has_body;
+    let use_md = crate::user_markdown::active_on(body);
+    let (words, plain_shown, fold) = if use_md {
+        let resolved_fold = if fold.viewport == 0.0 {
+            let vp = if s.fold_user_messages() && crate::fold::needs_viewport(body) {
+                crate::fold::viewport_for(s, session, body)
+            } else {
+                crate::fold::default_viewport()
+            };
+            crate::fold::Fold { viewport: vp, past: fold.past }
+        } else {
+            fold
+        };
+        let wrap_w = crate::fold::text_width(resolved_fold.viewport, quotes_beside);
+        let md = crate::user_markdown::view::<S>(s, p, session, id, body, pending, ink, wrap_w);
+        (md, None, resolved_fold)
+    } else {
+        // Mentions read as badges (copying as their text); plain http(s) URLs become clickable links
+        // (`packages/session-ui/src/message/message-content.tsx` `CurrentHighlightedText`,
+        // `packages/session-ui/src/components/message-part.css:195-213`).
+        let (shown, badges, spans, links, paths) = crate::user_parts::bubble_badges(s, p, id, body, ink);
+        let highlights = if !pending { s.find_text_highlights(p, &format!("u-{id}")) } else { Vec::new() };
+        // File and folder badges, and (when the prompt contains RTL text) the paths, calls, flags
+        // and file names typed around them, each keep their own left-to-right order in the line.
+        // Pure-LTR text needs no LRI/PDI isolates around ASCII tokens (`message-part.css:176,192-198`),
+        // avoiding unnecessary run splits that perturb kerning and subpixel glyph placement.
+        let units: Vec<_> = if has_rtl(&shown) {
+            rune::text::ltr_units(&shown)
+                .into_iter()
+                .filter(|u| !badges.iter().any(|(r, _)| r.start < u.end && u.start < r.end))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let mut words = text(shown.clone()).key(format!("text-{id}")).font(crate::style::bubble_font(p.dark)).color(ink).wrap_anywhere().pills(badges).text_highlights(highlights);
+        if !spans.is_empty() {
+            words = words.spans(spans);
+        }
+        for r in paths.into_iter().chain(units) {
+            words = words.isolate(r, rune::Direction::Ltr);
+        }
+        if !links.is_empty() {
+            for link in links {
+                words = words.link(link);
+            }
+            let msg_session = (!session.is_empty()).then(|| session.to_owned());
+            let msg_id = id.to_owned();
+            words = words
+                .on_link(|s: &mut S, link: &str, tx: &mut Tx| {
+                    if let Some(sid) = crate::user_parts::session_of_link(link) {
+                        // A chip, not an address: a middle click on it does nothing.
+                        if tx.button() != rune::PointerButton::Middle {
+                            s.open_session(sid, tx);
+                        }
+                    } else {
+                        tx.instant();
+                        s.open_link(link, tx);
+                    }
+                })
+                .on_link_secondary(move |s: &mut S, link: &str, press, tx: &mut Tx| {
+                    if let Some(sid) = crate::user_parts::session_of_link(link) {
+                        s.session_chip_menu(sid, press, tx);
+                    } else if !s.reply_link_menu(link, press, tx) {
+                        let at = crate::images::menu::MenuAt {
+                            session: msg_session.clone().or_else(|| s.active_session_id().map(str::to_owned)),
+                            message: Some(msg_id.clone()),
+                            image: None,
+                        };
+                        s.context_menu(at, press, tx);
+                    }
+                });
+        }
+        // Each line reads in the direction of its own words, inside the bubble's
+        // (`message-part.css:176`, `:224`: `unicode-bidi: plaintext`).
+        let words = readable(p, words).dir_by_paragraph();
+        // A `0.0` sentinel requests exact boolean threshold evaluation against badge-expanded `shown`.
+        let resolved_fold = if fold.viewport == 0.0 {
+            let vp = if s.fold_user_messages() && crate::fold::needs_viewport(&shown) {
+                crate::fold::viewport_for(s, session, &shown)
+            } else {
+                crate::fold::default_viewport()
+            };
+            crate::fold::Fold { viewport: vp, past: fold.past }
+        } else {
+            fold
+        };
+        (words, Some(shown), resolved_fold)
+    };
     // Inline quotes follow the words inside the fold, 8 pt under them, so Collapse long messages
     // folds the whole bubble; without words they give the message a bubble of its own
     // (`message-content.tsx` `renderBody`, `bubble`).
@@ -208,18 +235,14 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     } else {
         (words, quotes)
     };
-    // A `0.0` sentinel requests exact boolean threshold evaluation against badge-expanded `shown`.
-    let fold = if fold.viewport == 0.0 {
-        let vp = if s.fold_user_messages() && crate::fold::needs_viewport(&shown) {
-            crate::fold::viewport_for(s, session, &shown)
-        } else {
-            crate::fold::default_viewport()
-        };
-        crate::fold::Fold { viewport: vp, past: fold.past }
+    let fold_src = plain_shown.as_deref().unwrap_or(body);
+    let base_surface = opencode_ui::palette::flat(fill, p.bg_base);
+    let surface = if glow > 0.0 {
+        opencode_ui::palette::flat(p.lift.alpha(0.1 * glow), base_surface)
     } else {
-        fold
+        base_surface
     };
-    let words = crate::fold::view(s, p, id, &shown, words, fold, quotes.is_some() && has_body);
+    let words = crate::fold::view(s, p, id, fold_src, words, fold, quotes.is_some() && has_body, surface);
     let mut face = match quotes {
         Some(quotes) if inline => bubble.child(quotes),
         Some(cards) if !has_body => cards.key("bubble"),
@@ -231,7 +254,7 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
         // never compete with it (`message-part.css:499-525`).
         // It stands at the end of the first line, on its right when that line reads left to right
         // and on its left when it reads right to left, so it never covers the prompt's first word.
-        let rtl = shown.lines().next().and_then(rune::Direction::of) == Some(rune::Direction::Rtl);
+        let rtl = fold_src.lines().next().and_then(rune::Direction::of) == Some(rune::Direction::Rtl);
         let (from, to) = if rtl { (fill, fill.alpha(0.0)) } else { (fill.alpha(0.0), fill) };
         let fade = el().key("menu-fade").w(16.0).h(20.0).linear_gradient(std::f32::consts::FRAC_PI_2, [(0.0, from), (1.0, to)]);
         let under = el().key("menu-under").size(20.0, 20.0).fill(fill).child(button);
@@ -242,14 +265,10 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     // A right-click anywhere on the bubble opens the chevron's menu, at the pointer.
     let face = crate::images::menu::on_message::<S>(face, session, id);
     let status = s.user_status(p, id);
-    // User prompts don't show the assistant model name (and don't reserve 28 pt of dead space
-    // underneath them); only an undelivered pending steer reserves room for "Pending".
-    let _ = meta;
     let c = col()
         .w_full()
         .pt(over)
         .child(row().w_full().justify_end().child(row().w_frac(0.82).justify_end().child(face)));
-    let _ = (below, steer);
     match status {
         Some(status) => c.child(row().key("actions").w_full().h(20.0).mt(8.0).justify_end().child(status)),
         None => c,
@@ -340,7 +359,7 @@ pub fn worked_for(t: &Transcript, mi: usize) -> Option<i64> {
         return None;
     }
     let first = steps().next()?.created;
-    let last = steps().filter_map(|a| a.completed).max()?;
+    let last = steps().filter_map(|a| a.completed.get()).max()?;
     Some(last - first)
 }
 
@@ -486,7 +505,7 @@ pub(super) fn reply_meta_stamp<S: TimelineHost>(s: &S, t: &Transcript, message: 
     });
     let end = t.messages[message..].iter().position(|m| matches!(m, Message::User { .. } | Message::Note { .. })).map_or(t.messages.len(), |n| message + n);
     let done = t.messages[from..end].iter().rev().find_map(|m| match m {
-        Message::Assistant(a) => a.completed,
+        Message::Assistant(a) => a.completed.get(),
         _ => None,
     });
     if let (Some(done), Some(since)) = (done, started.or(first_step)) {
@@ -528,7 +547,7 @@ pub(super) fn reply_meta<S: TimelineHost>(s: &S, t: &Transcript, message: usize)
     let from = prompt.map_or(0, |i| i + 1);
     let end = t.messages[message..].iter().position(|m| matches!(m, Message::User { .. } | Message::Note { .. })).map_or(t.messages.len(), |n| message + n);
     let done = t.messages[from..end].iter().rev().find_map(|m| match m {
-        Message::Assistant(a) => a.completed,
+        Message::Assistant(a) => a.completed.get(),
         _ => None,
     });
     if let (Some(done), Some(from)) = (done, started.or(first_step)) {
@@ -628,6 +647,39 @@ pub fn markdown_view<S: TimelineHost>(p: &Pal, src: &str, fade: f32, streaming: 
     markdown_tinted::<S>(p, src, fade, streaming, p.text, crate::style::content_w())
 }
 
+/// Resolved top-level row container geometry and `MarkdownStyle` for a reply segment.
+fn table_bleed_style<S: TimelineHost>(s: &S, p: &Pal, body: &str, allow_bleed: bool) -> (rune_kit::MarkdownStyle, bool, f32, f32) {
+    use opencode_ui::readability::{TableWidth, table_width};
+    let col_w = crate::style::content_w().max(0.0);
+    let tw = table_width();
+    if allow_bleed && tw != TableWidth::Column && super::group_hash::may_have_table(body) {
+        let avail_w = crate::genui::pane_width(s);
+        if avail_w > col_w {
+            let measure = if p.readable { col_w.min(560.0) } else { col_w };
+            return match tw {
+                TableWidth::BleedRight => {
+                    let gutter = (avail_w - col_w) * 0.5;
+                    let bleed_w = col_w + gutter;
+                    let style = reply_style(p, bleed_w)
+                        .prose_width(measure)
+                        .diagram_max_width(col_w);
+                    (style, false, avail_w, gutter)
+                }
+                TableWidth::BleedSymmetric => {
+                    let style = reply_style(p, avail_w)
+                        .prose_width(measure)
+                        .prose_center(true)
+                        .diagram_max_width(col_w);
+                    (style, false, avail_w, 0.0)
+                }
+                TableWidth::Column => unreachable!(),
+            };
+        }
+    }
+    let (width, bool_code_ov) = super::group_hash::markdown_width(s, body);
+    (reply_style(p, width), bool_code_ov, col_w, 0.0)
+}
+
 /// A reply's markdown, `message` being the reply it is: a right-click on it (or on one of its
 /// images) opens the reply's menu.
 /// `prompt` is the direction of the prompt the reply answers, which it reads in until its own
@@ -635,36 +687,49 @@ pub fn markdown_view<S: TimelineHost>(p: &Pal, src: &str, fade: f32, streaming: 
 // Public markdown row helper kept stable for callers across apps and features.
 #[allow(clippy::too_many_arguments)]
 pub fn markdown_view_find<S: TimelineHost>(s: &S, p: &Pal, row_key: &str, src: &str, fade: f32, streaming: bool, message: Option<&str>, prompt: Option<rune::Direction>) -> El {
+    markdown_view_inner(s, p, row_key, src, fade, streaming, message, prompt, false).0
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn markdown_view_top<S: TimelineHost>(s: &S, p: &Pal, row_key: &str, src: &str, fade: f32, streaming: bool, message: Option<&str>, prompt: Option<rune::Direction>) -> (El, f32, f32) {
+    markdown_view_inner(s, p, row_key, src, fade, streaming, message, prompt, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn markdown_view_inner<S: TimelineHost>(s: &S, p: &Pal, row_key: &str, src: &str, fade: f32, streaming: bool, message: Option<&str>, prompt: Option<rune::Direction>, allow_bleed: bool) -> (El, f32, f32) {
     // Session ids read as chips, except while Find marks the text as written.
     let hits = s.find_row_hits(row_key);
     let chips = if hits.is_none() { crate::session_chips::chips(s, src) } else { None };
     let tips = if chips.is_some() { crate::session_chips::tips(s, src) } else { Vec::new() };
     let src = chips.as_deref().unwrap_or(src);
     let links = s.code_links(src, streaming);
+    let col_w = crate::style::content_w().max(0.0);
     // A reply with a ```ui outline in it draws it as parts (`genui`); any other takes this path.
     let media = crate::images::markdown::MdMedia { message: message.map(std::rc::Rc::from), scope: Some(std::rc::Rc::from(row_key)), ..crate::images::md_media(s) };
-    let render = |body: &str, section_hits, highlights| {
-        crate::genui::reply(s, p, row_key, body, fade, streaming, section_hits, &tips, links.clone()).unwrap_or_else(|| {
-            let (width, bool_code_ov) = super::group_hash::markdown_width(s, body);
-            let wrap = crate::style::CodeWrap::of(s, row_key)
-                .with_overflow_frame(bool_code_ov.then(|| crate::genui::column_frame_key(s)).flatten());
-            crate::style::markdown_styled_wrap::<S, _>(
-                p,
-                body,
-                fade,
-                streaming,
-                reply_style(p, width),
-                highlights,
-                crate::copied::current(s),
-                Some(media.clone()),
-                &tips,
-                prompt,
-                links.clone(),
-                wrap,
-            )
-        })
+    let render = |body: &str, section_hits, highlights| -> (El, f32, f32) {
+        if let Some(view) = crate::genui::reply(s, p, row_key, body, fade, streaming, section_hits, &tips, links.clone()) {
+            return (view, col_w, 0.0);
+        }
+        let (style, bool_code_ov, row_max_w, row_pl) = table_bleed_style(s, p, body, allow_bleed);
+        let wrap = crate::style::CodeWrap::of(s, row_key)
+            .with_overflow_frame(bool_code_ov.then(|| crate::genui::column_frame_key(s)).flatten());
+        let el = crate::style::markdown_styled_wrap::<S, _>(
+            p,
+            body,
+            fade,
+            streaming,
+            style,
+            highlights,
+            crate::copied::current(s),
+            Some(media.clone()),
+            &tips,
+            prompt,
+            links.clone(),
+            wrap,
+        );
+        (el, row_max_w, row_pl)
     };
-    let el = crate::video::reply(s, p, row_key, src, streaming, |range, suffix| {
+    let (el, row_max_w, row_pl) = crate::video::reply(s, p, row_key, src, streaming, |range, suffix| {
         let marks = crate::genui::hits_in(hits, &range);
         let active = marks.iter().position(|(_, _, on)| *on);
         let ranges: Vec<_> = marks.iter().map(|(_, m, _)| m.clone()).collect();
@@ -698,11 +763,12 @@ pub fn markdown_view_find<S: TimelineHost>(s: &S, p: &Pal, row_key: &str, src: &
             links.clone(),
             wrap,
         )
-    }).unwrap_or_else(|| render(src, hits, s.find_markdown_highlights(p, row_key)));
-    match message {
+    }).map_or_else(|| render(src, hits, s.find_markdown_highlights(p, row_key)), |v| (v, col_w, 0.0));
+    let el = match message {
         Some(id) => crate::images::menu::on_message::<S>(el, "", id),
         None => el,
-    }
+    };
+    (el, row_max_w, row_pl)
 }
 
 /// Convenience wrapper with explicit body colour and diagram max width.

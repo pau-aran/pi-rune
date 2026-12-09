@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use opencode_kit::client::{Ticket, TicketKind, Write};
 use opencode_kit::mention;
-use opencode_kit::model::{Message, SessionInfo, Transcript};
+use opencode_kit::model::{Message, OptTimestamp, SessionInfo, SessionOutcome, SharedStr, Transcript};
 use opencode_kit::wire_error::WireError;
 use opencode_search::query::cycle;
 use opencode_ui::widgets::{DialogSize, dialog_window};
@@ -203,10 +203,12 @@ fn is_root_session(host: &dyn ForkHost, session: &str) -> bool {
 }
 
 fn has_visible_user_message(host: &dyn ForkHost, session: &str) -> bool {
-    let revert = host.session(session).and_then(|i| i.revert.as_deref());
+    let revert = host.session(session).and_then(SessionInfo::revert);
     let Some(t) = host.transcript(session) else { return false };
-    let shown = t.visible_len(revert);
-    t.messages[..shown].iter().any(|m| matches!(m, Message::User { .. }))
+    match revert {
+        None => t.has_user_message(),
+        Some(b) => t.user_message_ids().into_iter().any(|id| id < b),
+    }
 }
 
 /// Whether `/fork` and `⌘K → Fork from message` are enabled on the open session.
@@ -304,31 +306,31 @@ fn create_fixture_fork(host: &mut dyn ForkHost, session: &str, before_message: O
     let now = host.now_ms();
     let info = match host.session(session).cloned() {
         Some(parent) => SessionInfo {
-            id: forked_id.clone(),
+            id: SharedStr::from(forked_id.as_str()),
             parent: None,
             project: parent.project,
-            title: fork_title(&parent.title),
+            title: fork_title(&parent.title).into_boxed_str(),
             directory: parent.directory,
             updated: now,
             model: parent.model,
             cost: 0.0,
-            idle: Some(now),
-            viewed: Some(now),
+            idle: OptTimestamp::some(now),
+            viewed: OptTimestamp::some(now),
             agent: parent.agent,
             created: now,
-            outcome: None,
-            revert: None,
+            outcome: SessionOutcome::None,
+            cold: None,
             ..Default::default()
         },
         None => SessionInfo {
-            id: forked_id.clone(),
-            title: fork_title(""),
+            id: SharedStr::from(forked_id.as_str()),
+            title: fork_title("").into_boxed_str(),
             updated: now,
             created: now,
             ..Default::default()
         },
     };
-    let revert = host.session(session).and_then(|i| i.revert.as_deref());
+    let revert = host.session(session).and_then(SessionInfo::revert);
     let copied: Vec<Message> = host
         .transcript(session)
         .map(|t| {
@@ -341,7 +343,7 @@ fn create_fixture_fork(host: &mut dyn ForkHost, session: &str, before_message: O
         })
         .unwrap_or_default();
     host.upsert_session_front(info);
-    host.insert_transcript(forked_id.clone(), Transcript { session: forked_id.clone(), messages: copied });
+    host.insert_transcript(forked_id.clone(), Transcript::new(forked_id.clone(), copied));
     forked_id
 }
 
@@ -401,7 +403,7 @@ pub fn close(host: &mut dyn ForkHost, restore_focus: bool) {
 /// All non-empty user messages of the open session, newest first (`fork-dialog.tsx`).
 pub fn messages(host: &dyn ForkHost) -> Vec<ForkableMessage> {
     let Some(session) = host.active_session_id() else { return Vec::new() };
-    let revert = host.session(session).and_then(|i| i.revert.as_deref());
+    let revert = host.session(session).and_then(SessionInfo::revert);
     let Some(t) = host.transcript(session) else { return Vec::new() };
     let shown = t.visible_len(revert);
     let mut out: Vec<ForkableMessage> = t.messages[..shown]
@@ -509,7 +511,7 @@ pub fn settled(host: &mut dyn ForkHost, attempt: u32, result: Result<Option<Sess
     let attempt = Attempt(attempt);
     let event = match result {
         Ok(Some(forked)) => {
-            let id = forked.id.clone();
+            let id = forked.id.to_string();
             host.upsert_session_front(forked);
             Event::Succeeded { attempt, forked: id }
         }
@@ -662,7 +664,7 @@ fn row_shell(p: &Pal, item: &ForkableMessage, is_active: bool, is_pending: bool,
     let trailing = if is_pending {
         // Past `SLOW` the wait says what it waits for (Desktop's loader says nothing).
         let words = slow.then(|| text(opencode_i18n::t!("rune.fork.slow")).key("slow").font(UI).color(p.muted));
-        Some(row().key("pending").gap(6.0).center_y().children(words).child(rune_kit::Loader::new().size(12.0).build(opencode_ui::palette::kit(p))))
+        Some(row().key("pending").gap(6.0).center_y().children(words).child(rune_kit::Loader::new().size(12.0).build(&opencode_ui::palette::kit(p))))
     } else {
         (!item.time.is_empty()).then(|| text(item.time.clone()).key("time").font(TIME).color(p.muted))
     };
@@ -745,7 +747,7 @@ pub fn view<H: ForkHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> [El; 2] {
         .on_edit(|s: &mut H| &mut s.fork_mut().search)
         .on_input_change(|s: &mut H, tx: &mut Tx| on_query_change(s, tx))
         .on_input_key(|s: &mut H, ev, tx| key_or_shortcut(s, ev, tx));
-    let clear = typed.then(|| clear_button_shell(p).on_press_tx(|s: &mut H, tx: &mut Tx| clear_search(s, tx)));
+    let clear = typed.then(|| clear_button_shell(p).on_press(|s: &mut H, tx: &mut Tx| clear_search(s, tx)));
     let search = row()
         .key("fork-field")
         .h(28.0)
@@ -774,7 +776,7 @@ pub fn view<H: ForkHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> [El; 2] {
             let (sid, mid, hover_id) = (session.clone(), item.id.clone(), item.id.clone());
             let r = row_shell(p, item, is_active, is_pending, slow)
                 .on_hover_change(move |s: &mut H, inside, tx: &mut Tx| on_row_hover(s, &hover_id, inside, tx))
-                .on_press_tx(move |s: &mut H, tx: &mut Tx| on_row_press(s, &sid, &mid, tx));
+                .on_press(move |s: &mut H, tx: &mut Tx| on_row_press(s, &sid, &mid, tx));
             el = el.child(r);
         }
         (el, list_items.len() as f32 * (ROW_H + ROW_GAP) - ROW_GAP + 6.0)

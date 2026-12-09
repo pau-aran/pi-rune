@@ -15,6 +15,11 @@ use crate::pickers::PickerHost as _;
 pub(crate) static CONNECT: Slot<Connect> = Slot::new();
 static CATALOGS: Slot<Catalogs> = Slot::new();
 
+/// Approximate heap bytes cached in this window's Connect `Catalogs` slot (untracked).
+pub(crate) fn catalogs_estimated_bytes(app: &App) -> usize {
+    app.kernel.slots.try_untracked(&CATALOGS).map_or(0, Catalogs::estimated_bytes)
+}
+
 impl ConnectHost for App {
     fn connect(&self) -> &Connect {
         self.kernel.slots.get(&CONNECT)
@@ -200,7 +205,7 @@ impl ConnectHost for App {
     }
 
     fn apply_connected_model(&mut self, key: &str, variant: Option<&str>, scope: Option<&str>, tx: &mut Tx) {
-        let Some(m) = self.composer_ext.pickers.catalog.models.iter().find(|m| m.key == key).cloned() else { return };
+        let Some(m) = self.composer_ext.pickers.catalog.models.iter().find(|m| m.key.as_ref() == key).cloned() else { return };
         if scope.is_none() {
             self.close_settings();
             self.new_session(tx);
@@ -304,7 +309,7 @@ impl App {
     }
 
     /// Cell identity and version of the provider/integration catalog slot (registers a tracked read).
-    pub(crate) fn catalogs_stamp(&self) -> (u32, u64) {
+    pub(crate) fn catalogs_stamp(&self) -> (u64, u64) {
         let _ = self.kernel.slots.get(&CATALOGS);
         (self.kernel.slots.cell_id(&CATALOGS), self.kernel.slots.version(&CATALOGS))
     }
@@ -375,7 +380,7 @@ impl Feature<App> for ConnectFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new(OVERLAY_ID)
                 .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     view::layer(s, p, cx)
                 })
                 .above(crate::message_nav::JUMP_OVERLAY_ID)
@@ -385,7 +390,7 @@ impl Feature<App> for ConnectFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new(WELCOME_OVERLAY_ID)
                 .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     welcome::layer(s, p, cx)
                 })
                 .above(OVERLAY_ID)
@@ -394,7 +399,7 @@ impl Feature<App> for ConnectFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new(USAGE_LIMIT_OVERLAY_ID)
                 .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     usage_limit::layer(s, p, cx)
                 })
                 .above(WELCOME_OVERLAY_ID)
@@ -403,7 +408,7 @@ impl Feature<App> for ConnectFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new(UNPAID_OVERLAY_ID)
                 .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
+                    let p = &crate::palette::pal(s.dark(cx));
                     unpaid::layer(s, p, cx)
                 })
                 .above(USAGE_LIMIT_OVERLAY_ID)
@@ -441,30 +446,30 @@ mod scenes {
 
     /// 25 models from Drive, the first of them picked.
     fn long_models(s: &mut App) {
-        s.composer_ext.pickers.catalog.models.retain(|m| m.provider != "drive");
-        s.composer_ext.pickers.catalog.models.extend((1..=25).map(|i| crate::pickers::Model {
-            key: format!("drive:model-{i}"),
-            id: format!("model-{i}"),
-            provider: "drive".into(),
-            group: "Drive".into(),
-            name: format!("Drive Model {i}"),
-            variants: vec![],
-            hidden: false,
-            free: false,
-            latest: false,
-            inputs: vec![],
-            tools: true,
-        }));
+        s.composer_ext.pickers.catalog.mutate_models(|models| {
+            models.retain(|m| m.provider != "drive");
+            models.extend((1..=25).map(|i| crate::pickers::Model {
+                key: format!("drive:model-{i}").into_boxed_str(),
+                id: format!("model-{i}"),
+                provider: "drive".into(),
+                group: "Drive".into(),
+                name: format!("Drive Model {i}"),
+                tools: true,
+                ..Default::default()
+            }));
+        });
         super::preview_step(s, "drive", Step::Models);
     }
 
     /// Single-provider models scene: keeps live Drive models when present, or seeds sample ones for fixture runs.
     fn single_models(s: &mut App) {
         if !s.composer_ext.pickers.catalog.models.iter().any(|m| m.provider == "drive") {
-            s.composer_ext.pickers.catalog.models.extend([
-                crate::pickers::Model { key: "drive:simulated".into(), id: "simulated".into(), provider: "drive".into(), group: "Drive".into(), name: "Drive Simulated".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true },
-                crate::pickers::Model { key: "drive:fast".into(), id: "fast".into(), provider: "drive".into(), group: "Drive".into(), name: "Drive Fast".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true },
-            ]);
+            s.composer_ext.pickers.catalog.mutate_models(|models| {
+                models.extend([
+                    crate::pickers::Model { key: "drive:simulated".into(), id: "simulated".into(), provider: "drive".into(), group: "Drive".into(), name: "Drive Simulated".into(), tools: true, ..Default::default() },
+                    crate::pickers::Model { key: "drive:fast".into(), id: "fast".into(), provider: "drive".into(), group: "Drive".into(), name: "Drive Fast".into(), tools: true, ..Default::default() },
+                ]);
+            });
         }
         super::preview_step(s, "drive", Step::Models);
     }
@@ -481,10 +486,12 @@ mod scenes {
                 ProviderInfo { id: "ws-anthropic".into(), name: "Acme / Anthropic".into(), integration: Some("opencode".into()) },
             ],
         );
-        s.composer_ext.pickers.catalog.models.extend([
-            crate::pickers::Model { key: "ws-openai:gpt-5".into(), id: "gpt-5".into(), provider: "ws-openai".into(), group: "Acme / OpenAI".into(), name: "GPT-5".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true },
-            crate::pickers::Model { key: "ws-anthropic:claude-sonnet".into(), id: "claude-sonnet".into(), provider: "ws-anthropic".into(), group: "Acme / Anthropic".into(), name: "Claude Sonnet".into(), variants: vec![], hidden: false, free: false, latest: false, inputs: vec![], tools: true },
-        ]);
+        s.composer_ext.pickers.catalog.mutate_models(|models| {
+            models.extend([
+                crate::pickers::Model { key: "ws-openai:gpt-5".into(), id: "gpt-5".into(), provider: "ws-openai".into(), group: "Acme / OpenAI".into(), name: "GPT-5".into(), tools: true, ..Default::default() },
+                crate::pickers::Model { key: "ws-anthropic:claude-sonnet".into(), id: "claude-sonnet".into(), provider: "ws-anthropic".into(), group: "Acme / Anthropic".into(), name: "Claude Sonnet".into(), tools: true, ..Default::default() },
+            ]);
+        });
         super::preview_step(s, "opencode", Step::Models);
     }
 
@@ -600,20 +607,18 @@ mod scenes {
         }),
         ("unpaid-models", |s| {
             crate::scenes::open_scene(s);
-            s.composer_ext.pickers.catalog.provider_order = vec!["opencode".into()];
-            s.composer_ext.pickers.catalog.models = vec![
+            s.composer_ext.pickers.catalog.set_provider_order(vec!["opencode".into()]);
+            s.composer_ext.pickers.catalog.set_models(vec![
                 crate::pickers::Model {
                     key: "opencode:big-pickle".into(),
                     id: "big-pickle".into(),
                     provider: "opencode".into(),
                     group: "OpenCode".into(),
                     name: "Big Pickle (free)".into(),
-                    variants: Vec::new(),
-                    hidden: false,
                     free: true,
                     latest: true,
-                    inputs: Default::default(),
                     tools: true,
+                    ..Default::default()
                 },
                 crate::pickers::Model {
                     key: "opencode:minimax-free".into(),
@@ -621,14 +626,11 @@ mod scenes {
                     provider: "opencode".into(),
                     group: "OpenCode".into(),
                     name: "MiniMax M2.5 Free".into(),
-                    variants: Vec::new(),
-                    hidden: false,
                     free: true,
-                    latest: false,
-                    inputs: Default::default(),
                     tools: true,
+                    ..Default::default()
                 },
-            ];
+            ]);
             super::unpaid::preview(s);
         }),
     ]);

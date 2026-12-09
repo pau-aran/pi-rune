@@ -19,7 +19,7 @@ pub mod surfaces;
 pub mod titlebar_pill;
 pub(crate) mod tooltip;
 pub(crate) mod view;
-pub(crate) mod virtual_list;
+pub(crate) mod window_slots;
 
 /// Drops the titlebar pill, tooltips, drags and split panes plugin `id` left behind.
 pub(crate) fn clear_plugin(app: &mut crate::App, id: &str) {
