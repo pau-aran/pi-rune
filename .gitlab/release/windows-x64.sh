@@ -101,6 +101,7 @@ mkdir "$stage"
 cp "target/$triple/release-quick/opencode-desktop.exe" "$stage/daisy-bloom.exe"
 bun install --cwd bridge --frozen-lockfile
 bun run --cwd bridge compile -- --target bun-windows-x64 --outfile "$stage/daisy-bloom-bridge.exe"
+bun run --cwd bridge ssh-bridges -- "$stage/ssh-bridges"
 cp apps/desktop/assets/icon/art-512.png "$stage/notification-icon.png"
 cp LICENSE THIRD_PARTY_NOTICES.md "$stage/"
 

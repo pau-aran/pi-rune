@@ -14,7 +14,7 @@
   "onboarding.distroStatus.ready": "Ready",
   "onboarding.distroStatus.checking": "Checking…",
   "onboarding.distroStatus.opencodeMissing": "OpenCode not installed",
-  "onboarding.distroStatus.missingTools": "Missing bash, curl",
+  "onboarding.distroStatus.missingTools": "Missing bash, gzip",
   "onboarding.distroStatus.unsupported": "Unsupported · Use WSL 2",
   "onboarding.needAnotherDistro": "Need another distro?",
   "onboarding.needAnotherDistroHint": "Install a Linux distribution from the WSL catalog",
@@ -53,5 +53,7 @@
   "common.moreOptions": "More options",
   "onboarding.updateOpencode": "Update OpenCode",
   "error.updateVersion": "OpenCode update finished but {{distro}} still reports {{installed}}; expected {{expected}}",
-  "error.noVersion": "no version"
+  "error.noVersion": "no version",
+  "error.platform": "This WSL platform is not supported. Automatic setup requires Linux on x64 or arm64.",
+  "error.unpublished": "This build has no bridge for this WSL platform. Put one in the app's ssh-bridges data folder (see the SSH guide), then retry."
 }

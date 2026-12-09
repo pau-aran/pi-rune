@@ -46,8 +46,15 @@ const RULES: &[(&str, &str, &str)] = &[
         "This Daisy Bloom version has no published bridge. For development builds, copy a bridge you compiled to the host, then retry.",
     ),
     ("plugin.ssh.", "OpenCode", "Pi"),
-    // Built-in plugins that run or reach real OpenCode servers.
-    ("plugin.wsl.", "OpenCode", "OpenCode"),
+    // Daisy Bloom's wsl plugin uploads and runs the bridge inside WSL (bridge/docs/wsl-plan.md).
+    // App-referring keys (`onboarding.wsl*`, `onboarding.windowsRestartRequired`) fall through to Daisy Bloom.
+    ("plugin.wsl.onboarding.installOpencode", "OpenCode", "Pi"),
+    ("plugin.wsl.onboarding.updatingOpencode", "OpenCode", "Pi"),
+    ("plugin.wsl.onboarding.updateOpencode", "OpenCode", "Pi"),
+    ("plugin.wsl.onboarding.distroStatus.opencodeMissing", "OpenCode", "Pi"),
+    ("plugin.wsl.onboarding.distroStatus.missingTools", "curl", "gzip"),
+    ("plugin.wsl.error.", "OpenCode", "Pi"),
+    ("plugin.wsl.error.", "opencode", "Pi"),
     // The agent and its server.
     ("plugin.pairing.", "OpenCode app", "OpenCode app"),
     ("plugin.pairing.", "OpenCode server", "Pi server"),
