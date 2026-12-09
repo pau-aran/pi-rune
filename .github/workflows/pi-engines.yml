@@ -1,0 +1,178 @@
+name: Daisy Bloom Engines
+
+# Builds the browser and Office engines from the dispatched ref on GitHub-hosted runners,
+# unsigned, and publishes each to a GitHub release of its own revision, so a build keeps finding
+# its engine after the next revision ships (anoma.ly serves only Anomaly's newest):
+#
+#   browser-engine-r<ENGINE_REVISION>          browser-engine.json  (crates/browser-pane/src/installer.rs)
+#   office-engine-r<OFFICE_ENGINE_REVISION>    office-engine.json   (features/office/src/engine/installer.rs)
+#
+# The builds are pi-release.yml's (.github/release/pi-browser-engine.sh and pi-office-engine.sh),
+# and the indexes are merged the same way, with absolute release URLs. A build pins the hashes
+# of its revision's index, so a revision whose release exists is never built or published again:
+# bump the revision to ship a new engine.
+#
+#   gh workflow run pi-engines.yml --ref <branch>
+
+on:
+  workflow_dispatch:
+  # Temporary: workflow_dispatch needs the workflow on the default branch.
+  push:
+    branches: [engines/github-hosting]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi-engines
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      browser-engine: ${{ steps.plan.outputs.browser-engine }}
+      office-engine: ${{ steps.plan.outputs.office-engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        name: Revisions not yet published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          browser=$(sed -n 's/^pub const ENGINE_REVISION: u32 = \([0-9]*\);$/\1/p' crates/browser-pane/src/installer.rs)
+          office=$(sed -n 's/^pub const OFFICE_ENGINE_REVISION: u32 = \([0-9]*\);$/\1/p' features/office/src/engine/installer.rs)
+          [[ $browser =~ ^[0-9]+$ && $office =~ ^[0-9]+$ ]] || { echo "::error::Can't read ENGINE_REVISION or OFFICE_ENGINE_REVISION." >&2; exit 1; }
+          for pair in "browser-engine browser-engine-r$browser" "office-engine office-engine-r$office"; do
+            set -- $pair
+            if gh release view "$2" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              echo "::notice::$2 is already published; leaving it alone."
+              echo "$1=" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=$2" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.browser-engine || needs.plan.outputs.office-engine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: x64, host: ubuntu-24.04 }
+          - { os: linux, arch: arm64, host: ubuntu-24.04-arm }
+          - { os: windows, arch: x64, host: windows-2025 }
+          # Cross-built on x64, as release.yml's build-windows does.
+          - { os: windows, arch: arm64, host: windows-2025 }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          [ "${{ matrix.os }}-${{ matrix.arch }}" != windows-arm64 ] || rustup target add aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: pi-engines-${{ matrix.os }}-${{ matrix.arch }}
+      # pi-release.yml's packages, for the engines only.
+      - if: matrix.os == 'linux'
+        name: Install native build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake pkg-config nasm libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libdbus-1-dev libudev-dev libssl-dev
+          sudo apt-get install -y --no-install-recommends build-essential ninja-build binutils bzip2 curl jq zstd libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64
+      # release.yml's build-engine-windows step.
+      - if: matrix.os == 'windows'
+        name: Ensure CMake and Ninja
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if ((-not (Get-Command cmake -ErrorAction SilentlyContinue) -or -not (Get-Command ninja -ErrorAction SilentlyContinue)) -and (Test-Path -LiteralPath $vswhere)) {
+            $vs = (& $vswhere -latest -products * -property installationPath | Select-Object -First 1)
+            if ($vs) {
+              foreach ($sub in 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin', 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja') {
+                $dir = Join-Path $vs $sub
+                if (Test-Path -LiteralPath $dir) {
+                  $env:PATH = "$dir;$env:PATH"
+                  $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+                }
+              }
+            }
+          }
+          $missing = @('cmake', 'ninja') | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
+          if ($missing.Count -gt 0) { throw "Missing build tool(s): $($missing -join ', ')" }
+      - if: needs.plan.outputs.browser-engine
+        name: Build the browser engine
+        run: bash .github/release/pi-browser-engine.sh ${{ matrix.os }} ${{ matrix.arch }} "$RUNNER_TEMP/browser-engine"
+      - if: needs.plan.outputs.browser-engine
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-engine-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/browser-engine
+          if-no-files-found: error
+      - if: needs.plan.outputs.office-engine
+        name: Build the Office engine
+        run: bash .github/release/pi-office-engine.sh ${{ matrix.os }} ${{ matrix.arch }} "$RUNNER_TEMP/office-engine"
+      - if: needs.plan.outputs.office-engine
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: office-engine-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/office-engine
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        artifact: [browser-engine, office-engine]
+    steps:
+      - id: tag
+        run: echo "tag=${{ needs.plan.outputs[matrix.artifact] }}" >> "$GITHUB_OUTPUT"
+      - if: steps.tag.outputs.tag
+        uses: actions/download-artifact@v5
+        with:
+          pattern: ${{ matrix.artifact }}-*
+          path: out
+          merge-multiple: true
+      # pi-release.yml's merge, with each target's URL made absolute.
+      - if: steps.tag.outputs.tag
+        name: Merge the index
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+          BASE: https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}/
+        run: |
+          cd out
+          jq -es --arg a "$ARTIFACT" --arg base "$BASE" 'if (map(.version) | unique | length) == 1 then {schema: 1, artifact: $a, release: {version: .[0].version, targets: (map(.targets) | add | map_values(.url = $base + .url))}} else error("\($a) versions differ") end' \
+            "$ARTIFACT"-*-*.json > "$ARTIFACT.json"
+          rm "$ARTIFACT"-*-*.json
+          cat "$ARTIFACT.json"
+      # `gh release create` fails on a tag that has a release: a revision is never replaced.
+      # --latest=false keeps the newest app release the repo's latest, which the updater and
+      # pi-browser-engine.sh read.
+      - if: steps.tag.outputs.tag
+        name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          cd out
+          sha256sum -- * > SHA256SUMS
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "$TAG" --notes "Built from $GITHUB_SHA by the Daisy Bloom Engines workflow." -- *
