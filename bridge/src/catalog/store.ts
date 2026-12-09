@@ -1,17 +1,21 @@
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { PiRpc, type PiRpcOptions } from "../pi/index";
+import { PiRpc, type PiPoolOptions, type PiRpcOptions } from "../pi/index";
 import { buildCatalogSnapshot, type CatalogSnapshot } from "./map";
 import { parsePiProviderCatalog, type PiProvider } from "./provider/catalog";
 import providerProbeSource from "./provider/probe.ts" with { type: "text" };
 
 const DEFAULT_TTL_MS = 60_000;
+/** The Pi session ID a catalog probe's spawn options are built for; the probe saves no session. */
+export const CATALOG_PROBE_ID = "catalog-probe";
 
 export type CatalogStoreOptions = {
   ttlMs?: number;
   now?: () => number;
   rpc?: Omit<PiRpcOptions, "cwd" | "onEvent">;
+  /** The bridge's per-session Pi launch options (`--skill`, bridge extensions), applied to each probe. */
+  spawnOptions?: PiPoolOptions["spawnOptions"];
   probe?: (cwd: string) => Promise<CatalogSnapshot>;
 };
 
@@ -26,8 +30,12 @@ type CatalogEvent = CatalogReading
 export async function probePiCatalog(
   directory: string,
   rpcOptions?: Omit<PiRpcOptions, "cwd" | "onEvent">,
+  spawnOptions?: PiPoolOptions["spawnOptions"],
 ): Promise<CatalogSnapshot> {
   const cwd = await existingDirectory(directory);
+  // Launched as a session's Pi is (`pi/pool.ts`), so the catalog lists the same skills and extension commands.
+  const extra = spawnOptions?.(CATALOG_PROBE_ID, cwd);
+  const env = extra?.env ? { ...(rpcOptions?.env ?? process.env), ...extra.env } : rpcOptions?.env;
   // Materialize the extension for Pi even when the bridge is a compiled Bun executable.
   const scratch = await mkdtemp(join(tmpdir(), "daisy-bloom-catalog-"));
   const extension = join(scratch, "pi-provider-probe.ts");
@@ -40,7 +48,8 @@ export async function probePiCatalog(
     rpc = PiRpc.spawn({
       ...rpcOptions,
       cwd,
-      args: [...(rpcOptions?.args ?? []), "--no-session", "--extension", extension],
+      env,
+      args: [...(rpcOptions?.args ?? []), ...(extra?.args ?? []), "--no-session", "--extension", extension],
       onEvent: (event) => {
         if (event.type !== "extension_ui_request" || event.method !== "setWidget") return;
         if (event.widgetKey === "daisy-bloom-provider-catalog") providers = parsePiProviderCatalog(event.widgetLines?.[0]);
@@ -77,7 +86,7 @@ export class CatalogStore {
   constructor(options: CatalogStoreOptions = {}) {
     this.#ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     this.#now = options.now ?? Date.now;
-    this.#probe = options.probe ?? ((cwd) => probePiCatalog(cwd, options.rpc));
+    this.#probe = options.probe ?? ((cwd) => probePiCatalog(cwd, options.rpc, options.spawnOptions));
   }
 
   /** Return the cached catalog for `directory`, probing Pi once if missing or expired. */

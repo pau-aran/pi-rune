@@ -277,6 +277,8 @@ rl.on("line", (line) => {
     return;
   }
   const { id, type } = cmd;
+  // Tests read which RPC commands the bridge sent.
+  if (process.env.FAKE_PI_LOG) appendFileSync(process.env.FAKE_PI_LOG, `${line}\n`);
   const ok = (data) => emit({ type: "response", id, command: type, success: true, ...(data !== undefined ? { data } : {}) });
   const fail = (error) => emit({ type: "response", id, command: type, success: false, error });
 
@@ -325,8 +327,24 @@ rl.on("line", (line) => {
       ok();
       break;
     case "prompt":
+      // As Pi's `prompt`: an extension command runs at once, even mid-run; anything else queues while streaming.
+      if (cmd.message.startsWith("/ext")) {
+        ok({ disposition: "handled" });
+        break;
+      }
+      if (isStreaming) {
+        if (cmd.streamingBehavior) ok({ disposition: "queued" });
+        else fail("Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.");
+        break;
+      }
       ok({ disposition: "started" });
       queueMicrotask(() => runPrompt(cmd.message));
+      break;
+    case "steer":
+    case "follow_up":
+      // Pi refuses extension commands here (`agent-session.js` `_throwIfExtensionCommand`).
+      if (cmd.message.startsWith("/ext")) fail(`Extension command "${cmd.message}" cannot be queued`);
+      else ok({ disposition: "queued" });
       break;
     case "abort":
       if (abortRun) abortRun();

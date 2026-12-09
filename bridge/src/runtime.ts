@@ -108,6 +108,15 @@ export function createBridgeRuntime(
     return child;
   }
 
+  /**
+   * A slash command can change Pi's commands, skills or models (`/reload`, an extension's own);
+   * packages/client/src/solid/data.ts refetches its `/` list and pickers on these events.
+   */
+  function refreshCatalog(directory: string) {
+    catalog.invalidate(directory);
+    for (const type of ["command.updated", "skill.updated", "model.updated"] as const) events.publish(type, {}, undefined, { directory });
+  }
+
   async function savedSession(summary: PiSessionSummary, parentID?: string): Promise<RuntimeSession> {
     const id = openCodeSessionId(summary.id);
     const location = await resolveLocation(summary.cwd, summary.lastActivityAt);
@@ -389,7 +398,7 @@ export function createBridgeRuntime(
       // Steers sent while Pi started follow the prompt; Pi delivers them before its first model call.
       stepInbox(run, { type: "pi-running" });
       const { data } = await prompted;
-      if (payload.text.startsWith("/")) catalog.invalidate(directory);
+      if (payload.text.startsWith("/")) refreshCatalog(directory);
       if (data.disposition !== "handled" || runs.get(sessionID) !== run) return;
       // A command can report "handled" and start its own agent run via the extension API.
       const { data: state } = await rpc.request({ type: "get_state" });

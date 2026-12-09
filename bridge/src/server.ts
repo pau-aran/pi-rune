@@ -37,16 +37,19 @@ export function startBridgeServer(options: {
   const approvals = (sessionID: string) => runtime.approval(sessionID);
   const connections = createConnections(options.stateDirectory, approvals, events);
   const mcp = createMcpRoutes(createMcpHost(events, credentialFile()), events, approvals);
-  const runtime = createBridgeRuntime(options.version, workspace.resolveLocation, events, new CatalogStore(), {
+  const spawnOptions = createBridgeSpawnOptions({
     stateDirectory: options.stateDirectory,
-    spawnOptions: createBridgeSpawnOptions({
-      stateDirectory: options.stateDirectory,
-      endpoint,
-      browserEnv: browser.agentEnv,
-      connectionsEnv: connections.agentEnv,
-      mcpEnv: mcp.agentEnv,
-      custom: options.spawnOptions,
-    }),
+    endpoint,
+    browserEnv: browser.agentEnv,
+    connectionsEnv: connections.agentEnv,
+    mcpEnv: mcp.agentEnv,
+    custom: options.spawnOptions,
+  });
+  // The catalog probe launches Pi as sessions do, so `/skill:daisy-bloom` and bridge extension commands are listed.
+  const catalog = new CatalogStore({ spawnOptions });
+  const runtime = createBridgeRuntime(options.version, workspace.resolveLocation, events, catalog, {
+    stateDirectory: options.stateDirectory,
+    spawnOptions,
   });
   if (options.stateDirectory) {
     startPiDownload(options.stateDirectory, () => {
