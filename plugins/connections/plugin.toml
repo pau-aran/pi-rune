@@ -1,0 +1,21 @@
+#:schema ../plugin.schema.json
+id = "connections"
+name = "Connections"
+version = "0.1.0"
+contract = "1.19"
+description = "Settings > Connections: see where the agent is connected, sign in, test, and add, edit or remove data platform connections"
+entry = "init.js"
+
+[[settings_search]]
+id = "connections-configured-section"
+page = "connections.connections"
+title = "Configured connections"
+description = "Status, target, sign in and test for each connection"
+keywords = "connections databricks snowflake bigquery postgres s3 dbt airflow mcp sign in test"
+
+[[settings_search]]
+id = "connections-catalog-section"
+page = "connections.connections"
+title = "Quick Connect"
+description = "Add a Databricks, Snowflake, BigQuery, Postgres, S3, dbt, Airflow or MCP connection"
+keywords = "connections add connect platform warehouse"
