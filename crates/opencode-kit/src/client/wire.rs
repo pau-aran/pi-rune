@@ -204,6 +204,9 @@ pub enum Write {
     Compact { session: String, id: String, model: Option<ModelRef> },
     /// Rebuilds every location from its config (`POST /api/location/reload`, Desktop's `/reload`).
     Reload,
+    /// Daisy Bloom: saves Pi's scoped models (`POST /api/pi/scoped-models`) as `provider/id`
+    /// entries; `None` clears the scope so every model is in it.
+    ScopedModels(Option<Vec<String>>),
     /// Resolves `directory` (`/api/location`, registering its project on the server), reloads
     /// `/api/project`, and when `start_session` is set creates a session in `directory`.
     OpenProject { directory: String, start_session: bool },
@@ -286,7 +289,7 @@ impl Write {
             Self::Tracked { write, .. } => write.session(),
             #[cfg(not(target_arch = "wasm32"))]
             Self::Gated { write, .. } => write.session(),
-            Self::Create { .. } | Self::Start { .. } | Self::Reload | Self::OpenProject { .. } => None,
+            Self::Create { .. } | Self::Start { .. } | Self::Reload | Self::ScopedModels(_) | Self::OpenProject { .. } => None,
         }
     }
 }
