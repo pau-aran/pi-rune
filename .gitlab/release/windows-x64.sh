@@ -14,8 +14,11 @@
 #   translate-c takes libc paths only from `--libc=`, which Ghostty's build never passes, so it is
 #   patched to read ZIG_LIBC too; the terminal crate then links the result (GHOSTTY_VT_LIB).
 #
-# Env: OPENCODE_RUNE_VERSION and OPENCODE_RUNE_BUILD_CHANNEL (the pipeline sets both).
+# Env: OPENCODE_RUNE_VERSION and OPENCODE_RUNE_BUILD_CHANNEL (the pipeline sets both), and the
+# engine sources and pins from engines.sh; without them the app would fall back to anoma.ly.
 set -euo pipefail
+: "${OPENCODE_BROWSER_ENGINE_SOURCE:?}" "${OPENCODE_BROWSER_ENGINE_TRUST:?}" "${OPENCODE_BROWSER_CEF_TRUST:?}"
+: "${OPENCODE_OFFICE_ENGINE_SOURCE:?}" "${OPENCODE_OFFICE_ENGINE_TRUST:?}"
 
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 version=${OPENCODE_RUNE_VERSION:?}
