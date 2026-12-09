@@ -27,6 +27,14 @@ Keys that select a command, control how it starts, or can redirect credentials a
 | Databricks | `workspace_url`, `options` |
 | Snowflake | `account_id`, `options`, `private_key_path` |
 
+## Settings API
+
+The Settings routes use the bridge's Basic auth, not the agent's session token. Use `?directory=<absolute workspace path>` to select the workspace for listing, testing and signing in.
+
+- `GET /api/pi/connections` lists effective connections, their origin, and platform field metadata. Literal credentials are omitted; `secretKeys` identifies populated secret fields, and standalone `${NAME}` references remain visible for editing.
+- `POST /api/pi/connections` creates a global entry; `PUT /api/pi/connections/:id` replaces one. On update, include a secret field name in `keepSecrets` and omit its value to preserve the value on disk. `DELETE /api/pi/connections/:id` removes only the global entry. No Settings route writes to a workspace file.
+- `POST /api/pi/connections/:id/test` checks the effective connection. `POST /api/pi/connections/:id/login` uses browser-capable authentication where configured or returns sign-in instructions. The bridge keeps the last check per workspace in memory and clears it when the global entry changes. Writes and check completions send `connections.updated` on the event stream.
+
 ## Flow
 
 - **Agent:** `extension.ts` (passed to every Pi with `--extension`) registers `connections_list`, `platform_inspect`, `platform_pull` and `platform_push`, active only while the workspace has connections. They call `POST /daisy-bloom/connections/{list,run,push}` with the session's token (`routes.ts`), as the browser tools do.

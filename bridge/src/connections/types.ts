@@ -18,6 +18,7 @@ export type Env = string;
 export type Connection = {
   id: string;
   platform: PlatformId;
+  label?: string;
   stage?: string;
   env: Env;
   policy: Policy;
@@ -41,7 +42,7 @@ export type DriverContext = { cwd: string; env: NodeJS.ProcessEnv; signal?: Abor
 export type Driver = { run(request: DriverRequest, context: DriverContext): Promise<DriverResult> };
 
 /** A `config` key of a platform, as DataHub's `RecipeForm` describes it. */
-export type FieldSpec = { name: string; required?: boolean; secret?: boolean };
+export type FieldSpec = { name: string; required?: boolean; secret?: boolean; label?: string; placeholder?: string; hint?: string };
 
 /** A platform's driver and its config fields (`catalog.ts`). */
 export type PlatformSpec = {
@@ -51,6 +52,7 @@ export type PlatformSpec = {
     | { kind: "python"; script: string; deps: string[] }
     | { kind: "ts"; load: () => Promise<Driver> };
   fields: FieldSpec[];
+  login?: { label: string; hint: string };
   /** Whether `push` with `dry_run: true` previews the change (`EXPLAIN`, a plan) without writing. */
   dryRun: boolean;
 };

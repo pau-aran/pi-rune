@@ -9,6 +9,7 @@
 // is aborted and no form opens.
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import type { EventBus } from "../events";
 import type { Route } from "../routes/workspace";
 import type { Approval } from "../translate/extension-ui";
 import { CATALOG, summarize } from "./catalog";
@@ -16,6 +17,7 @@ import { gatedPush, type PushOutcome } from "./policy";
 import { runDriver } from "./runner";
 import { loadConnections } from "./store";
 import type { Catalog } from "./types";
+import { createConnectionUiRoutes, type ConnectionLoginHandler } from "./ui-routes";
 
 const AGENT_PREFIX = "/daisy-bloom/connections/";
 /** How long a push waits for the person's answer before it counts as declined. */
@@ -26,7 +28,17 @@ export type Approvals = (sessionID: string) => Approval | undefined;
 
 type Body = Record<string, unknown> & { cwd: string; connection?: unknown };
 
-export function createConnections(stateDirectory: string | undefined, approvals: Approvals, catalog: Catalog = CATALOG) {
+/** Register the session-token agent routes and Basic-authenticated Settings routes. */
+export function createConnections(
+  stateDirectory: string | undefined,
+  approvals: Approvals,
+  eventsOrCatalog?: EventBus | Catalog,
+  catalog: Catalog = CATALOG,
+  options: { loginHandler?: ConnectionLoginHandler } = {},
+) {
+  // The original agent-only callers passed the catalog in the third slot.
+  const events = eventsOrCatalog && "publishExtension" in eventsOrCatalog ? eventsOrCatalog : undefined;
+  if (eventsOrCatalog && !("publishExtension" in eventsOrCatalog)) catalog = eventsOrCatalog;
   const secret = randomBytes(32);
   const token = (sessionID: string) => createHmac("sha256", secret).update(sessionID).digest("hex");
   const shutdown = new AbortController();
@@ -102,7 +114,7 @@ export function createConnections(stateDirectory: string | undefined, approvals:
   ];
 
   return {
-    routes,
+    routes: [...routes, ...createConnectionUiRoutes(stateDirectory, catalog, shutdown.signal, events, options.loginHandler)],
     /** Whether a request is the Pi extension's, which carries a session token instead of the bridge's password. */
     isAgentRequest: (url: URL) => url.pathname.startsWith(AGENT_PREFIX),
     /** The variables a spawned Pi needs to use `sessionID`'s connections. */

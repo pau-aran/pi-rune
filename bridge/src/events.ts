@@ -38,8 +38,8 @@ export class EventBus {
     this.send(event);
   }
 
-  /** Extension-defined `pi.*` events that are outside OpenCode's union (docs/extensions.md). */
-  publishExtension(type: `pi.${string}`, data: unknown): void {
+  /** Bridge extension events outside OpenCode's union (docs/extensions.md). */
+  publishExtension(type: `pi.${string}` | "connections.updated", data: unknown): void {
     this.send({ id: this.eventId(), created: Date.now(), type, data });
   }
 
