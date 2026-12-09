@@ -25,7 +25,6 @@ module.exports = plugin.defineApp((ctx) => {
 
     // `wsl.exe` from System32, or `--wsl-exe` (a missing one reads as WSL not installed).
     const program = App.Arg("wsl-exe") || "wsl.exe";
-    const packaged = App.Channel !== "local";
 
     // The saved distros (`servers`), read leniently: a record without a distro is skipped, one
     // without an id gets `wsl:<distro>`. Earlier versions saved them as JSON text.
@@ -144,8 +143,12 @@ module.exports = plugin.defineApp((ctx) => {
     }
 
     // Runs `wsl.exe args`: its output, or why it didn't run.
-    async function wsl(args, timeout) {
-        const out = await Process.RunAsync({ program, args, timeout });
+    async function wsl(args, timeout, stdinFile) {
+        const spec = { program, args, timeout };
+        if (stdinFile) {
+            spec.stdinFile = stdinFile;
+        }
+        const out = await Process.RunAsync(spec);
         if (out.timedOut) {
             return [
                 null,
@@ -192,12 +195,12 @@ module.exports = plugin.defineApp((ctx) => {
         return [installed, online, err1 || err2];
     }
 
-    // Can the distro run commands, and does it have bash and curl.
+    // Can the distro run commands, and does it have bash and gzip.
     async function probeDistro(name) {
         const [out, err] = await wsl(runtime.inDistro(["/bin/true"], name), runtime.TIMEOUT);
         const failure = out ? runtime.failed(out, I18n.T("error.executeDistro")) : err;
         if (failure) {
-            return { name, canExecute: false, hasBash: false, hasCurl: false, error: failure };
+            return { name, canExecute: false, hasBash: false, hasGzip: false, error: failure };
         }
         async function has(tool) {
             const [o] = await wsl(
@@ -206,12 +209,16 @@ module.exports = plugin.defineApp((ctx) => {
             );
             return o !== null && o.ok && runtime.summarize(o.stdout) === "yes";
         }
-        return { name, canExecute: true, hasBash: await has("bash"), hasCurl: await has("curl") };
+        return { name, canExecute: true, hasBash: await has("bash"), hasGzip: await has("gzip") };
     }
 
-    // Where the distro's OpenCode is and what version it runs. Any version that runs will do.
+    // Where the distro's Daisy Bloom bridge is and what version it runs.
     async function inspectCli(distro) {
-        const [out, err] = await wsl(runtime.sh(runtime.DISCOVER_SCRIPT, distro), runtime.TIMEOUT);
+        const expected = Server.Version() || "";
+        if (!runtime.validVersion(expected)) {
+            return [{ distro, error: I18n.T("error.unpublished") }, null];
+        }
+        const [out, err] = await wsl(runtime.sh(runtime.discoverScript(expected), distro), runtime.TIMEOUT);
         if (!out) {
             return [null, err];
         }
@@ -223,6 +230,17 @@ module.exports = plugin.defineApp((ctx) => {
         const version = v ? runtime.parseVersion(v.stdout) : null;
         if (!version) {
             return [{ distro, resolvedPath: path, error: I18n.T("error.opencodeCannotRun") }, null];
+        }
+        if (version !== expected) {
+            return [
+                {
+                    distro,
+                    resolvedPath: path,
+                    version,
+                    error: I18n.T("error.updateVersion", { distro, installed: version, expected }),
+                },
+                null,
+            ];
         }
         return [{ distro, resolvedPath: path, version }, null];
     }
@@ -280,12 +298,44 @@ module.exports = plugin.defineApp((ctx) => {
     }
 
     async function installCli(distro, attempt) {
-        const script = runtime.installScript(Server.Version() || "");
-        if (!script) {
-            dispatch({ type: "job.failed", distro, attempt, message: I18n.T("error.installOpencode") });
+        const version = Server.Version() || "";
+        if (!runtime.validVersion(version)) {
+            dispatch({ type: "job.failed", distro, attempt, message: I18n.T("error.unpublished") });
             return;
         }
-        const [out, err] = await wsl(runtime.inDistro(["bash", "-lc", script], distro), runtime.INSTALL_TIMEOUT);
+        const [probe, probeErr] = await wsl(runtime.sh(runtime.PROBE_SCRIPT, distro), runtime.TIMEOUT);
+        if (!probe) {
+            dispatch({ type: "job.failed", distro, attempt, message: probeErr || "" });
+            return;
+        }
+        let platform = null;
+        if (probe.ok) {
+            for (const line of probe.stdout.split(/[\r\n]+/)) {
+                const m = line.match(/^OPENCODE_REMOTE_TARGET=(.*)$/);
+                if (m) {
+                    platform = m[1];
+                }
+            }
+        }
+        if (!runtime.supported(platform)) {
+            dispatch({ type: "job.failed", distro, attempt, message: I18n.T("error.platform") });
+            return;
+        }
+        const bridge = App.SshBridge(platform);
+        if (!bridge) {
+            dispatch({
+                type: "job.failed",
+                distro,
+                attempt,
+                message: `${I18n.T("error.unpublished")} (${platform})`,
+            });
+            return;
+        }
+        const [out, err] = await wsl(
+            runtime.inDistro(["sh", "-c", runtime.installCommand(version)], distro),
+            runtime.INSTALL_TIMEOUT,
+            bridge
+        );
         const failed = out ? runtime.failed(out, I18n.T("error.installOpencode")) : err;
         if (failed) {
             dispatch({ type: "job.failed", distro, attempt, message: failed });
@@ -388,9 +438,9 @@ module.exports = plugin.defineApp((ctx) => {
         dispatch({ type: "server.failed", distro: side.distro, attempt, message });
     }
 
-    // A distro's OpenCode server: find its CLI, pick a free port and a password, run `opencode
-    // serve` in the distro (its script on stdin, the Windows PATH left out), and poll
-    // `/api/info` until it answers.
+    // A distro's Daisy Bloom bridge: find the versioned bridge, pick a free port and a password,
+    // run `daisy-bloom-bridge serve` in a login bash shell (its script on stdin, the Windows PATH
+    // left out), and poll `/api/info` until it answers.
     async function spawnSidecar(distro, attempt) {
         log(false, `wsl sidecar starting ${distro}`);
         const side = {
@@ -405,7 +455,12 @@ module.exports = plugin.defineApp((ctx) => {
             failure: null,
         };
         sidecars[attempt] = side;
-        const [out, err] = await wsl(runtime.sh(runtime.DISCOVER_SCRIPT, distro), runtime.TIMEOUT);
+        const version = Server.Version() || "";
+        if (!runtime.validVersion(version)) {
+            failStart(attempt, I18n.T("error.unpublished"));
+            return;
+        }
+        const [out, err] = await wsl(runtime.sh(runtime.discoverScript(version), distro), runtime.TIMEOUT);
         // A stop that came before the process had started: it's gone now.
         if (side.stops.length > 0) {
             delete sidecars[attempt];
@@ -430,8 +485,8 @@ module.exports = plugin.defineApp((ctx) => {
         side.url = `http://127.0.0.1:${port}`;
         const process = Process.Spawn({
             program,
-            args: runtime.inDistro(["bash", "-se"], distro),
-            stdin: runtime.sidecarScript(path, side.password, port, packaged),
+            args: runtime.inDistro(["bash", "-ls"], distro),
+            stdin: runtime.sidecarScript(path, side.password, port),
         });
         side.process = process;
         process.Output.Connect((stream, text) => {
@@ -448,7 +503,7 @@ module.exports = plugin.defineApp((ctx) => {
         process.Exited.Connect((exit) => {
             onExit(attempt, exit);
         });
-        // Start the 30 s `/api/info` health budget after `DISCOVER_SCRIPT` and process spawn so
+        // Start the 30 s `/api/info` health budget after bridge discovery and process spawn so
         // WSL cold-boot discovery does not eat into the server startup deadline.
         side.started = System.Now();
         await healthCheck(attempt);

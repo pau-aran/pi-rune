@@ -47,7 +47,7 @@ function needsCliCheck(s, distro) {
         p !== null &&
         p.canExecute &&
         p.hasBash &&
-        p.hasCurl &&
+        p.hasGzip &&
         (!hasOwn(s.opencodeChecks, distro) || s.opencodeChecks[distro] == null)
     );
 }
