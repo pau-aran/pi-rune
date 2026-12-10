@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { appendFile, mkdir, readFile, rename as renameFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type RpcResponse, type SessionEntry, type SessionHeader, type SessionInfoEntry } from "@earendil-works/pi-coding-agent";
+import {
+  CURRENT_SESSION_VERSION, type CustomEntry, type FileEntry, type RpcResponse, type SessionEntry, type SessionHeader, type SessionInfoEntry, type SessionMessageEntry,
+} from "@earendil-works/pi-coding-agent";
 import type { PiSlashCommand } from "./catalog/map";
 import { CatalogStore } from "./catalog/store";
 import { EventBus } from "./events";
@@ -23,6 +25,7 @@ import {
   activePiBranch, openCodeEntryId, openCodeMessageId, openCodeSessionId, openCodeSessionInfo, openCodeUsage, piSessionId, piSessionModel, transcriptExecutionTimes,
   streamedMessageKey, toOpenCodeMessages, transcriptUsage,
 } from "./translate/session/history";
+import { piContext, type PiContext } from "./translate/session/context";
 import { buildPiSessionImport } from "./translate/session/import";
 import { openStreamingAssistant, stepSessionStream, type SessionStreamInput, type SessionStreamState } from "./translate/session/stream";
 
@@ -295,17 +298,25 @@ export function createBridgeRuntime(
     const path = session.type === "saved" ? session.path : run && "path" in run.phase ? run.phase.path : undefined;
     const entries = path ? await readPiEntries(path) : [];
     const ids = path ? await readMessageAliases(path) : new Map<string, string>();
-    const messages = toOpenCodeMessages(entries, entry => ids.get(entry.id) ?? run?.messageIDs.get(streamedMessageKey(entry.message)));
+    const alias = (entry: SessionMessageEntry) => ids.get(entry.id) ?? run?.messageIDs.get(streamedMessageKey(entry.message));
+    const messages = toOpenCodeMessages(entries, alias);
     if (run && !messages.some(message => message.id === run.item.id)) messages.push(run.user);
     const assistant = run && openStreamingAssistant(run.stream);
     return {
       entries,
+      alias,
       messages: assistant ? messages.filter(message => message.id !== assistant.id && message.id !== `${assistant.id}_idle`).concat(assistant) : messages,
     };
   }
 
   async function sessionMessages(session: RuntimeSession): Promise<Message[]> {
     return (await sessionTranscript(session)).messages;
+  }
+
+  /** Pi's model context for the session's active branch, read from its saved transcript. */
+  async function sessionContext(session: RuntimeSession): Promise<PiContext> {
+    const { entries, alias } = await sessionTranscript(session);
+    return piContext(entries, alias, session.info.location.directory);
   }
 
   async function sessionDetails(session: RuntimeSession): Promise<SessionInfo> {
@@ -915,7 +926,7 @@ export function createBridgeRuntime(
       sessions: pool.sessions,
     },
     resolveSessionCwd: async (id: string) => (await findSession(id))?.info.location.directory,
-    createSession, importSession, importPiSession, forkSession, forkEntries, findSession, listSessions, sessionMessages, sessionDetails, submitPrompt, submitCommand, interruptSession, renameSession, deleteSession,
+    createSession, importSession, importPiSession, forkSession, forkEntries, findSession, listSessions, sessionMessages, sessionContext, sessionDetails, submitPrompt, submitCommand, interruptSession, renameSession, deleteSession,
     stageRevert, clearRevert, commitRevert,
     markSessionViewed, sessionStatus, waitForSessionStatus, waitIdle, openSessionTab, close, approval,
     compactSession, runSessionShell, moveSession, generateSessionText, regenerateSessionTitle,

@@ -3,6 +3,7 @@ import { requestDirectory } from "../local/git";
 import type { components, paths } from "../opencode-api";
 import { isPiBuiltinCommand, runPiBuiltinCommand } from "../pi-commands";
 import { newBridgeMessageId, type BridgeRuntime } from "../runtime";
+import { contextRaw, contextUsage } from "../translate/session/context";
 import { parseModelRef } from "./catalog";
 import type { Route } from "./workspace";
 
@@ -122,6 +123,13 @@ export function createSessionRoutes(runtime: BridgeRuntime): Route[] {
       if (data) return Response.json({ data } satisfies Json200<"/api/session/{sessionID}/message/{messageID}", "get">);
       return Response.json({ _tag: "MessageNotFoundError", sessionID: session.info.id, messageID: messageID ?? "", message: "Pi message not found" } satisfies Schemas["MessageNotFoundErrorEncoded"], { status: 404 });
     }),
+    // Rune's context plugin (plugins/context/analyze.js); anomalyco/opencode#68429, not yet in the contract.
+    sessionRoute("GET", "/context/usage", async (session, _, url) => Response.json({
+      data: contextUsage(await runtime.sessionContext(session), url.searchParams.get("includeText") === "true"),
+    }), "/api/experimental/session"),
+    sessionRoute("GET", "/context/raw", async (session, _, url) => Response.json({
+      data: contextRaw(await runtime.sessionContext(session), url.searchParams.get("includePrompt") === "true"),
+    }), "/api/experimental/session"),
     // These are view reads even when Pi has no corresponding feature; see contract/endpoints.md.
     sessionRoute("GET", "/inbox", session => Response.json({ data: runtime.pendingInbox(session.info.id) } satisfies Json200<"/api/session/{sessionID}/inbox", "get">)),
     sessionRoute("GET", "/form", session => Response.json({ data: runtime.extensionUI.pendingForms(session.info.id) } satisfies Json200<"/api/session/{sessionID}/form", "get">)),
