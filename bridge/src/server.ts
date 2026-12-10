@@ -5,8 +5,10 @@ import { CatalogStore } from "./catalog/store";
 import { createBridgeRuntime, type BridgeRuntimeOptions } from "./runtime";
 import { createBridgeSpawnOptions, type BridgeEndpointRef } from "./pi/rune-env";
 import { createFormRoutes } from "./routes/form";
+import { createLocationReloadRoute } from "./routes/location-reload";
 import { createPiControlRoutes } from "./routes/pi-control";
 import { createSessionRoutes } from "./routes/session";
+import { createSessionSlashRoutes } from "./routes/session-slash-ops";
 import type { PtySocketData } from "./local/pty";
 import type { components } from "./opencode-api";
 import { createWorkspace } from "./routes/workspace";
@@ -37,16 +39,19 @@ export function startBridgeServer(options: {
   const approvals = (sessionID: string) => runtime.approval(sessionID);
   const connections = createConnections(options.stateDirectory, approvals, events);
   const mcp = createMcpRoutes(createMcpHost(events, credentialFile()), events, approvals);
-  const runtime = createBridgeRuntime(options.version, workspace.resolveLocation, events, new CatalogStore(), {
+  const spawnOptions = createBridgeSpawnOptions({
     stateDirectory: options.stateDirectory,
-    spawnOptions: createBridgeSpawnOptions({
-      stateDirectory: options.stateDirectory,
-      endpoint,
-      browserEnv: browser.agentEnv,
-      connectionsEnv: connections.agentEnv,
-      mcpEnv: mcp.agentEnv,
-      custom: options.spawnOptions,
-    }),
+    endpoint,
+    browserEnv: browser.agentEnv,
+    connectionsEnv: connections.agentEnv,
+    mcpEnv: mcp.agentEnv,
+    custom: options.spawnOptions,
+  });
+  // The catalog probe launches Pi as sessions do, so `/skill:daisy-bloom` and bridge extension commands are listed.
+  const catalog = new CatalogStore({ spawnOptions });
+  const runtime = createBridgeRuntime(options.version, workspace.resolveLocation, events, catalog, {
+    stateDirectory: options.stateDirectory,
+    spawnOptions,
   });
   if (options.stateDirectory) {
     startPiDownload(options.stateDirectory, () => {
@@ -65,8 +70,13 @@ export function startBridgeServer(options: {
     { method: "GET", pattern: new URLPattern({ pathname: "/api/event" }), handle: eventStream },
     ...workspace.routes,
     ...mcp.routes,
-    ...createCatalogRoutes({ events, catalog: runtime.catalog, pool: runtime.catalogPool, resolveSessionCwd: runtime.resolveSessionCwd, integrations: mcp.integrations }),
+    createLocationReloadRoute(runtime.catalog, runtime.pool, events),
+    ...createCatalogRoutes({
+      events, catalog: runtime.catalog, pool: runtime.catalogPool, resolveSessionCwd: runtime.resolveSessionCwd,
+      integrations: mcp.integrations, retireWorkers: () => runtime.pool.retireWorkers(),
+    }),
     ...createSessionRoutes(runtime),
+    ...createSessionSlashRoutes(runtime),
     ...createPiControlRoutes(runtime),
     ...createFormRoutes(runtime.extensionUI),
     ...browser.routes,

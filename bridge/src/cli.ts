@@ -9,7 +9,7 @@ import { loadConnections } from "./connections/store";
 import type { DriverResult } from "./connections/types";
 import { daisyBloomDirectory } from "./daisy-bloom-directory";
 import type { components } from "./opencode-api";
-import { parseSessionStatusFilter } from "./session-status";
+import { parseSessionStatusFilter } from "./session/status";
 
 type Schemas = components["schemas"];
 

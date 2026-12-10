@@ -7,6 +7,7 @@ import { buildCatalogSnapshot, type PiModel, type PiSlashCommand } from "../cata
 import { CatalogStore } from "../catalog/store";
 import { EventBus } from "../events";
 import { PiPoolClosedError, PiProcessPool, PiRpcCommandError } from "../pi/index";
+import { piBuiltinCommands } from "../pi-commands";
 import { createCatalogRoutes, type CatalogRoute, type CatalogSessionPool } from "./catalog";
 
 const fixtureModels: PiModel[] = [
@@ -113,7 +114,17 @@ describe("catalog routes", () => {
 
     const commandRes = await dispatch(routes, "GET", `/api/command${q}`);
     expect(commandRes.status).toBe(200);
-    expect(await commandRes.json()).toEqual({ location: { directory: dir }, data: fixtureSnapshot.commands });
+    // `/skill <name>` stands in for Pi's `/skill:<name>`; each command's `source` stays inside the bridge.
+    expect(await commandRes.json()).toEqual({
+      location: { directory: dir },
+      data: [
+        { name: "worktrees", description: "Manage Git worktrees" },
+        { name: "skill:tdd", description: "Test-driven development" },
+        { name: "skill", description: "Run a Pi skill: /skill <name> [arguments]" },
+        ...piBuiltinCommands(fixtureSnapshot.commands),
+      ],
+    });
+    expect(fixtureSnapshot.commandSources).toEqual({ worktrees: "extension", "skill:tdd": "skill" });
 
     const skillRes = await dispatch(routes, "GET", `/api/skill${q}`);
     expect(skillRes.status).toBe(200);

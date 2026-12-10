@@ -94,3 +94,13 @@ test("Interruption, timeout and process exit each retire their pending forms onl
     expect(peer.responses).toEqual([{ type: "extension_ui_response", id: dialog.id, cancelled: true }]);
   }
 });
+
+test("Editor text, widgets and titles go to the extension event seam, never to a form", () => {
+  const forwarded: RpcExtensionUIRequest[] = [];
+  const extensionUI = createExtensionUI(new EventBus(), (_sessionID, request) => void forwarded.push(request));
+  const { rpc } = recordDialogResponses();
+  const editor = { type: "extension_ui_request", id: "set", method: "set_editor_text", text: "draft from an extension" } satisfies RpcExtensionUIRequest;
+  extensionUI.onExtensionUIRequest("ses_demo", rpc, editor);
+  expect(forwarded).toEqual([editor]);
+  expect(extensionUI.pendingForms("ses_demo")).toEqual([]);
+});

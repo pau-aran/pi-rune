@@ -7,6 +7,7 @@ import type { EventBus } from "../events";
 import { piBin } from "../pi/download";
 import { resolvePiCommand } from "../pi/rpc";
 import type { CatalogRoute } from "./catalog";
+import { publishCatalogRefresh } from "./location-reload";
 
 export type PiPackageScope = "user" | "project";
 
@@ -146,6 +147,7 @@ export type PackageRouteOptions = {
   runner?: PiPackageRunner;
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
   env?: NodeJS.ProcessEnv;
+  retireWorkers?: () => Promise<void>;
 };
 
 /** Default runner invoking unmodified `pi list|install|remove`. */
@@ -300,12 +302,7 @@ export function createPackageRoutes(
         events.publishExtension("pi.packages", { operation: opState });
       } else if (effect === "refresh-and-publish") {
         catalog.invalidate();
-        events.publish("integration.updated", {});
-        events.publish("provider.updated", {});
-        events.publish("model.updated", {});
-        events.publish("agent.updated", {});
-        events.publish("command.updated", {});
-        events.publish("skill.updated", {});
+        publishCatalogRefresh(events);
         events.publishExtension("pi.packages", {
           operation: opState,
           ...(packages !== undefined ? { packages } : {}),
@@ -343,6 +340,7 @@ export function createPackageRoutes(
         onLine: (line) => { applyOp({ type: "line", id, line }); },
       });
       if (result.ok) {
+        await options.retireWorkers?.();
         const packages = await readPackages(cwd).catch(() => lastPackages);
         applyOp({ type: "succeeded", id }, packages);
       } else {

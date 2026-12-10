@@ -2,7 +2,7 @@ import type { components } from "../opencode-api";
 import { newBridgeMessageId, type BridgeRuntime } from "../runtime";
 import {
   DEFAULT_SETTLED_STATUSES, parseSessionStatusFilter, type SessionRunOutcome, type SessionStatusName,
-} from "../session-status";
+} from "../session/status";
 import type { Route } from "./workspace";
 
 type Schemas = components["schemas"];
@@ -132,6 +132,9 @@ export function createPiControlRoutes(runtime: BridgeRuntime): Route[] {
       };
       // A working session is steered: Pi delivers the text before its next model call.
       const submitted = runtime.submitPrompt(session, item);
+      if (submitted.type === "busy") {
+        return Response.json({ ok: false, error: "session_busy", sessionID: session.info.id, message: "Pi session is running" }, { status: 409 });
+      }
       if (!wait) {
         const snapshot = await runtime.sessionStatus(session);
         return Response.json({ ok: true, sessionID: session.info.id, messageID: submitted.item.id, ...snapshot });

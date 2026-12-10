@@ -1,5 +1,5 @@
 import type { components } from "./opencode-api";
-import type { SessionRunOutcome } from "./session-status";
+import type { SessionRunOutcome } from "./session/status";
 
 type InboxUser = components["schemas"]["Session.Inbox.User"];
 
@@ -7,7 +7,9 @@ type InboxUser = components["schemas"]["Session.Inbox.User"];
  * Where one undelivered user input of a run stands:
  * - `prompt`: the run's own prompt, sent with Pi's `prompt` command.
  * - `waiting`: a steer not sent to Pi yet, because Pi is starting, stopping or settling.
- * - `sent`: a steer Pi took with its `steer` command; Pi delivers it before its next model call.
+ * - `sent`: a steer Pi took with its `steer` command; Pi delivers it before its next model call. A
+ *   queued input (`delivery: "queue"`) is sent with `follow_up` instead, and Pi delivers it once the
+ *   agent would otherwise stop, after every steer.
  */
 export type PendingInput = { readonly item: InboxUser; readonly phase: "prompt" | "waiting" | "sent" };
 
@@ -59,10 +61,13 @@ export function stepRunInbox(inbox: RunInbox, event: RunInboxEvent): { inbox: Ru
       };
 
     case "user-message-started": {
-      const [head, ...rest] = inbox;
+      // Pi delivers its prompt first, then steers in order, then follow-ups in order.
+      const next = inbox.find(input => input.phase === "prompt")
+        ?? inbox.find(input => input.phase === "sent" && input.item.delivery !== "queue")
+        ?? inbox.find(input => input.phase === "sent");
       // A user message with no input given to Pi comes from an extension, not from this inbox.
-      if (!head || head.phase === "waiting") return { inbox, effects: [] };
-      return { inbox: rest, effects: [{ type: "delivered", item: head.item, key: event.key, prompt: head.phase === "prompt" }] };
+      if (!next) return { inbox, effects: [] };
+      return { inbox: inbox.filter(input => input !== next), effects: [{ type: "delivered", item: next.item, key: event.key, prompt: next.phase === "prompt" }] };
     }
 
     case "steer-dropped": {

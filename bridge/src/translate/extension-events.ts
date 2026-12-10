@@ -2,9 +2,10 @@
 // The bridge forwards what an extension sent and keeps the latest widgets and title per session,
 // which it replays to each new `/api/event` connection.
 
+import { basename } from "node:path";
 import type { CustomMessageEntry } from "@earendil-works/pi-coding-agent";
-import type { EventBus } from "../events";
-import type { PiRpcEvent } from "../pi/index";
+import type { EventBus, EventData } from "../events";
+import type { PiExtensionErrorEvent, PiRpcEvent } from "../pi/index";
 
 /** `pi.widget`: an extension set (`lines`) or cleared (`null`) the widget under `key`. */
 export type PiWidgetEvent = {
@@ -21,8 +22,19 @@ export type PiMessageEvent = {
   data: { sessionID: string; customType: string; content: CustomMessageEntry["content"]; display: boolean; details: unknown };
 };
 
+/** `pi.editor.set`: an extension replaced the composer's text (`ctx.ui.setEditorText`). */
+export type PiEditorEvent = { type: "pi.editor.set"; data: { sessionID: string; text: string } };
+
 /** One forwarded extension event. */
-export type PiExtensionEvent = PiWidgetEvent | PiTitleEvent | PiMessageEvent;
+export type PiExtensionEvent = PiWidgetEvent | PiTitleEvent | PiMessageEvent | PiEditorEvent;
+
+/**
+ * The error toast for an extension that threw, naming the extension file and the event it handled.
+ * plugins/pi-toast/init.js shows only `message`.
+ */
+export function extensionErrorToast(event: PiExtensionErrorEvent): EventData<"tui.toast.show"> {
+  return { message: `Pi extension ${basename(event.extensionPath)} failed in ${event.event}: ${event.error}`, variant: "error" };
+}
 
 /** The `pi.*` event for a Pi RPC event, or nothing when it is not extension output this seam forwards. */
 export function piExtensionEvent(sessionID: string, event: PiRpcEvent): PiExtensionEvent | undefined {
@@ -32,6 +44,9 @@ export function piExtensionEvent(sessionID: string, event: PiRpcEvent): PiExtens
   }
   if (event.type === "extension_ui_request" && event.method === "setTitle") {
     return { type: "pi.title", data: { sessionID, title: event.title } };
+  }
+  if (event.type === "extension_ui_request" && event.method === "set_editor_text") {
+    return { type: "pi.editor.set", data: { sessionID, text: event.text } };
   }
   if (event.type === "message_end" && event.message.role === "custom") {
     const { customType, content, display, details } = event.message;

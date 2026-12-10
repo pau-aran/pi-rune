@@ -109,7 +109,7 @@ impl App {
         if self.hold_submit(mode) { return; }
         if crate::dictation::submit_mode(self, mode) { return; }
         if self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {
-            return self.submit_shell(alternate, tx);
+            return self.submit_shell(mode, tx);
         }
         if matches!(mode, SubmitMode::Default | SubmitMode::InPlace) && self.retry_restored() {
             if session_view::TimelineHost::smooth_timeline(self) {
@@ -136,6 +136,9 @@ impl App {
         let has_slash_args = trimmed.contains(char::is_whitespace);
         let is_cd = matches!(trimmed.split_whitespace().next(), Some("/cd"));
         if self.run_slash(&wire.text, tx) {
+            if self.composer.text.is_empty() {
+                crate::plugin_host::services::composer_state::on_composer_edit(self);
+            }
             if has_slash_args
                 && !is_cd
                 && self.composer.text.is_empty()
@@ -205,7 +208,7 @@ impl App {
             crate::surfaces::browser::rpc::person_came(self, &id);
         }
         if prompt.command.is_some() {
-            return self.send_command(prompt, alternate, tx);
+            return self.send_command(prompt, mode, tx);
         }
         let quotes = prompt.comments.clone();
         let stay_in_place = mode == SubmitMode::InPlace || !self.settings.scroll_to_bottom_on_submit;

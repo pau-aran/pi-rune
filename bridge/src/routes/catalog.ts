@@ -14,12 +14,13 @@ import { isThinkingLevel, type ModelRef, type PiThinkingLevel } from "../catalog
 import { CatalogStore } from "../catalog/store";
 import type { PiIntegration } from "../catalog/provider/catalog";
 import { piMissingMessage } from "../pi/download";
+import { piBuiltinCommands } from "../pi-commands";
 import { createIntegrationRoutes } from "./integration";
 
 type Schemas = components["schemas"];
 
 export type CatalogSessionPool = {
-  acquire: (sessionId: string, cwd: string) => Promise<Pick<PiRpc, "request">>;
+  acquire: (sessionId: string, cwd: string) => Promise<Pick<PiRpc, "request"> & { release?: () => void }>;
   sessions: { list: (cwd?: string) => Promise<PiSessionSummary[]> };
 };
 
@@ -31,6 +32,7 @@ export type CatalogRouteOptions = {
   resolveSessionCwd?: (sessionId: string) => string | undefined | Promise<string | undefined>;
   /** Integrations the bridge serves itself (the MCP catalog), listed after Pi's providers. */
   integrations?: () => PiIntegration[];
+  retireWorkers?: () => Promise<void>;
 };
 
 export type CatalogRoute = {
@@ -70,17 +72,17 @@ export function createCatalogRoutes(options: CatalogRouteOptions): CatalogRoute[
   }
 
   return [
-    ...createIntegrationRoutes(catalog, options.events, options.integrations),
+    ...createIntegrationRoutes(catalog, options.events, options.integrations, options.retireWorkers),
     readRoute("/api/provider", (directory, s) => ({ location: { directory }, data: s.providers })),
     readRoute("/api/model", (directory, s) => ({ location: { directory }, data: s.models })),
     readRoute("/api/model/default", (directory, s) => ({ location: { directory }, data: s.defaultModel })),
     readRoute("/api/agent", (directory, s) => ({ location: { directory }, data: [s.agent] })),
-    readRoute("/api/command", (directory, s) => ({
-      location: { directory },
-      data: s.skills.length && !s.commands.some(command => command.name === "skill")
+    readRoute("/api/command", (directory, s) => {
+      const commands = s.skills.length && !s.commands.some(command => command.name === "skill")
         ? [...s.commands, { name: "skill", description: "Run a Pi skill: /skill <name> [arguments]" }]
-        : s.commands,
-    })),
+        : s.commands;
+      return { location: { directory }, data: [...commands, ...piBuiltinCommands(commands)] };
+    }),
     readRoute("/api/skill", (directory, s) => ({ location: { directory }, data: s.skills })),
     {
       method: "POST",
@@ -99,7 +101,12 @@ export function createCatalogRoutes(options: CatalogRouteOptions): CatalogRoute[
         if (cwd === undefined) return sessionNotFound(sessionID);
 
         try {
-          await applyModelSwitch(await pool.acquire(sessionID, cwd), parsed);
+          const worker = await pool.acquire(sessionID, cwd);
+          try {
+            await applyModelSwitch(worker, parsed);
+          } finally {
+            worker.release?.();
+          }
         } catch (error) {
           if (error instanceof PiRpcCommandError) return invalidRequest(error.detail);
           return serviceUnavailable(error);
